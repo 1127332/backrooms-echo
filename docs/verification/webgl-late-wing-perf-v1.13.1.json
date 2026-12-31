@@ -1,0 +1,52 @@
+[
+  {
+    "level": 9,
+    "fps": 44.9,
+    "theme": "parking",
+    "quality": "medium",
+    "calls": 305,
+    "triangles": 112930,
+    "W": 1440,
+    "H": 900
+  },
+  {
+    "level": 10,
+    "fps": 44.9,
+    "theme": "greenhouse",
+    "quality": "medium",
+    "calls": 919,
+    "triangles": 369498,
+    "W": 1440,
+    "H": 900
+  },
+  {
+    "level": 11,
+    "fps": 39.8,
+    "theme": "airport",
+    "quality": "medium",
+    "calls": 385,
+    "triangles": 165830,
+    "W": 1440,
+    "H": 900
+  },
+  {
+    "level": 12,
+    "fps": 41.8,
+    "theme": "cinema",
+    "quality": "medium",
+    "calls": 583,
+    "triangles": 129906,
+    "W": 1440,
+    "H": 900
+  },
+  {
+    "level": 13,
+    "fps": 43,
+    "theme": "ward",
+    "quality": "medium",
+    "calls": 631,
+    "triangles": 134046,
+    "W": 1440,
+    "H": 900
+  }
+]

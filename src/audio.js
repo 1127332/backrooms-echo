@@ -1,0 +1,475 @@
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * Fully synthesized soundscape: no audio files are required.
+ * Every sound is built from Web Audio oscillators and filtered noise.
+ */
+export class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.sfxBus = null;
+    this.ambientBus = null;
+    this.noiseBuffer = null;
+    this.muted = false;
+    this.theme = null;
+    this.pendingTheme = 'lobby';
+    this.ambientNodes = [];
+    this.ambientGain = null;
+    this.heartClock = 0.5;
+    this.whisperClock = 2.5;
+    this.creakClock = 6;
+    this.lowSanityClock = 4;
+    this._unlocked = false;
+  }
+
+  get available() {
+    return Boolean(this.ctx);
+  }
+
+  init() {
+    if (this.ctx) {
+      this.resume();
+      return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    try {
+      this.ctx = new AudioContextClass();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.78;
+      this.master.connect(this.ctx.destination);
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = 0.9;
+      this.sfxBus.connect(this.master);
+      this.ambientBus = this.ctx.createGain();
+      this.ambientBus.gain.value = 0.62;
+      this.ambientBus.connect(this.master);
+      this.noiseBuffer = this._makeNoiseBuffer(2.2);
+      this.theme = null;
+      if (this.pendingTheme) this.setTheme(this.pendingTheme);
+      this.resume();
+    } catch {
+      this.ctx = null;
+    }
+  }
+
+  resume() {
+    if (this.ctx?.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+    if (!this.master || !this.ctx) return;
+    this.master.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.master.gain.setTargetAtTime(this.muted ? 0 : 0.78, this.ctx.currentTime, 0.04);
+  }
+
+  _makeNoiseBuffer(seconds) {
+    const length = Math.floor(this.ctx.sampleRate * seconds);
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < length; i += 1) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.02 * white) / 1.02;
+      data[i] = last * 3.5 + white * 0.35;
+    }
+    return buffer;
+  }
+
+  _noiseSource(loop = false) {
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.noiseBuffer;
+    source.loop = loop;
+    if (loop) {
+      source.loopStart = Math.random() * 0.8;
+      source.loopEnd = source.loopStart + 1.2;
+    }
+    return source;
+  }
+
+  _trackAmbient(node) {
+    this.ambientNodes.push(node);
+    return node;
+  }
+
+  _stopAmbient() {
+    for (const node of this.ambientNodes) {
+      try {
+        if (typeof node.stop === 'function') node.stop();
+      } catch {
+        // already stopped
+      }
+      try {
+        node.disconnect();
+      } catch {
+        // already disconnected
+      }
+    }
+    this.ambientNodes = [];
+    try {
+      this.ambientGain?.disconnect();
+    } catch {
+      // ignore
+    }
+    this.ambientGain = null;
+  }
+
+  setTheme(theme) {
+    this.pendingTheme = theme;
+    if (!this.ctx || !this.ambientBus) {
+      this.theme = theme;
+      return;
+    }
+    if (this.theme === theme) return;
+    this._stopAmbient();
+    this.theme = theme;
+    const ctx = this.ctx;
+    const bus = ctx.createGain();
+    bus.gain.value = 0;
+    bus.connect(this.ambientBus);
+    bus.gain.setTargetAtTime(1, ctx.currentTime, 0.8);
+    this.ambientGain = bus;
+    this._trackAmbient(bus);
+
+    const addOscillator = (freq, type, gain, filterFreq) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = freq;
+      const out = ctx.createGain();
+      out.gain.value = gain;
+      let tail = osc;
+      if (filterFreq) {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = filterFreq;
+        filter.Q.value = 0.7;
+        osc.connect(filter);
+        tail = filter;
+      }
+      tail.connect(out);
+      out.connect(bus);
+      osc.start();
+      this._trackAmbient(osc);
+      this._trackAmbient(out);
+      this._trackAmbient(tail);
+      return osc;
+    };
+
+    const addNoise = (type, freq, q, gain, lfoRate = 0) => {
+      const source = this._noiseSource(true);
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      filter.Q.value = q;
+      const out = ctx.createGain();
+      out.gain.value = gain;
+      source.connect(filter);
+      filter.connect(out);
+      out.connect(bus);
+      if (lfoRate > 0) {
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = lfoRate;
+        const lfoGain = ctx.createGain();
+        lfoGain.gain.value = gain * 0.45;
+        lfo.connect(lfoGain);
+        lfoGain.connect(out.gain);
+        lfo.start();
+        this._trackAmbient(lfo);
+        this._trackAmbient(lfoGain);
+      }
+      source.start();
+      this._trackAmbient(source);
+      this._trackAmbient(filter);
+      this._trackAmbient(out);
+    };
+
+    if (theme === 'lobby') {
+      addOscillator(50, 'sine', 0.075, 190);
+      addOscillator(100, 'sawtooth', 0.016, 240);
+      addOscillator(150, 'sine', 0.012, 300);
+      addNoise('bandpass', 3100, 9, 0.008, 0.21);
+      addNoise('lowpass', 150, 0.8, 0.055, 0.07);
+    } else if (theme === 'warehouse') {
+      addOscillator(41, 'triangle', 0.085, 170);
+      addOscillator(61.5, 'sine', 0.03, 220);
+      addOscillator(82.4, 'sine', 0.016, 240);
+      addNoise('lowpass', 290, 0.9, 0.08, 0.11);
+      addNoise('bandpass', 720, 2.2, 0.014, 0.17);
+    } else {
+      addOscillator(58, 'sine', 0.035, 180);
+      addOscillator(87, 'triangle', 0.012, 240);
+      addNoise('lowpass', 760, 0.8, 0.105, 0.16);
+      addNoise('bandpass', 1850, 1.1, 0.026, 0.09);
+      addNoise('highpass', 4300, 0.8, 0.01, 0.13);
+    }
+  }
+
+  _tone({ freq, endFreq = freq, type = 'sine', duration = 0.12, gain = 0.05, delay = 0, attack = 0.008 }) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const start = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, freq), start);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.0001, start);
+    amp.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + attack);
+    amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    osc.connect(amp);
+    amp.connect(this.sfxBus);
+    osc.start(start);
+    osc.stop(start + duration + 0.03);
+  }
+
+  _noiseBurst({ duration = 0.12, gain = 0.08, type = 'bandpass', freq = 800, endFreq = freq, q = 1, delay = 0, attack = 0.004 }) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const start = ctx.currentTime + delay;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noiseBuffer;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(freq, start);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), start + duration);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.0001, start);
+    amp.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + attack);
+    amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    source.connect(filter);
+    filter.connect(amp);
+    amp.connect(this.sfxBus);
+    source.start(start, Math.random());
+    source.stop(start + duration + 0.03);
+  }
+
+  uiClick() {
+    this._tone({ freq: 440, endFreq: 320, type: 'sine', duration: 0.06, gain: 0.028 });
+  }
+
+  uiConfirm() {
+    this._tone({ freq: 330, endFreq: 440, type: 'triangle', duration: 0.12, gain: 0.04 });
+    this._tone({ freq: 495, endFreq: 660, type: 'sine', duration: 0.16, gain: 0.035, delay: 0.07 });
+  }
+
+  footstep(surface = 'carpet', intensity = 1) {
+    if (!this.ctx) return;
+    if (surface === 'carpet') {
+      this._noiseBurst({ duration: 0.11, gain: 0.055 * intensity, type: 'lowpass', freq: 620, endFreq: 160, q: 0.7 });
+      this._tone({ freq: 74, endFreq: 48, duration: 0.07, gain: 0.028 * intensity });
+    } else if (surface === 'concrete') {
+      this._noiseBurst({ duration: 0.075, gain: 0.05 * intensity, type: 'bandpass', freq: 520, endFreq: 240, q: 0.8 });
+      this._tone({ freq: 90, endFreq: 52, duration: 0.06, gain: 0.034 * intensity });
+      this._noiseBurst({ duration: 0.16, gain: 0.014 * intensity, type: 'bandpass', freq: 1200, endFreq: 500, q: 3, delay: 0.04 });
+    } else {
+      this._noiseBurst({ duration: 0.16, gain: 0.075 * intensity, type: 'bandpass', freq: 900, endFreq: 420, q: 0.6 });
+      this._noiseBurst({ duration: 0.2, gain: 0.03 * intensity, type: 'highpass', freq: 2300, endFreq: 3600, q: 0.5, delay: 0.02 });
+      this._tone({ freq: 260, endFreq: 170, duration: 0.07, gain: 0.016 * intensity, delay: 0.01 });
+    }
+  }
+
+  flashClick(on) {
+    this._tone({ freq: on ? 1300 : 900, endFreq: on ? 1900 : 600, type: 'square', duration: 0.025, gain: 0.022 });
+    this._noiseBurst({ duration: 0.035, gain: 0.026, type: 'highpass', freq: 2700, q: 0.7 });
+  }
+
+  pickup(type) {
+    if (type === 'fuse' || type === 'keycard') {
+      this._tone({ freq: 523.25, endFreq: 523.25, type: 'triangle', duration: 0.2, gain: 0.05 });
+      this._tone({ freq: 659.25, endFreq: 659.25, type: 'sine', duration: 0.28, gain: 0.05, delay: 0.09 });
+      this._tone({ freq: 783.99, endFreq: 783.99, type: 'sine', duration: 0.36, gain: 0.04, delay: 0.18 });
+    } else if (type === 'almond') {
+      this._tone({ freq: 392, endFreq: 470, type: 'sine', duration: 0.14, gain: 0.045 });
+      this._tone({ freq: 587, endFreq: 640, type: 'sine', duration: 0.18, gain: 0.035, delay: 0.08 });
+    } else {
+      this._tone({ freq: 330, endFreq: 495, type: 'triangle', duration: 0.1, gain: 0.04 });
+      this._tone({ freq: 660, endFreq: 660, type: 'sine', duration: 0.09, gain: 0.03, delay: 0.07 });
+    }
+  }
+
+  use(itemType) {
+    if (itemType === 'almond') {
+      this._tone({ freq: 240, endFreq: 320, type: 'sine', duration: 0.08, gain: 0.05 });
+      this._tone({ freq: 300, endFreq: 420, type: 'sine', duration: 0.09, gain: 0.045, delay: 0.11 });
+      this._tone({ freq: 380, endFreq: 540, type: 'sine', duration: 0.12, gain: 0.04, delay: 0.22 });
+      this._tone({ freq: 523.25, endFreq: 659.25, type: 'sine', duration: 0.45, gain: 0.035, delay: 0.34 });
+    } else {
+      this._tone({ freq: 180, endFreq: 110, type: 'square', duration: 0.05, gain: 0.035 });
+      this._tone({ freq: 300, endFreq: 740, type: 'triangle', duration: 0.22, gain: 0.04, delay: 0.06 });
+      this._noiseBurst({ duration: 0.08, gain: 0.04, type: 'highpass', freq: 2200, q: 0.7, delay: 0.05 });
+    }
+  }
+
+  doorUnlock() {
+    this._tone({ freq: 72, endFreq: 44, type: 'square', duration: 0.28, gain: 0.09 });
+    this._noiseBurst({ duration: 0.34, gain: 0.1, type: 'bandpass', freq: 900, endFreq: 260, q: 1.2, delay: 0.05 });
+    this._tone({ freq: 392, endFreq: 392, type: 'sine', duration: 0.3, gain: 0.05, delay: 0.3 });
+    this._tone({ freq: 587.33, endFreq: 587.33, type: 'sine', duration: 0.45, gain: 0.05, delay: 0.42 });
+  }
+
+  growl(intensity = 1) {
+    const gain = clamp(intensity, 0, 1);
+    if (gain < 0.05) return;
+    this._tone({ freq: 68, endFreq: 36, type: 'sawtooth', duration: 0.85, gain: 0.13 * gain, attack: 0.15 });
+    this._noiseBurst({ duration: 0.8, gain: 0.13 * gain, type: 'lowpass', freq: 240, endFreq: 90, q: 2.2, attack: 0.12 });
+    this._tone({ freq: 104, endFreq: 53, type: 'square', duration: 0.7, gain: 0.025 * gain, attack: 0.2, delay: 0.1 });
+  }
+
+  // Each entity family gets its own procedural audio signature, so hearing
+  // what is hunting you is information, not just noise.
+  setAlarm(active) {
+    if (this._alarmActive === Boolean(active)) return;
+    this._alarmActive = Boolean(active);
+    if (this._alarmTimer) {
+      clearInterval(this._alarmTimer);
+      this._alarmTimer = null;
+    }
+    if (!active || typeof window === 'undefined') return;
+    this._alarmPhase = 0;
+    // Level ! audio reference: an alarm that is LOUD, piercing and constant,
+    // not a gentle chime. Stack a rising/falling hospital klaxon (saw + square
+    // octave), a sub-bass throb and distress noise; alternate pitch direction
+    // every beat so it sounds like a rotating emergency beacon.
+    const pulse = () => {
+      if (!this.ctx) return;
+      const up = this._alarmPhase % 2 === 0;
+      this._alarmPhase += 1;
+      const lo = up ? 360 : 1020;
+      const hi = up ? 1020 : 360;
+      this._tone({ freq: lo, endFreq: hi, type: 'sawtooth', duration: 0.38, gain: 0.095, attack: 0.012 });
+      this._tone({ freq: hi, endFreq: lo, type: 'square', duration: 0.3, gain: 0.042, delay: 0.38, attack: 0.008 });
+      this._tone({ freq: up ? 96 : 82, endFreq: up ? 74 : 64, type: 'sawtooth', duration: 0.62, gain: 0.055, attack: 0.03 });
+      this._tone({ freq: 46, endFreq: 44, type: 'sine', duration: 0.72, gain: 0.085, attack: 0.04 });
+      this._noiseBurst({ duration: 0.2, gain: 0.038, type: 'highpass', freq: 1450, endFreq: 2300, q: 1.3 });
+      this._noiseBurst({ duration: 0.55, gain: 0.022, type: 'bandpass', freq: 520, endFreq: 760, q: 1.8, delay: 0.2 });
+    };
+    pulse();
+    this._alarmTimer = window.setInterval(pulse, 1350);
+  }
+
+  hallucination() {
+    this._tone({ freq: 172, endFreq: 92, type: 'triangle', duration: 0.65, gain: 0.045, attack: 0.1 });
+    this._tone({ freq: 392, endFreq: 280, type: 'sine', duration: 0.5, gain: 0.026, delay: 0.18, attack: 0.12 });
+    this._noiseBurst({ duration: 0.6, gain: 0.032, type: 'bandpass', freq: 780, endFreq: 420, q: 2.2, attack: 0.14 });
+  }
+
+  entityCue(type = 'hound', intensity = 1) {
+    const gain = clamp(intensity, 0, 1);
+    this.cueCounts ??= {};
+    this.cueCounts[type] = (this.cueCounts[type] ?? 0) + 1;
+    this.lastCue = { type, gain };
+    if (gain < 0.05) return;
+    if (type === 'partygoer') {
+      // A three-note, too-cheerful giggle trill.
+      this._tone({ freq: 420, endFreq: 560, type: 'sine', duration: 0.12, gain: 0.05 * gain });
+      this._tone({ freq: 560, endFreq: 470, type: 'sine', duration: 0.12, gain: 0.05 * gain, delay: 0.13 });
+      this._tone({ freq: 470, endFreq: 660, type: 'sine', duration: 0.17, gain: 0.043 * gain, delay: 0.26 });
+      this._noiseBurst({ duration: 0.3, gain: 0.025 * gain, type: 'bandpass', freq: 1600, endFreq: 2100, q: 3 });
+    } else if (type === 'skinstealer') {
+      // A sudden torn shriek as the disguise drops.
+      this._tone({ freq: 520, endFreq: 180, type: 'sawtooth', duration: 0.5, gain: 0.07 * gain, attack: 0.02 });
+      this._noiseBurst({ duration: 0.38, gain: 0.07 * gain, type: 'highpass', freq: 1900, endFreq: 600, q: 1.4, attack: 0.02 });
+    } else if (type === 'faceling') {
+      // A long, close, breathy whisper that has no mouth behind it.
+      this._noiseBurst({ duration: 1.5, gain: 0.035 * gain, type: 'bandpass', freq: 720, endFreq: 420, q: 5, attack: 0.45 });
+      this._tone({ freq: 148, endFreq: 138, type: 'sine', duration: 1.25, gain: 0.018 * gain, attack: 0.35 });
+    } else if (type === 'bacteria') {
+      // Metal-wire groan.
+      this._tone({ freq: 86, endFreq: 70, type: 'square', duration: 1.1, gain: 0.09 * gain, attack: 0.18 });
+      this._tone({ freq: 174, endFreq: 131, type: 'triangle', duration: 0.9, gain: 0.03 * gain, delay: 0.05, attack: 0.15 });
+      this._noiseBurst({ duration: 0.9, gain: 0.06 * gain, type: 'bandpass', freq: 540, endFreq: 250, q: 3, attack: 0.1 });
+    } else if (type === 'clump') {
+      // Wet, rising, unstoppable squelch.
+      this._tone({ freq: 58, endFreq: 96, type: 'sawtooth', duration: 0.55, gain: 0.11 * gain, attack: 0.03 });
+      this._noiseBurst({ duration: 0.65, gain: 0.095 * gain, type: 'lowpass', freq: 480, endFreq: 140, q: 2.5, attack: 0.04 });
+      this._tone({ freq: 115, endFreq: 190, type: 'square', duration: 0.4, gain: 0.028 * gain, delay: 0.08 });
+    } else if (type === 'smiler') {
+      this.smilerWake(gain * 0.8);
+    } else {
+      this.growl(gain);
+    }
+  }
+
+  smilerWake(intensity = 1) {
+    const gain = clamp(intensity, 0, 1);
+    if (gain < 0.05) return;
+    this._noiseBurst({ duration: 1.3, gain: 0.06 * gain, type: 'bandpass', freq: 2400, endFreq: 900, q: 3.5, attack: 0.5 });
+    this._tone({ freq: 740, endFreq: 520, type: 'sine', duration: 0.9, gain: 0.018 * gain, attack: 0.35 });
+  }
+
+  smilerStun() {
+    this._noiseBurst({ duration: 0.7, gain: 0.11, type: 'highpass', freq: 2400, endFreq: 700, q: 1.2, attack: 0.015 });
+    this._tone({ freq: 1320, endFreq: 380, type: 'sawtooth', duration: 0.55, gain: 0.03 });
+    this._tone({ freq: 880, endFreq: 220, type: 'sine', duration: 0.65, gain: 0.03, delay: 0.04 });
+  }
+
+  hurt() {
+    this._noiseBurst({ duration: 0.28, gain: 0.2, type: 'lowpass', freq: 950, endFreq: 170, q: 0.8 });
+    this._tone({ freq: 110, endFreq: 44, type: 'sawtooth', duration: 0.3, gain: 0.11 });
+    this._tone({ freq: 420, endFreq: 210, type: 'triangle', duration: 0.14, gain: 0.045 });
+  }
+
+  death() {
+    this._tone({ freq: 180, endFreq: 32, type: 'sawtooth', duration: 1.8, gain: 0.1, attack: 0.02 });
+    this._noiseBurst({ duration: 1.6, gain: 0.14, type: 'lowpass', freq: 640, endFreq: 75, q: 1.4 });
+    this._tone({ freq: 96, endFreq: 36, type: 'sine', duration: 2.1, gain: 0.08, delay: 0.25 });
+  }
+
+  win() {
+    [261.63, 329.63, 392, 523.25, 659.25].forEach((freq, index) => {
+      this._tone({ freq, endFreq: freq, type: 'triangle', duration: 1.2, gain: 0.055, delay: index * 0.19, attack: 0.05 });
+      this._tone({ freq: freq / 2, endFreq: freq / 2, type: 'sine', duration: 1.4, gain: 0.035, delay: index * 0.19, attack: 0.08 });
+    });
+  }
+
+  levelDown() {
+    this._noiseBurst({ duration: 1.5, gain: 0.12, type: 'lowpass', freq: 1200, endFreq: 90, q: 1.2, attack: 0.3 });
+    this._tone({ freq: 98, endFreq: 49, type: 'sine', duration: 1.6, gain: 0.07, attack: 0.2 });
+    this._tone({ freq: 392, endFreq: 523.25, type: 'triangle', duration: 0.8, gain: 0.035, delay: 0.65, attack: 0.05 });
+  }
+
+  _heartbeat(intensity) {
+    const gain = 0.07 + intensity * 0.12;
+    this._tone({ freq: 62, endFreq: 38, type: 'sine', duration: 0.16, gain, attack: 0.015 });
+    this._tone({ freq: 54, endFreq: 34, type: 'sine', duration: 0.2, gain: gain * 0.72, delay: 0.2, attack: 0.02 });
+  }
+
+  update(dt, { threat = 0, sanity = 100 } = {}) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const clampedThreat = clamp(threat, 0, 1);
+    this.heartClock -= dt;
+    if (clampedThreat > 0.06 && this.heartClock <= 0) {
+      this._heartbeat(clampedThreat);
+      this.heartClock = 1.05 - clampedThreat * 0.52;
+    } else if (clampedThreat <= 0.06 && this.heartClock <= 0) {
+      this.heartClock = 0.4;
+    }
+
+    // Low sanity: faint glassy pulse and occasional whispers.
+    const fear = clamp((45 - sanity) / 45, 0, 1);
+    this.lowSanityClock -= dt;
+    if (fear > 0.05 && this.lowSanityClock <= 0) {
+      this.lowSanityClock = 5.5 - fear * 3;
+      this._tone({ freq: 880 + Math.random() * 240, endFreq: 620 + Math.random() * 200, type: 'sine', duration: 1.8, gain: 0.012 + fear * 0.025, attack: 0.45 });
+      this._tone({ freq: 932, endFreq: 680, type: 'sine', duration: 2.1, gain: 0.008 + fear * 0.018, attack: 0.5, delay: 0.16 });
+      this._noiseBurst({ duration: 1.2, gain: 0.018 + fear * 0.035, type: 'bandpass', freq: 1900, endFreq: 1200, q: 4, attack: 0.5, delay: 0.25 });
+    }
+
+    if (this.theme === 'warehouse') {
+      this.creakClock -= dt;
+      if (this.creakClock <= 0) {
+        this.creakClock = 7 + Math.random() * 10;
+        this._tone({ freq: 150 + Math.random() * 100, endFreq: 80 + Math.random() * 40, type: 'sawtooth', duration: 0.7, gain: 0.012, attack: 0.2 });
+        this._noiseBurst({ duration: 0.4, gain: 0.02, type: 'bandpass', freq: 1100 + Math.random() * 900, endFreq: 640, q: 8, attack: 0.12 });
+      }
+    }
+  }
+}

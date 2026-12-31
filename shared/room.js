@@ -1,0 +1,1572 @@
+import {
+  CELL,
+  INVENTORY_TYPES,
+  ITEM_CAP,
+  ITEM_INFO,
+  LEVELS,
+  MAIN_LEVEL_INDICES,
+  MAX_PARTY,
+  PLAYER,
+  TASK_INFO,
+  levelSeed,
+  nextMainLevelIndex,
+} from './config.js';
+import {
+  cellToWorld,
+  findPath,
+  generateMap,
+  hasLineOfSight,
+  isWalkableWorld,
+  mulberry32,
+  randomSeed,
+  worldToCell,
+} from './mapgen.js';
+import { checkPuzzle } from './puzzles.js';
+
+export const PLAYER_COLORS = [
+  '#f2c14e',
+  '#6ed4df',
+  '#ef7d6e',
+  '#a9d36d',
+  '#c7a4ff',
+  '#f39ad8',
+  '#8db8ff',
+  '#ffd38a',
+];
+
+function emptyInventory() {
+  return Object.fromEntries(INVENTORY_TYPES.map((type) => [type, 0]));
+}
+
+const HOUND_SIGHT = 9.5;
+const HOUND_SIGHT_CROUCH = 5.6;
+const HOUND_PATROL_SPEED = 1.65;
+const HOUND_CHASE_SPEED = 4.55;
+const SMILER_CHASE_SPEED = 2.95;
+const SMILER_BURN_TIME = 1.55;
+const SMILER_RETREAT_TIME = 18;
+
+// Per-entity stats. All except smiler / faceling move through the shared chaser
+// state machine (_updateChaser, historically named _updateHound).
+const MONSTER_PROFILES = {
+  hound: { kind: 'hunter', sight: HOUND_SIGHT, sightCrouch: HOUND_SIGHT_CROUCH, patrolSpeed: HOUND_PATROL_SPEED, chaseSpeed: HOUND_CHASE_SPEED, attackRange: 1.4, damage: 24, sanity: 14, alertTime: 5.2, attackCd: 1.25, hears: true, noiseScale: 1 },
+  partygoer: { kind: 'hunter', sight: 10.2, sightCrouch: 7.2, patrolSpeed: 1.05, chaseSpeed: 3.95, attackRange: 1.4, damage: 16, sanity: 10, alertTime: 6.2, attackCd: 1.1, hears: true, noiseScale: 0.9 },
+  skinstealer: { kind: 'ambusher', sight: 6.6, sightCrouch: 5.2, patrolSpeed: 0, chaseSpeed: 5.08, attackRange: 1.45, damage: 30, sanity: 20, alertTime: 7.5, attackCd: 1.25, hears: false, noiseScale: 0 },
+  bacteria: { kind: 'hunter', sight: 12.8, sightCrouch: 9.2, patrolSpeed: 1.3, chaseSpeed: 4.12, attackRange: 1.65, damage: 32, sanity: 20, alertTime: 9, attackCd: 1.5, hears: true, noiseScale: 1.35 },
+  clump: { kind: 'relentless', sight: 20, sightCrouch: 16, patrolSpeed: 1.35, chaseSpeed: 5.18, attackRange: 1.8, damage: 45, sanity: 26, alertTime: 999, attackCd: 1.35, hears: true, noiseScale: 2.4, relentless: true },
+};
+
+function monsterProfile(type) {
+  return MONSTER_PROFILES[type] ?? null;
+}
+
+function finiteNumber(value, fallback = 0) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function sanitizeName(value) {
+  const cleaned = String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, 12);
+  return cleaned || '无名流浪者';
+}
+
+export class Room {
+  /**
+   * Shared authoritative room simulation. Used by the WebSocket server for
+   * multiplayer and directly in the browser for a zero-latency solo run.
+   */
+  constructor({ seed = randomSeed(), code = 'SOLO', transport = null } = {}) {
+    this.seed = seed >>> 0;
+    this.code = code;
+    this.transport = transport;
+    this.players = new Map();
+    this.joinCounter = 0;
+    this.hostId = null;
+    this.phase = 'lobby';
+    this.level = 0;
+    this.map = null;
+    this.items = [];
+    this.monsters = [];
+    this.objectives = null;
+    this.elapsed = 0;
+    this.snapAccum = 0;
+    this.aiRand = Math.random;
+    this.floorCells = [];
+    this.slides = [];
+    this.slideVotes = {};
+    this.slidesUsed = false;
+    this.slideTrapIndex = -1;
+    this.sideDoors = [];
+    this.restartTimer = 0;
+    this.entryInfo = null;
+    this.pendingEntry = null;
+    this.noEscape = false;
+    this.returnMainLevel = null;
+    this.fallCooldown = 0;
+    this._createdAt = Date.now();
+    this._lastSnapAt = 0;
+  }
+
+  getRoomInfo() {
+    return {
+      t: 'room',
+      code: this.code,
+      phase: this.phase,
+      level: this.level,
+      hostId: this.hostId,
+      maxPlayers: MAX_PARTY,
+      elapsed: Math.round(this.elapsed),
+      players: [...this.players.values()].map((p) => ({
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        isHost: p.id === this.hostId,
+      })),
+    };
+  }
+
+  _send(playerId, message) {
+    this.transport?.send(playerId, message);
+  }
+
+  _broadcast(message) {
+    this.transport?.send(null, message);
+  }
+
+  _broadcastRoom() {
+    this._broadcast(this.getRoomInfo());
+  }
+
+  _toast(playerId, text, tone = 'info') {
+    this._send(playerId, { t: 'toast', text, tone });
+  }
+
+  _toastAll(text, tone = 'info') {
+    this._broadcast({ t: 'toast', text, tone });
+  }
+
+  _event(payload) {
+    this._broadcast({ t: 'event', ...payload });
+  }
+
+  addPlayer(id, name) {
+    if (this.players.has(id)) return this.players.get(id);
+    if (this.phase !== 'lobby') return null;
+    if (this.players.size >= MAX_PARTY) return null;
+    const player = {
+      id,
+      name: sanitizeName(name),
+      color: PLAYER_COLORS[this.joinCounter % PLAYER_COLORS.length],
+      joinOrder: this.joinCounter,
+      x: 0,
+      z: 0,
+      yaw: 0,
+      pitch: 0,
+      lookX: 0,
+      lookZ: 1,
+      moving: false,
+      sprinting: false,
+      crouching: false,
+      wantFlash: false,
+      flash: false,
+      hp: 100,
+      sanity: 100,
+      battery: 100,
+      alive: true,
+      inv: emptyInventory(),
+      spawnProtection: 2,
+      _threat: false,
+    };
+    this.joinCounter += 1;
+    this.players.set(id, player);
+    if (!this.hostId) this.hostId = id;
+    this._broadcastRoom();
+    return player;
+  }
+
+  removePlayer(id) {
+    const player = this.players.get(id);
+    if (!player) return;
+    this.players.delete(id);
+    if (this.hostId === id) {
+      this.hostId = this.players.keys().next().value ?? null;
+    }
+    if (!this.players.size) {
+      this.phase = 'closed';
+      return;
+    }
+    if (this.phase !== 'lobby') {
+      this._event({ kind: 'playerLeft', playerId: id, playerName: player.name });
+      this._toastAll(`${player.name} 离开了房间`, 'muted');
+    }
+    this._broadcastRoom();
+    if (this.phase === 'playing') {
+      this._sendSnapshots();
+      // If the departing player was the last one alive, the remaining
+      // spectators should now be able to restart the level.
+      this._checkPartyState();
+    }
+  }
+
+  start(playerId, startLevel = 0) {
+    if (playerId !== this.hostId) {
+      this._toast(playerId, '只有房主可以开始探索', 'warn');
+      return false;
+    }
+    if (this.phase !== 'lobby') return false;
+    this.level = Math.max(0, Math.min(LEVELS.length - 1, Number.isInteger(startLevel) ? startLevel : 0));
+    this.seed = randomSeed();
+    this.slidesUsed = false;
+    this.entryInfo = null;
+    this.pendingEntry = null;
+    this.returnMainLevel = null;
+    this.fallCooldown = 0;
+    this._loadLevel(true);
+    return true;
+  }
+
+  _loadLevel(resetInventory = false) {
+    const config = LEVELS[this.level] ?? LEVELS[0];
+    this.escapeRun = Boolean(config.escapeRun);
+    this.noEscape = Boolean(config.noEscape);
+    const map = generateMap(this.seed, this.level);
+    this.map = map;
+    this.aiRand = mulberry32((map.seed ^ 0x51ed270b) >>> 0);
+    this.floorCells = [];
+    for (let z = 1; z < map.size - 1; z += 1) {
+      for (let x = 1; x < map.size - 1; x += 1) {
+        if (map.grid[z][x] === 0) this.floorCells.push({ x, z });
+      }
+    }
+    this.items = map.items.map((item) => ({ ...item, taken: false, takenBy: null }));
+    this.tasks = (map.tasks ?? []).map((task) => ({ ...task, done: false, doneBy: null }));
+    this.sideDoors = map.sideDoors ?? [];
+    this.slides = [];
+    this.slideVotes = {};
+    this.restartTimer = 0;
+    this.monsters = map.monsters.map((spawn, index) => this._createMonster(spawn, index));
+    this.objectives = {
+      fuses: 0,
+      needFuses: config.fuses,
+      hasKeycard: !config.keycard,
+      needKeycard: Boolean(config.keycard),
+      powered: Boolean(config.escapeRun),
+      tasks: this._taskSummary(),
+    };
+    this.elapsed = 0;
+    this.snapAccum = 0;
+    this.phase = 'playing';
+
+    const members = [...this.players.values()];
+    const radius = members.length > 1 ? 0.62 : 0;
+    members.forEach((player, index) => {
+      const angle = (index / Math.max(1, members.length)) * Math.PI * 2;
+      player.x = map.start.x + Math.sin(angle) * radius;
+      player.z = map.start.z + Math.cos(angle) * radius;
+      player.yaw = map.start.yaw;
+      player.pitch = 0;
+      player.y = 0;
+      player.lookX = Math.sin(player.yaw);
+      player.lookZ = Math.cos(player.yaw);
+      player.moving = false;
+      player.sprinting = false;
+      player.crouching = false;
+      player.wantFlash = false;
+      player.flash = false;
+      player.hp = 100;
+      player.sanity = 100;
+      player.battery = 100;
+      player.alive = true;
+      player.spawnProtection = 2.2;
+      player.phaseCooldown = 0;
+      player.hallucinationTimer = 7;
+      player._threat = false;
+      if (resetInventory) player.inv = emptyInventory();
+    });
+
+    if (config.escapeRun) {
+      // No puzzle, no fuse boxes: the only way is forward. The entire horde
+      // (hounds, partygoers, a skin-stealer and a relentless Clump) is packed
+      // behind the spawn point and already hunting. Smilers keep their map
+      // ambush positions farther along the U-shaped corridor.
+      let hordeSerial = 0;
+      // v1.13: the long, straight three-lane corridor with barricades. Runners
+      // start 24 m ahead of the horde, centered in the middle lane; the exit
+      // door is at the far east wall.
+      const escapeSpawn = map.escapeSpawn ?? { x: map.start.x + 24, z: map.start.z + 4, yaw: Math.PI / 2 };
+      for (const [index, player] of members.entries()) {
+        const column = members.length > 1 ? Math.floor(index / 2) : 0;
+        const row = members.length > 1 ? (index % 2 === 0 ? -0.65 : 0.65) : 0;
+        player.x = escapeSpawn.x - column * 0.9;
+        player.z = escapeSpawn.z + row;
+        player.yaw = escapeSpawn.yaw;
+        player.lookX = Math.sin(player.yaw);
+        player.lookZ = Math.cos(player.yaw);
+      }
+      for (const monster of this.monsters) {
+        const profile = monsterProfile(monster.type);
+        if (!profile) continue;
+        const column = hordeSerial % 3;
+        const row = Math.floor(hordeSerial / 3) % 4;
+        monster.x = escapeSpawn.x - 24 - 1.55 + column * 0.62;
+        monster.z = escapeSpawn.z - 1.25 + row * 0.82;
+        monster.homeX = monster.x;
+        monster.homeZ = monster.z;
+        monster.patrolX = monster.x;
+        monster.patrolZ = monster.z;
+        monster.mode = 'chase';
+        monster.targetId = members[0]?.id ?? null;
+        monster.lastSeenX = members[0]?.x ?? escapeSpawn.x;
+        monster.lastSeenZ = members[0]?.z ?? escapeSpawn.z;
+        monster.alert = profile.relentless ? 999 : profile.alertTime;
+        monster.repath = 0;
+        monster.wait = 0;
+        hordeSerial += 1;
+      }
+    }
+
+    this._spawnSlidesIfNeeded();
+    this.entryInfo = this.pendingEntry
+      ? {
+          ...this.pendingEntry,
+          level: this.level,
+          x: members[0]?.x ?? map.start.x,
+          z: members[0]?.z ?? map.start.z,
+          yaw: members[0]?.yaw ?? map.start.yaw,
+        }
+      : null;
+    this.pendingEntry = null;
+
+    this._broadcast({
+      t: 'level',
+      level: this.level,
+      info: config,
+      seed: map.seed,
+      map,
+      items: this.items.map((item) => this._publicItem(item)),
+      tasks: this.tasks.map((task) => this._publicTask(task)),
+      monsters: this.monsters.map((monster) => this._publicMonster(monster)),
+      objectives: { ...this.objectives },
+      slides: this.slides.map((slide) => ({ ...slide })),
+      slideVotes: { ...this.slideVotes },
+      entry: this.entryInfo,
+      elapsed: 0,
+      spawns: Object.fromEntries(
+        members.map((player) => [player.id, { x: player.x, z: player.z, yaw: player.yaw, pitch: 0 }]),
+      ),
+    });
+    this._broadcastRoom();
+    this._sendSnapshots();
+    if (config.escapeRun) {
+      // The horde is already in chase mode from the first frame, so the normal
+      // "patrol → chase" roar would never fire. Send one initial cue per
+      // pursuer (client-side AudioEngine.entityCue gives each type its own
+      // signature) so the opening moment is not silent.
+      for (const monster of this.monsters) {
+        if (monster.mode !== 'chase') continue;
+        this._event({
+          kind: 'roar',
+          monsterId: monster.id,
+          monsterType: monster.type,
+          initial: true,
+          x: monster.x,
+          z: monster.z,
+        });
+      }
+    }
+    members.forEach((player) => {
+      this._toast(
+        player.id,
+        `进入 ${config.subtitle} · ${this._objectiveLabel()}`,
+        'objective',
+      );
+    });
+  }
+
+  _createMonster(spawn, index) {
+    return {
+      id: spawn.id ?? `m${index}`,
+      type: spawn.type,
+      x: spawn.x,
+      z: spawn.z,
+      yaw: spawn.yaw,
+      homeX: spawn.x,
+      homeZ: spawn.z,
+      mode: spawn.type === 'skinstealer' ? 'disguised' : spawn.type === 'smiler' ? 'idle' : 'patrol',
+      targetId: null,
+      lastSeenX: spawn.x,
+      lastSeenZ: spawn.z,
+      alert: 0,
+      path: [],
+      repath: 0,
+      goalCellX: -1,
+      goalCellZ: -1,
+      patrolX: spawn.x,
+      patrolZ: spawn.z,
+      wait: 0.4,
+      attackCd: 0,
+      burn: 0,
+      retreat: 0,
+      lit: false,
+      animatedStep: 0,
+    };
+  }
+
+  _publicItem(item) {
+    return { id: item.id, type: item.type, x: item.x, z: item.z, taken: item.taken };
+  }
+
+  _taskSummary() {
+    const byType = {};
+    let done = 0;
+    for (const task of this.tasks ?? []) {
+      const info = TASK_INFO[task.type] ?? {};
+      if (!byType[task.type]) {
+        byType[task.type] = {
+          done: 0,
+          need: 0,
+          name: info.name ?? task.type,
+          action: info.action ?? '完成目标',
+          color: info.color ?? '#ffd166',
+        };
+      }
+      byType[task.type].need += 1;
+      if (task.done) {
+        byType[task.type].done += 1;
+        done += 1;
+      }
+    }
+    return { total: this.tasks?.length ?? 0, done, byType };
+  }
+
+  _publicTask(task) {
+    return {
+      id: task.id,
+      type: task.type,
+      x: task.x,
+      z: task.z,
+      wallX: task.wallX ?? 0,
+      wallZ: task.wallZ ?? -1,
+      puzzle: task.puzzle ?? null,
+      done: task.done,
+    };
+  }
+
+  _objectiveLabel() {
+    if (this.escapeRun) return '一路狂奔，别回头';
+    if (this.noEscape) return '无路可逃 · 红室死区';
+    const parts = [];
+    for (const [type, stat] of Object.entries(this.objectives?.tasks?.byType ?? {})) {
+      parts.push(`${TASK_INFO[type]?.action ?? stat.action} ×${stat.need}`);
+    }
+    if (this.objectives?.needFuses > 0) parts.push(`找到保险丝 ×${this.objectives.needFuses}`);
+    if (this.objectives?.needKeycard) parts.push('找到门禁卡');
+    return parts.join('、') || '寻找出口';
+  }
+
+  _missingObjectives() {
+    const missing = [];
+    for (const [type, stat] of Object.entries(this.objectives?.tasks?.byType ?? {})) {
+      const left = stat.need - stat.done;
+      if (left > 0) missing.push(`${TASK_INFO[type]?.action ?? stat.action} ×${left}`);
+    }
+    const fusesLeft = (this.objectives?.needFuses ?? 0) - (this.objectives?.fuses ?? 0);
+    if (fusesLeft > 0) missing.push(`保险丝 ×${fusesLeft}`);
+    if (this.objectives?.needKeycard && !this.objectives.hasKeycard) missing.push('门禁卡');
+    return missing;
+  }
+
+  _checkPower(emit = true) {
+    if (this.noEscape) return false;
+    const objectives = this.objectives;
+    const tasksReady = (objectives.tasks?.done ?? 0) >= (objectives.tasks?.total ?? 0);
+    const ready =
+      objectives.fuses >= objectives.needFuses &&
+      (!objectives.needKeycard || objectives.hasKeycard) &&
+      tasksReady;
+    if (!ready || objectives.powered) return false;
+    objectives.powered = true;
+    if (emit) {
+      this._event({ kind: 'doorOpen', x: this.map.exit.x, z: this.map.exit.z });
+      this._toastAll('出口门已解锁 · 跟随绿色信号前往撤离点', 'objective');
+    }
+    return true;
+  }
+
+  _publicMonster(monster) {
+    return {
+      id: monster.id,
+      type: monster.type,
+      x: monster.x,
+      z: monster.z,
+      yaw: monster.yaw,
+      mode: monster.mode,
+      lit: monster.lit,
+      hidden: monster.type === 'smiler' && monster.retreat > 0,
+      stunned: monster.type === 'smiler' && monster.lit,
+      disguised: monster.type === 'skinstealer' && monster.mode === 'disguised',
+    };
+  }
+
+  _sendSnapshots() {
+    if (!this.map) return;
+    const snap = {
+      t: 'snap',
+      serverTime: Date.now(),
+      elapsed: this.elapsed,
+      phase: this.phase,
+      level: this.level,
+      hostId: this.hostId,
+      objectives: { ...this.objectives },
+      players: [...this.players.values()].map((player) => ({
+        id: player.id,
+        name: player.name,
+        color: player.color,
+        x: player.x,
+        z: player.z,
+        y: player.y ?? 0,
+        yaw: player.yaw,
+        pitch: player.pitch,
+        alive: player.alive,
+        moving: player.moving,
+        sprinting: player.sprinting,
+        crouching: player.crouching,
+        flash: player.flash,
+      })),
+      items: this.items.map((item) => this._publicItem(item)),
+      tasks: this.tasks?.map((task) => this._publicTask(task)) ?? [],
+      monsters: this.monsters.map((monster) => this._publicMonster(monster)),
+      slides: this.slides.map((slide) => ({ ...slide })),
+      slideVotes: { ...this.slideVotes },
+      sideDoors: (this.sideDoors ?? []).map((door) => ({ id: door.id, opened: door.opened })),
+    };
+    this._broadcast(snap);
+    for (const player of this.players.values()) {
+      this._send(player.id, {
+        t: 'you',
+        hp: player.hp,
+        sanity: player.sanity,
+        battery: player.battery,
+        alive: player.alive,
+        flash: player.flash,
+        inv: { ...player.inv },
+        x: player.x,
+        z: player.z,
+        level: this.level,
+      });
+    }
+    this._lastSnapAt = Date.now();
+  }
+
+  handle(playerId, rawMessage) {
+    const player = this.players.get(playerId);
+    if (!player || !rawMessage || typeof rawMessage !== 'object') return;
+    const message = rawMessage;
+
+    if (message.t === 'start') {
+      this.start(playerId);
+      return;
+    }
+    if (message.t === 'restart') {
+      if (playerId !== this.hostId) {
+        this._toast(playerId, '只有房主可以重新开始', 'warn');
+        return;
+      }
+      if (this.phase === 'failed') {
+        this._loadLevel(true);
+      } else if (this.phase === 'won') {
+        this.seed = randomSeed();
+        this.level = 0;
+        this.slidesUsed = false;
+        this.entryInfo = null;
+        this.pendingEntry = null;
+        this.returnMainLevel = null;
+        this._loadLevel(true);
+      }
+      return;
+    }
+    if (message.t === 'restartLevel') {
+      if (playerId !== this.hostId) {
+        this._toast(playerId, '只有房主可以重启层级', 'warn');
+        return;
+      }
+      if (this.phase === 'playing' || this.phase === 'failed') {
+        this.pendingEntry = null;
+        this._loadLevel(true);
+        this._toastAll(`${player.name} 重启了本层：所有人复活，物资与实体刷新，随身物资清空。`, 'warn');
+      }
+      return;
+    }
+    if (this.phase !== 'playing') return;
+
+    if (message.t === 'state') {
+      if (message.level !== this.level || !player.alive) return;
+      const x = finiteNumber(message.x, NaN);
+      const z = finiteNumber(message.z, NaN);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+      if (Math.hypot(x - player.x, z - player.z) > 4.5) return;
+      if (!isWalkableWorld(this.map.grid, x, z, PLAYER.RADIUS * 0.6)) return;
+      player.x = x;
+      player.z = z;
+      player.y = clamp(finiteNumber(message.y, 0), 0, 0.95);
+      player.yaw = finiteNumber(message.yaw, player.yaw);
+      player.pitch = clamp(finiteNumber(message.pitch, 0), -1.25, 1.25);
+      const lookLength = Math.hypot(finiteNumber(message.lookX, 0), finiteNumber(message.lookZ, 1));
+      if (lookLength > 0.01) {
+        player.lookX = finiteNumber(message.lookX, 0) / lookLength;
+        player.lookZ = finiteNumber(message.lookZ, 1) / lookLength;
+      }
+      player.moving = Boolean(message.moving);
+      player.crouching = Boolean(message.crouching);
+      player.sprinting = Boolean(message.sprinting) && !player.crouching;
+      player.wantFlash = Boolean(message.flash);
+      return;
+    }
+
+    if (message.t === 'pickup') {
+      this._tryPickup(player, message.itemId);
+      return;
+    }
+    if (message.t === 'use') {
+      this._useItem(player, message.item);
+      return;
+    }
+    if (message.t === 'interact') {
+      this._tryInteract(player, message.taskId ?? null);
+      return;
+    }
+    if (message.t === 'slide') {
+      this._voteSlide(player, message.slideId);
+      return;
+    }
+    if (message.t === 'phase') {
+      this._tryPhaseWall(player);
+      return;
+    }
+    if (message.t === 'fall') {
+      this._triggerFall(player);
+      return;
+    }
+    if (message.t === 'solvePuzzle') {
+      this._trySolvePuzzle(player, message.taskId, message.answer);
+    }
+  }
+
+  _tryPickup(player, itemId) {
+    if (!player.alive) return;
+    const item = this.items.find((entry) => entry.id === itemId);
+    if (!item || item.taken) return;
+    const distance = Math.hypot(player.x - item.x, player.z - item.z);
+    if (distance > PLAYER.INTERACT_RANGE) {
+      this._toast(player.id, '再靠近一点', 'muted');
+      return;
+    }
+    const info = ITEM_INFO[item.type];
+    if (!info) return;
+    if (!info.objective && player.inv[item.type] >= ITEM_CAP) {
+      this._toast(player.id, `${info.name}最多携带 ${ITEM_CAP} 个`, 'warn');
+      return;
+    }
+    item.taken = true;
+    item.takenBy = player.id;
+    if (item.type === 'fuse') {
+      this.objectives.fuses += 1;
+    } else if (item.type === 'keycard') {
+      this.objectives.hasKeycard = true;
+    } else {
+      player.inv[item.type] += 1;
+    }
+    const becamePowered = this._checkPower(true);
+    this._event({
+      kind: 'pickup',
+      playerId: player.id,
+      playerName: player.name,
+      itemId: item.id,
+      itemType: item.type,
+      x: item.x,
+      z: item.z,
+    });
+    let suffix = '';
+    if (item.type === 'fuse') suffix = `（${this.objectives.fuses}/${this.objectives.needFuses}）`;
+    if (item.type === 'keycard') suffix = '（门禁已解除）';
+    this._toast(player.id, `获得 ${info.name}${suffix}`, info.objective ? 'objective' : 'good');
+    void becamePowered;
+    this._sendSnapshots();
+  }
+
+  _useItem(player, itemType) {
+    if (!player.alive) return;
+    if (!INVENTORY_TYPES.includes(itemType)) return;
+    if ((player.inv[itemType] ?? 0) <= 0) {
+      this._toast(player.id, `没有${ITEM_INFO[itemType].name}了`, 'warn');
+      return;
+    }
+    if (itemType === 'almond') {
+      if (player.hp >= 100 && player.sanity >= 100) {
+        this._toast(player.id, '状态良好，不需要饮用杏仁水', 'muted');
+        return;
+      }
+      player.inv.almond -= 1;
+      player.sanity = Math.min(100, player.sanity + 45);
+      player.hp = Math.min(100, player.hp + 15);
+    } else if (itemType === 'battery') {
+      if (player.battery >= 99) {
+        this._toast(player.id, '手电筒电量充足，不需要更换电池', 'muted');
+        return;
+      }
+      player.inv.battery -= 1;
+      player.battery = Math.min(100, player.battery + 45);
+    } else if (itemType === 'bandage') {
+      if (player.hp >= 100) {
+        this._toast(player.id, '没有伤口需要包扎', 'muted');
+        return;
+      }
+      player.inv.bandage -= 1;
+      player.hp = Math.min(100, player.hp + 35);
+    } else if (itemType === 'sedative') {
+      if (player.sanity >= 100) {
+        this._toast(player.id, '神志清醒，不需要镇静剂', 'muted');
+        return;
+      }
+      player.inv.sedative -= 1;
+      player.sanity = Math.min(100, player.sanity + 40);
+    } else if (itemType === 'energy') {
+      player.inv.energy -= 1;
+    }
+    this._event({ kind: 'use', playerId: player.id, itemType });
+    this._send(player.id, {
+      t: 'you',
+      hp: player.hp,
+      sanity: player.sanity,
+      battery: player.battery,
+      alive: player.alive,
+      flash: player.flash,
+      inv: { ...player.inv },
+      x: player.x,
+      z: player.z,
+      level: this.level,
+    });
+  }
+
+  _tryInteract(player, taskId = null) {
+    if (!player.alive) return;
+    if (!taskId && this.escapeRun) {
+      const door = this._nearbySideDoor(player);
+      if (door) {
+        this._openSideDoor(player, door);
+        return;
+      }
+    }
+    if (taskId) {
+      const task = this.tasks?.find((entry) => entry.id === taskId);
+      if (!task || task.done) return;
+      const distance = Math.hypot(player.x - task.x, player.z - task.z);
+      if (distance > PLAYER.INTERACT_RANGE + 0.35) {
+        this._toast(player.id, '再靠近一点', 'muted');
+        return;
+      }
+      if (task.puzzle) {
+        this._toast(player.id, '这台终端需要解开谜题 · 靠近后按 E 打开谜题面板', 'muted');
+        return;
+      }
+      this._completeTask(player, task);
+      return;
+    }
+    const exit = this.map.exit;
+    const distance = Math.hypot(player.x - exit.x, player.z - exit.z);
+    if (distance > PLAYER.INTERACT_RANGE + 0.35) {
+      this._toast(player.id, '这里没有可以交互的东西', 'muted');
+      return;
+    }
+    if (this.noEscape) {
+      this._toast(player.id, '无路可逃。红室没有出口——找墙穿过去，或等下一次地板裂开。', 'warn');
+      return;
+    }
+    if (!this.objectives.powered) {
+      this._toast(player.id, `出口仍被锁住：还需要 ${this._missingObjectives().join('、')}`, 'warn');
+      return;
+    }
+    this._advanceLevel('exit', player.id);
+  }
+
+  _nearbySideDoor(player) {
+    let best = null;
+    let bestDistance = PLAYER.INTERACT_RANGE + 2.0;
+    for (const door of this.sideDoors ?? []) {
+      if (door.opened) continue;
+      const distance = Math.hypot(player.x - door.x, player.z - door.z);
+      // The door panel sits on the corridor-facing wall, so reach is measured
+      // to the door cell center; players stand about 2 m away in the hall.
+      if (distance <= bestDistance) {
+        bestDistance = distance;
+        best = door;
+      }
+    }
+    return best;
+  }
+
+  _openSideDoor(player, door) {
+    if (!door || door.opened) return;
+    door.opened = true;
+    this.map.grid[door.cellZ][door.cellX] = 0;
+    let smilerCount = 0;
+    if (door.marked) {
+      const size = this.map.size;
+      for (let index = 0; index < 6; index += 1) {
+        const cx = door.room.x + 1 + (index % 2) + (index % 3 === 0 ? 0.0 : 0);
+        const cz = door.room.z + 1 + Math.floor(index / 2);
+        const world = cellToWorld(Math.min(size - 2, cx), Math.min(size - 2, cz), size);
+        this.monsters.push(
+          this._createMonster(
+            { id: `trap-${door.id}-${index}`, type: 'smiler', x: world.x + 0.3 * (index % 2 ? 1 : -1), z: world.z, yaw: 0 },
+            1000 + this.monsters.length,
+          ),
+        );
+        smilerCount += 1;
+      }
+    }
+    this._event({
+      kind: 'sideDoor',
+      doorId: door.id,
+      cellX: door.cellX,
+      cellZ: door.cellZ,
+      marked: Boolean(door.marked),
+      smilerCount,
+      playerId: player.id,
+      playerName: player.name,
+      x: door.x,
+      z: door.z,
+    });
+    this._event({ kind: 'sideDoorOpened', doorId: door.id, cellX: door.cellX, cellZ: door.cellZ, marked: Boolean(door.marked) });
+    this._toastAll(
+      door.marked
+        ? `${player.name} 打开了画着红叉的门……里面挤满了 ${smilerCount} 只笑魇！`
+        : `${player.name} 打开了一扇走廊侧门，里面是一间空的储物室。`,
+      door.marked ? 'danger' : 'info',
+    );
+    this._sendSnapshots();
+  }
+
+  _tryPhaseWall(player) {
+    if (this.phase !== 'playing' || !player.alive) return;
+    if (this.elapsed < (player.phaseCooldown ?? 0)) return;
+    player.phaseCooldown = this.elapsed + 3.2;
+    const dx = player.lookX || Math.sin(player.yaw);
+    const dz = player.lookZ || Math.cos(player.yaw);
+    const radius = PLAYER.RADIUS * 0.6;
+    const blocked =
+      !isWalkableWorld(this.map.grid, player.x + dx * 1.05, player.z + dz * 1.05, radius) ||
+      !isWalkableWorld(this.map.grid, player.x + dx * 1.6, player.z + dz * 1.6, radius);
+    if (!blocked) return;
+    // Deliberately low: one push attempt per 3.2 s has only a 2.5% chance.
+    if (this.aiRand() > 0.025) return;
+    this._toastAll(`${player.name} 竟然挤进墙里，穿越到了下一层！`, 'objective');
+    this._advanceLevel('wall', player.id);
+  }
+
+  _advanceLevel(source = 'exit', playerId = null) {
+    const actor = playerId ? this.players.get(playerId) : null;
+    const fromLevel = this.level;
+    const current = LEVELS[this.level];
+    this.pendingEntry = {
+      by: actor?.id ?? null,
+      byName: actor?.name ?? '队伍',
+      source,
+      fromLevel,
+    };
+    let target = null;
+    if (current?.special) {
+      // Level !'s elevator (or a noclip out of a special layer) returns to the
+      // main chapter the team fell from; a developer-started special falls
+      // back to a random main chapter. Red Room cannot use its exit at all.
+      target = this.returnMainLevel;
+      if (!Number.isInteger(target) || LEVELS[target]?.special) {
+        target = MAIN_LEVEL_INDICES[Math.floor(this.aiRand() * MAIN_LEVEL_INDICES.length)];
+      }
+      this.returnMainLevel = null;
+    } else {
+      target = nextMainLevelIndex(this.level);
+    }
+    if (target === null || target === undefined) {
+      this.pendingEntry = null;
+      this.level = LEVELS.length;
+      this.phase = 'won';
+      this._event({ kind: 'won', elapsed: this.elapsed });
+      this._toastAll('你推开那扇门，潮湿的空气终于停在了身后。', 'objective');
+      this._broadcastRoom();
+      this._sendSnapshots();
+      return;
+    }
+    this.level = target;
+    this._loadLevel(false);
+  }
+
+  _enterSpecialLevel(dangerIndex, source, playerId = null) {
+    const actor = playerId ? this.players.get(playerId) : null;
+    const fromLevel = this.level;
+    if (LEVELS[fromLevel] && !LEVELS[fromLevel].special) this.returnMainLevel = fromLevel;
+    this.pendingEntry = {
+      by: actor?.id ?? null,
+      byName: actor?.name ?? '地板',
+      source,
+      fromLevel,
+    };
+    this.level = dangerIndex;
+    this._loadLevel(false);
+  }
+
+  _triggerFall(player) {
+    if (this.phase !== 'playing' || !player.alive) return;
+    if (LEVELS[this.level]?.special) return;
+    if (this.elapsed < (this.fallCooldown ?? 0)) return;
+    this.fallCooldown = this.elapsed + 4.0;
+    // Low chance while walking: one attempt per 4 s has only 1.8% success.
+    if (this.aiRand() > 0.018) return;
+    const dangers = LEVELS.filter((level) => level.special).map((level) => level.index);
+    const dangerIndex = dangers[Math.floor(this.aiRand() * dangers.length)];
+    this._event({ kind: 'floorFall', playerId: player.id, playerName: player.name, toLevel: dangerIndex });
+    this._toastAll(`${player.name} 一脚踩空了地板——所有人一起掉进了 ${LEVELS[dangerIndex].subtitle}……`, 'danger');
+    this._enterSpecialLevel(dangerIndex, 'fall', player.id);
+  }
+
+  _spawnSlidesIfNeeded() {
+    this.slides = [];
+    this.slideVotes = {};
+    this.slideTrapIndex = -1;
+    if (this.slidesUsed) return;
+    if (this.level !== 1 && this.level !== 2) return;
+    const size = this.map.size;
+    const blocked = new Set();
+    for (const item of this.items) blocked.add(`${Math.floor(item.x / CELL + size / 2)},${Math.floor(item.z / CELL + size / 2)}`);
+    for (const task of this.tasks ?? []) blocked.add(`${Math.floor(task.x / CELL + size / 2)},${Math.floor(task.z / CELL + size / 2)}`);
+    const exitCell = worldToCell(this.map.exit.x, this.map.exit.z, size);
+    const candidates = [];
+    for (const cell of this.floorCells) {
+      if (Math.abs(cell.x - 1) + Math.abs(cell.z - 1) < Math.floor(size * 0.3)) continue;
+      if (Math.abs(cell.x - exitCell.x) + Math.abs(cell.z - exitCell.z) < 5) continue;
+      if (blocked.has(`${cell.x},${cell.z}`)) continue;
+      candidates.push(cell);
+    }
+    for (let index = candidates.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(this.aiRand() * (index + 1));
+      [candidates[index], candidates[swap]] = [candidates[swap], candidates[index]];
+    }
+    const colors = ['#ff6b9d', '#4de3ff', '#ffd23f'];
+    const chosenCells = [];
+    for (const cell of candidates) {
+      if (this.slides.length >= 3) break;
+      if (chosenCells.some((other) => Math.abs(other.x - cell.x) + Math.abs(other.z - cell.z) < 7)) continue;
+      chosenCells.push(cell);
+      const world = cellToWorld(cell.x, cell.z, size);
+      this.slides.push({ id: `slide-${this.slides.length}`, x: world.x, z: world.z, color: colors[this.slides.length % colors.length] });
+    }
+    if (this.slides.length) {
+      this.slidesUsed = true;
+      this.slideTrapIndex = Math.floor(this.aiRand() * this.slides.length);
+      this._toastAll('本层出现了一次性的滑梯：全队必须共同选择同一个。选错会死人，也会被传送到别的层级。', 'objective');
+    }
+  }
+
+  _voteSlide(player, slideId) {
+    if (!player.alive || this.phase !== 'playing') return;
+    if (!this.slides.length) {
+      this._toast(player.id, '本层的滑梯已经消失，不会再刷新', 'muted');
+      return;
+    }
+    const slide = this.slides.find((entry) => entry.id === slideId);
+    if (!slide) return;
+    if (Math.hypot(player.x - slide.x, player.z - slide.z) > PLAYER.INTERACT_RANGE + 1.2) {
+      this._toast(player.id, '走到滑梯旁边再选择', 'muted');
+      return;
+    }
+    this.slideVotes[player.id] = slideId;
+    const alive = [...this.players.values()].filter((entry) => entry.alive);
+    const unanimous = alive.length > 0 && alive.every((entry) => this.slideVotes[entry.id] === slideId);
+    if (!unanimous) {
+      const count = alive.filter((entry) => this.slideVotes[entry.id] === slideId).length;
+      this._toastAll(`${player.name} 选择了 ${slide.id.replace('slide-', '')} 号滑梯（${count}/${alive.length}）· 全队必须选择同一个滑梯`, 'warn');
+      this._sendSnapshots();
+      return;
+    }
+    this._resolveSlide(slideId);
+  }
+
+  _resolveSlide(slideId) {
+    const chosenIndex = this.slides.findIndex((entry) => entry.id === slideId);
+    const chosen = this.slides[chosenIndex];
+    const trap = chosenIndex === this.slideTrapIndex;
+    this.slides = [];
+    this.slideVotes = {};
+    this.slideTrapIndex = -1;
+    this._event({
+      kind: 'slide',
+      outcome: trap ? 'death' : 'teleport',
+      slideId,
+      index: chosenIndex,
+      marked: trap,
+    });
+    if (trap) {
+      this._toastAll(`滑梯 ${chosenIndex + 1} 号在笑声中塌陷——全队被吞没。正在重启本层。`, 'danger');
+      for (const player of [...this.players.values()]) {
+        if (player.alive) {
+          player.sanity = 0;
+          this._killPlayer(player, 'slide');
+        }
+      }
+      return;
+    }
+    let destination = this.level;
+    let guard = 0;
+    while (destination === this.level && guard < 12) {
+      destination = MAIN_LEVEL_INDICES[Math.floor(this.aiRand() * MAIN_LEVEL_INDICES.length)];
+      guard += 1;
+    }
+    void chosen;
+    this._toastAll(`滑梯 ${chosenIndex + 1} 号是安全的——全队被甩进了 LEVEL ${destination}。滑梯不会再刷新。`, 'objective');
+    this.pendingEntry = { by: null, byName: '滑梯', source: 'slide', fromLevel: this.level };
+    this.level = destination;
+    this._loadLevel(false);
+  }
+
+  _completeTask(player, task) {
+    if (!task || task.done) return;
+      task.done = true;
+      task.doneBy = player.id;
+      this.objectives.tasks = this._taskSummary();
+      const info = TASK_INFO[task.type] ?? {};
+      this._event({
+        kind: 'task',
+        taskId: task.id,
+        taskType: task.type,
+        x: task.x,
+        z: task.z,
+        playerId: player.id,
+        playerName: player.name,
+      });
+      this._toastAll(
+        `${player.name} ${info.action ?? '完成了一项目标'} · 团队目标 ${this.objectives.tasks.done}/${this.objectives.tasks.total}`,
+        'objective',
+      );
+      this._checkPower(true);
+      this._sendSnapshots();
+  }
+
+  _trySolvePuzzle(player, taskId, answer) {
+    if (!player.alive) return;
+    const task = this.tasks?.find((entry) => entry.id === taskId);
+    if (!task || task.done || !task.puzzle) return;
+    const distance = Math.hypot(player.x - task.x, player.z - task.z);
+    if (distance > PLAYER.INTERACT_RANGE + 2.4) {
+      this._toast(player.id, '回到谜题终端前再提交答案', 'muted');
+      return;
+    }
+    let accepted = false;
+    try {
+      accepted = checkPuzzle(task.puzzle, answer);
+    } catch {
+      accepted = false;
+    }
+    if (!accepted) {
+      this._send(player.id, { t: 'puzzleReject', taskId: task.id });
+      this._toast(player.id, '还不对 · 再检查一下线索与规则', 'warn');
+      return;
+    }
+    this._completeTask(player, task);
+  }
+
+  update(deltaSeconds) {
+    if (this.phase === 'failed') {
+      if (this.restartTimer > 0) {
+        this.restartTimer -= clamp(finiteNumber(deltaSeconds, 0), 0, 0.25);
+        if (this.restartTimer <= 0) {
+          this.restartTimer = 0;
+          this._loadLevel(true);
+        }
+      }
+      return;
+    }
+    if (this.phase !== 'playing' || !this.map) return;
+    const dt = clamp(finiteNumber(deltaSeconds, 0), 0, 0.25);
+    if (dt <= 0) return;
+    this.elapsed += dt;
+    this.snapAccum += dt;
+
+    for (const player of this.players.values()) {
+      player._threat = false;
+      if (!player.alive) continue;
+      player.spawnProtection = Math.max(0, player.spawnProtection - dt);
+      if (player.wantFlash && player.battery > 0) {
+        player.flash = true;
+        player.battery = Math.max(0, player.battery - 0.36 * dt);
+        if (player.battery <= 0) {
+          player.flash = false;
+          player.wantFlash = false;
+          player.battery = 0;
+          this._toast(player.id, '手电筒电量耗尽 · 按 R 更换电池', 'warn');
+        }
+      } else {
+        player.flash = false;
+      }
+      // v1.13 sanity rework: low sanity no longer directly burns HP. Below 25
+      // the player enters the "崩溃" band and receives periodic hallucinations
+      // (whispers, false footsteps, a phantom silhouette) instead; this is a
+      // perceptual penalty, not hidden health drain.
+      if (player.sanity < 25) {
+        player.hallucinationTimer = (player.hallucinationTimer ?? 7) - dt;
+        if (player.hallucinationTimer <= 0) {
+          player.hallucinationTimer = 7 + this.aiRand() * 4;
+          this._event({
+            kind: 'hallucination',
+            playerId: player.id,
+            variant: Math.floor(this.aiRand() * 3),
+            x: player.x,
+            z: player.z,
+          });
+        }
+      } else {
+        player.hallucinationTimer = Math.max(player.hallucinationTimer ?? 7, 6);
+      }
+    }
+
+    for (const monster of this.monsters) {
+      if (monster.type === 'smiler') this._updateSmiler(monster, dt);
+      else if (monster.type === 'faceling') this._updateFaceling(monster, dt);
+      else if (monsterProfile(monster.type)) this._updateHound(monster, dt);
+    }
+
+    for (const player of this.players.values()) {
+      if (!player.alive) continue;
+      if (!player._threat && player.sanity < 100 && player.hp > 0) {
+        // Grounding: steady recovery in safety, faster with the flashlight on.
+        player.sanity = Math.min(100, player.sanity + (player.flash ? 1.15 : 0.6) * dt);
+      }
+    }
+
+    this._checkPartyState();
+    if (this.snapAccum >= 0.1) {
+      this.snapAccum = 0;
+      this._sendSnapshots();
+    }
+  }
+
+  _checkPartyState() {
+    if (this.phase !== 'playing') return;
+    const members = [...this.players.values()];
+    if (!members.length) return;
+    if (members.some((player) => player.alive)) return;
+    this.phase = 'failed';
+    this.restartTimer = 2.4;
+    this._event({ kind: 'failed', level: this.level, autoRestartIn: this.restartTimer });
+    this._broadcastRoom();
+  }
+
+  _killPlayer(player, cause) {
+    if (!player.alive) return;
+    player.alive = false;
+    player.hp = 0;
+    player.flash = false;
+    player.wantFlash = false;
+    player.moving = false;
+    player.sprinting = false;
+    this._event({ kind: 'death', targetId: player.id, playerName: player.name, cause });
+    const causeTexts = {
+      hound: '被潜行者拖入了黑暗',
+      smiler: '在笑魇的凝视中失去了意识',
+      partygoer: '被派对客的“热情”撕碎了',
+      skinstealer: '被剥皮者披上了自己的脸',
+      bacteria: '被菌形巨怪的线状触须缠住了',
+      clump: '被肢丛整个吞了进去',
+      slide: '在滑梯的笑声里被集体吞没',
+    };
+    const causeText = causeTexts[cause] ?? '因理智崩溃而倒下';
+    this._toastAll(`${player.name} ${causeText}`, 'danger');
+    this._checkPartyState();
+  }
+
+  _damagePlayer(player, hpLoss, sanityLoss, cause) {
+    if (!player.alive || player.spawnProtection > 0) return false;
+    player.hp = Math.max(0, player.hp - hpLoss);
+    player.sanity = Math.max(0, player.sanity - sanityLoss);
+    player._threat = true;
+    if (player.hp <= 0) this._killPlayer(player, cause);
+    return true;
+  }
+
+  _randomFloorCell(minDistanceFromStart = 5, avoidX = null, avoidZ = null) {
+    if (!this.floorCells.length) return null;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const cell = this.floorCells[Math.floor(this.aiRand() * this.floorCells.length)];
+      const fromStart = Math.abs(cell.x - 1) + Math.abs(cell.z - 1);
+      if (fromStart < minDistanceFromStart) continue;
+      if (avoidX !== null) {
+        const avoidCell = worldToCell(avoidX, avoidZ, this.map.size);
+        const d = Math.abs(cell.x - avoidCell.x) + Math.abs(cell.z - avoidCell.z);
+        if (d < 3) continue;
+      }
+      return cell;
+    }
+    return this.floorCells[Math.floor(this.aiRand() * this.floorCells.length)];
+  }
+
+  _moveMonsterToward(monster, targetX, targetZ, speed, dt, repathInterval = 0.45) {
+    const grid = this.map.grid;
+    const size = this.map.size;
+    const from = worldToCell(monster.x, monster.z, size);
+    const to = worldToCell(targetX, targetZ, size);
+    const directDistance = Math.hypot(targetX - monster.x, targetZ - monster.z);
+    if (directDistance < 0.02) return;
+
+    // Once in the same open cell with clear line of sight, close the final gap.
+    if (
+      from.x === to.x &&
+      from.z === to.z &&
+      monster.path.length === 0 &&
+      hasLineOfSight(grid, monster.x, monster.z, targetX, targetZ)
+    ) {
+      const step = Math.min(speed * dt, directDistance);
+      const dx = (targetX - monster.x) / directDistance;
+      const dz = (targetZ - monster.z) / directDistance;
+      monster.x += dx * step;
+      monster.z += dz * step;
+      monster.yaw = Math.atan2(dx, dz);
+      return;
+    }
+
+    monster.repath -= dt;
+    const goalChanged = monster.goalCellX !== to.x || monster.goalCellZ !== to.z;
+    if (monster.repath <= 0 || goalChanged || monster.path.length === 0) {
+      monster.path = findPath(grid, from.x, from.z, to.x, to.z);
+      monster.repath = repathInterval;
+      monster.goalCellX = to.x;
+      monster.goalCellZ = to.z;
+    }
+    if (!monster.path.length) return;
+
+    // Aim at the center of the next cell. When the target's cell is the last
+    // waypoint, the direct branch above takes over on the following tick.
+    let waypoint = monster.path[0];
+    let wx = cellToWorld(waypoint.x, waypoint.z, size).x;
+    let wz = cellToWorld(waypoint.x, waypoint.z, size).z;
+    const distance = Math.hypot(wx - monster.x, wz - monster.z);
+    if (distance < 0.24) {
+      monster.path.shift();
+      if (!monster.path.length) return;
+      waypoint = monster.path[0];
+      wx = cellToWorld(waypoint.x, waypoint.z, size).x;
+      wz = cellToWorld(waypoint.x, waypoint.z, size).z;
+    }
+    const dx = wx - monster.x;
+    const dz = wz - monster.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.0001) return;
+    const step = Math.min(speed * dt, len);
+    monster.x += (dx / len) * step;
+    monster.z += (dz / len) * step;
+    monster.yaw = Math.atan2(dx, dz);
+  }
+
+  _updateHound(hound, dt) {
+    const profile = monsterProfile(hound.type) ?? MONSTER_PROFILES.hound;
+    hound.attackCd = Math.max(0, hound.attackCd - dt);
+    let detected = null;
+    let bestDistance = Infinity;
+    for (const player of this.players.values()) {
+      if (!player.alive || player.spawnProtection > 0) continue;
+      const distance = Math.hypot(player.x - hound.x, player.z - hound.z);
+      const los = hasLineOfSight(this.map.grid, hound.x, hound.z, player.x, player.z);
+      let noise = 0.5 * profile.noiseScale;
+      if (player.moving) noise = (player.crouching ? 1.25 : player.sprinting ? 9.2 : 4.3) * profile.noiseScale;
+      if (player.flash) noise += 2.2 * profile.noiseScale;
+      const sightRange = player.crouching ? profile.sightCrouch : profile.sight;
+      const sees = distance < sightRange && los;
+      const hears = profile.hears && distance < noise;
+      if ((sees || hears) && distance < bestDistance) {
+        bestDistance = distance;
+        detected = player;
+      }
+    }
+
+    if (detected) {
+      if (hound.mode !== 'chase') {
+        this._event({ kind: 'roar', monsterId: hound.id, monsterType: hound.type, x: hound.x, z: hound.z });
+      }
+      if (hound.targetId !== detected.id) {
+        hound.repath = 0;
+        hound.path = [];
+      }
+      hound.mode = 'chase';
+      hound.targetId = detected.id;
+      hound.lastSeenX = detected.x;
+      hound.lastSeenZ = detected.z;
+      hound.alert = profile.alertTime;
+      detected._threat = true;
+      if (bestDistance < 10) detected._threat = true;
+    } else if (hound.mode === 'chase') {
+      if (!profile.relentless) hound.alert -= dt;
+      if (hound.alert <= 0) {
+        hound.mode = profile.kind === 'ambusher' ? 'disguised' : 'patrol';
+        hound.targetId = null;
+        hound.path = [];
+        hound.repath = 0;
+        hound.wait = 0.5;
+      }
+    }
+
+    if (hound.mode === 'chase') {
+      let targetX = hound.lastSeenX;
+      let targetZ = hound.lastSeenZ;
+      const targetPlayer = detected ?? (hound.targetId ? this.players.get(hound.targetId) : null);
+      if (targetPlayer?.alive) {
+        targetX = targetPlayer.x;
+        targetZ = targetPlayer.z;
+        const distance = Math.hypot(targetX - hound.x, targetZ - hound.z);
+        if (distance < profile.attackRange && hound.attackCd <= 0) {
+          if (hasLineOfSight(this.map.grid, hound.x, hound.z, targetX, targetZ)) {
+            const hit = this._damagePlayer(targetPlayer, profile.damage, profile.sanity, hound.type);
+            if (hit) {
+              hound.attackCd = profile.attackCd;
+              this._event({
+                kind: 'attack',
+                monsterId: hound.id,
+                monsterType: hound.type,
+                targetId: targetPlayer.id,
+                damage: profile.damage,
+                x: hound.x,
+                z: hound.z,
+              });
+            }
+          }
+          return;
+        }
+      }
+      this._moveMonsterToward(hound, targetX, targetZ, profile.chaseSpeed, dt, 0.35);
+      return;
+    }
+
+    // Patrol: walk between random far cells and linger briefly on arrival.
+    if (profile.kind === 'ambusher') {
+      hound.mode = 'disguised';
+      return;
+    }
+    hound.wait = Math.max(0, hound.wait - dt);
+    const toTarget = Math.hypot(hound.patrolX - hound.x, hound.patrolZ - hound.z);
+    if (toTarget < 0.6) {
+      if (hound.wait <= 0) {
+        const cell = this._randomFloorCell(Math.floor(this.map.size * 0.8), hound.x, hound.z);
+        if (cell) {
+          const pos = cellToWorld(cell.x, cell.z, this.map.size);
+          hound.patrolX = pos.x;
+          hound.patrolZ = pos.z;
+          hound.repath = 0;
+          hound.path = [];
+        }
+        hound.wait = 1.4 + this.aiRand() * 2.2;
+      }
+      return;
+    }
+    this._moveMonsterToward(hound, hound.patrolX, hound.patrolZ, profile.patrolSpeed, dt, 0.7);
+  }
+
+  _updateFaceling(faceling, dt) {
+    faceling.attackCd = Math.max(0, faceling.attackCd - dt);
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (const player of this.players.values()) {
+      if (!player.alive || player.spawnProtection > 0) continue;
+      const distance = Math.hypot(player.x - faceling.x, player.z - faceling.z);
+      if (distance > 10 || !hasLineOfSight(this.map.grid, faceling.x, faceling.z, player.x, player.z)) continue;
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = player;
+      }
+    }
+
+    if (nearest) {
+      if (faceling.mode !== 'stare') {
+        faceling.path = [];
+        this._event({
+          kind: 'roar',
+          monsterId: faceling.id,
+          monsterType: 'faceling',
+          x: faceling.x,
+          z: faceling.z,
+        });
+      }
+      faceling.mode = 'stare';
+      faceling.targetId = nearest.id;
+      faceling.lastSeenX = nearest.x;
+      faceling.lastSeenZ = nearest.z;
+      if (nearestDistance > 2.7) this._moveMonsterToward(faceling, nearest.x, nearest.z, 2.05, dt, 0.55);
+      // Facelings never lay a hand on you; their silent stare eats sanity.
+      for (const player of this.players.values()) {
+        if (!player.alive || player.spawnProtection > 0) continue;
+        const distance = Math.hypot(player.x - faceling.x, player.z - faceling.z);
+        if (distance > 6.5) continue;
+        if (!hasLineOfSight(this.map.grid, faceling.x, faceling.z, player.x, player.z)) continue;
+        player.sanity = Math.max(0, player.sanity - 3.1 * dt);
+        player._threat = true;
+      }
+      return;
+    }
+
+    faceling.mode = 'patrol';
+    faceling.targetId = null;
+    faceling.wait = Math.max(0, faceling.wait - dt);
+    const toTarget = Math.hypot(faceling.patrolX - faceling.x, faceling.patrolZ - faceling.z);
+    if (toTarget < 0.6) {
+      if (faceling.wait <= 0) {
+        const cell = this._randomFloorCell(Math.floor(this.map.size * 0.75), faceling.x, faceling.z);
+        if (cell) {
+          const pos = cellToWorld(cell.x, cell.z, this.map.size);
+          faceling.patrolX = pos.x;
+          faceling.patrolZ = pos.z;
+          faceling.repath = 0;
+          faceling.path = [];
+        }
+        faceling.wait = 2.6 + this.aiRand() * 2.6;
+      }
+      return;
+    }
+    this._moveMonsterToward(faceling, faceling.patrolX, faceling.patrolZ, 1.15, dt, 0.7);
+  }
+
+  _updateSmiler(smiler, dt) {
+    smiler.attackCd = Math.max(0, smiler.attackCd - dt);
+    if (smiler.retreat > 0) {
+      smiler.retreat = Math.max(0, smiler.retreat - dt);
+      smiler.lit = false;
+      smiler.burn = 0;
+      if (smiler.retreat <= 0) {
+        smiler.mode = 'idle';
+        smiler.targetId = null;
+        smiler.alert = 0;
+      }
+      return;
+    }
+
+    let litBy = null;
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (const player of this.players.values()) {
+      if (!player.alive || player.spawnProtection > 0) continue;
+      const dx = smiler.x - player.x;
+      const dz = smiler.z - player.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > 16) continue;
+      const los = hasLineOfSight(this.map.grid, player.x, player.z, smiler.x, smiler.z);
+      if (!los) continue;
+      const dot = (player.lookX * dx + player.lookZ * dz) / Math.max(0.001, distance);
+      if (player.flash && player.battery > 0 && dot > 0.92 && !litBy) {
+        litBy = player;
+      }
+      const detectionRange = player.sanity < 45 ? 11 : 8.2;
+      if (distance < detectionRange && distance < nearestDistance) {
+        nearest = player;
+        nearestDistance = distance;
+      }
+    }
+
+    smiler.lit = Boolean(litBy);
+    if (litBy) {
+      smiler.burn += dt;
+      if (smiler.burn >= SMILER_BURN_TIME) {
+        smiler.retreat = SMILER_RETREAT_TIME;
+        smiler.burn = 0;
+        smiler.lit = false;
+        smiler.mode = 'retreat';
+        smiler.path = [];
+        smiler.targetId = null;
+        smiler.alert = 0;
+        this._event({ kind: 'smilerStun', monsterId: smiler.id, by: litBy.id, x: smiler.x, z: smiler.z });
+        this._toast(litBy.id, '强光刺穿了它的笑容 · 笑魇暂时退散了', 'good');
+        return;
+      }
+      litBy._threat = true;
+      // Light pins the entity in place, so the player must keep the beam on it.
+      return;
+    }
+    smiler.burn = Math.max(0, smiler.burn - dt * 0.75);
+
+    if (nearest && (smiler.mode !== 'chase' || smiler.targetId !== nearest.id)) {
+      smiler.mode = 'chase';
+      smiler.targetId = nearest.id;
+      smiler.path = [];
+      smiler.repath = 0;
+      this._event({ kind: 'smilerWake', monsterId: smiler.id, x: smiler.x, z: smiler.z });
+    }
+    if (nearest) {
+      smiler.alert = 4.2;
+      smiler.lastSeenX = nearest.x;
+      smiler.lastSeenZ = nearest.z;
+    } else if (smiler.mode === 'chase') {
+      smiler.alert -= dt;
+      if (smiler.alert <= 0) {
+        smiler.mode = 'idle';
+        smiler.targetId = null;
+        smiler.path = [];
+        smiler.alert = 0;
+      }
+    }
+
+    if (smiler.mode !== 'chase') return;
+
+    // Aura: being near an unlit Smiler eats away at sanity even before it strikes.
+    for (const player of this.players.values()) {
+      if (!player.alive) continue;
+      const distance = Math.hypot(player.x - smiler.x, player.z - smiler.z);
+      if (distance < 6.2) {
+        player._threat = true;
+        if (player.spawnProtection <= 0) {
+          player.sanity = Math.max(0, player.sanity - 4.2 * dt);
+        }
+      }
+    }
+
+    const target = (nearest && smiler.targetId === nearest.id ? nearest : null) ??
+      (smiler.targetId ? this.players.get(smiler.targetId) : null);
+    const actualX = nearest && smiler.targetId === nearest.id ? nearest.x : smiler.lastSeenX;
+    const actualZ = nearest && smiler.targetId === nearest.id ? nearest.z : smiler.lastSeenZ;
+    if (target?.alive && nearest && smiler.targetId === nearest.id) {
+      const distance = Math.hypot(target.x - smiler.x, target.z - smiler.z);
+      if (distance < 2.05 && smiler.attackCd <= 0) {
+        if (hasLineOfSight(this.map.grid, smiler.x, smiler.z, target.x, target.z)) {
+          const hit = this._damagePlayer(target, 16, 22, 'smiler');
+          if (hit) {
+            smiler.attackCd = 1.55;
+            this._event({
+              kind: 'attack',
+              monsterId: smiler.id,
+              monsterType: 'smiler',
+              targetId: target.id,
+              damage: 16,
+              x: smiler.x,
+              z: smiler.z,
+            });
+          }
+        }
+        return;
+      }
+    }
+    this._moveMonsterToward(smiler, actualX, actualZ, SMILER_CHASE_SPEED, dt, 0.5);
+  }
+}
+
+export function createRoomCode(existingCodes = new Set()) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    let code = '';
+    for (let i = 0; i < 4; i += 1) {
+      code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+    if (!existingCodes.has(code)) return code;
+  }
+  return Math.random().toString(36).slice(2, 6).toUpperCase();
+}
+
+export { CELL, levelSeed };

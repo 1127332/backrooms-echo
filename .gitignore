@@ -1,0 +1,8 @@
+node_modules/
+dist/
+artifacts/
+logs/
+.game-server.pid
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,2068 @@
+import './styles.css';
+import { FINAL_MAIN_INDEX, ITEM_CAP, ITEM_INFO, LEVELS, MAIN_LEVELS, MONSTER_INFO, TASK_INFO } from '../shared/config.js';
+import { AudioEngine } from './audio.js';
+import { Game } from './game.js';
+import { LocalSession, RemoteSession, getHttpHealthUrl, getStoredServerUrl, getWebSocketUrl, saveServerUrl } from './net.js';
+import { PuzzleUI } from './puzzle-ui.js';
+import { makeNoiseDataUrl } from './textures.js';
+
+const $ = (id) => document.getElementById(id);
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const QUALITY_LABELS = { low: '低配', medium: '均衡', high: '清晰' };
+
+const state = {
+  screen: 'landing',
+  runKind: null, // 'solo' | 'online'
+  session: null,
+  pendingSession: null,
+  pendingKind: null,
+  pendingTimer: null,
+  selfId: 'local',
+  room: null,
+  hostId: null,
+  phase: 'lobby',
+  level: 0,
+  previewLevel: 0,
+  paused: false,
+  puzzleOpen: false,
+  puzzleTaskId: null,
+  devMode: false,
+  touch: false,
+  audioMuted: false,
+  hudMinimal: true,
+  hudAccum: 0,
+  compassNodes: [],
+  teamSignature: '',
+  levelIntroTimer: null,
+  lastHud: null,
+  spectateId: null,
+  cutInId: null,
+  cutInUntil: 0,
+  keybinds: {},
+  capturingKeybind: null,
+};
+
+const audio = new AudioEngine();
+let game = null;
+let puzzleUI = null;
+
+const ui = {};
+
+function cacheUi() {
+  const ids = [
+    'game-canvas', 'global-audio-btn', 'audio-btn-label', 'audio-mute-slash',
+    'landing', 'lobby', 'hud', 'pause-overlay', 'dead-overlay', 'failed-overlay', 'victory-overlay', 'help-modal', 'render-error',
+    'name-input', 'solo-btn', 'create-btn', 'join-form', 'join-code', 'join-btn', 'help-btn', 'level-tabs',
+    'dossier-num', 'dossier-tag', 'dossier-title', 'dossier-tagline', 'dossier-desc', 'dossier-objective', 'dossier-danger',
+    'dossier-entities', 'dossier-items', 'dossier-index', 'dossier-body',
+    'lobby-code', 'copy-code-btn', 'lobby-players', 'lobby-count', 'lobby-status', 'lobby-start-btn', 'lobby-leave-btn',
+    'hud-level-num', 'hud-level-total', 'hud-level-name', 'objective-main', 'obj-fuse', 'obj-fuse-text', 'obj-key', 'obj-key-text',
+    'objective-tasks', 'target-hint', 'target-arrow', 'target-label', 'target-distance',
+    'exit-chip', 'exit-arrow', 'exit-distance', 'hud-room', 'hud-timer', 'team-strip', 'minimap-wrap',
+    'compass-strip', 'level-intro', 'level-intro-code', 'level-intro-name', 'level-intro-tag', 'toasts',
+    'interact-prompt', 'interact-key', 'interact-verb', 'interact-name', 'interact-detail',
+    'hp-fill', 'hp-value', 'sanity-fill', 'sanity-value', 'stamina-fill', 'stamina-value', 'battery-fill', 'battery-value',
+    'vitals-panel', 'inv-almond', 'inv-almond-count', 'inv-battery', 'inv-battery-count',
+    'inv-bandage', 'inv-bandage-count', 'inv-sedative', 'inv-sedative-count', 'inv-energy', 'inv-energy-count',
+    'flash-chip', 'flash-chip-text',
+    'signal-state', 'signal-readout', 'damage-flash',
+    'puzzle-modal', 'puzzle-kicker', 'puzzle-title', 'puzzle-intro', 'puzzle-body', 'puzzle-status', 'puzzle-submit', 'puzzle-close',
+    'pause-eyebrow', 'pause-title', 'pause-desc', 'pause-foot', 'resume-btn', 'pause-leave-btn', 'quality-btn', 'quality-label',
+    'hud-mode-btn', 'hud-mode-label',
+    'dev-dock', 'dev-mode-toggle', 'dev-mode-hint', 'dev-start-btn',
+    'pause-dev-tools', 'pause-dev-level', 'pause-dev-jump',
+    'dead-title', 'dead-desc', 'dead-leave-btn', 'failed-level', 'failed-team', 'retry-btn', 'failed-wait', 'failed-leave-btn',
+    'victory-time', 'victory-levels', 'victory-party-count', 'victory-team', 'again-btn', 'victory-wait', 'victory-leave-btn',
+    'help-close-btn', 'join-form', 'touch-controls', 'joystick', 'joystick-knob', 'look-pad',
+    'touch-e', 'touch-f', 'touch-q', 'touch-r', 'touch-crouch', 'touch-sprint', 'touch-jump', 'touch-pause',
+  ];
+  for (const id of ids) ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = $(id);
+  // The vitals panel is located by class; the dedicated id is optional.
+  ui.vitalsPanel = document.querySelector('.vitals');
+  ui.signalReadout = document.querySelector('.signal-readout');
+}
+
+function randomExplorerName() {
+  return `流浪者${100 + Math.floor(Math.random() * 900)}`;
+}
+
+function loadSavedName() {
+  try {
+    const saved = localStorage.getItem('backrooms-echo-name');
+    if (saved && saved.trim()) return saved.trim().slice(0, 12);
+  } catch {
+    // Storage can be unavailable in private or embedded contexts.
+  }
+  return randomExplorerName();
+}
+
+function saveName() {
+  try {
+    localStorage.setItem('backrooms-echo-name', currentName());
+  } catch {
+    // ignore
+  }
+}
+
+function currentName() {
+  const value = ui.nameInput?.value?.trim().slice(0, 12);
+  return value || '无名流浪者';
+}
+
+function formatTime(seconds) {
+  const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+  const minutes = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function refreshQualityLabel() {
+  if (!game || !ui.qualityLabel) return;
+  const quality = game.getQuality?.() ?? 'medium';
+  ui.qualityLabel.textContent = game.voxel
+    ? `画质：${QUALITY_LABELS[quality] ?? quality} · WebGL 3D 方块世界`
+    : `画质：${QUALITY_LABELS[quality] ?? quality} · 内部分辨率 ${game.W}×${game.H}`;
+}
+
+function applyHudMode(announce = false) {
+  document.getElementById('hud')?.classList.toggle('is-minimal', state.hudMinimal);
+  if (ui.hudModeLabel) ui.hudModeLabel.textContent = `界面：${state.hudMinimal ? '清爽' : '完整'}`;
+  if (announce) {
+    showToast(
+      state.hudMinimal ? '界面：清爽模式（按 H 可显示完整信息）' : '界面：完整模式（按 H 切回清爽界面）',
+      'info',
+      2400,
+    );
+  }
+}
+
+function toggleHudMode() {
+  state.hudMinimal = !state.hudMinimal;
+  applyHudMode(true);
+  audio.uiClick();
+}
+
+function initAudio() {
+  audio.init();
+  audio.resume();
+}
+
+// ---------------------------------------------------------------------------
+// Toasts and cinematic feedback
+// ---------------------------------------------------------------------------
+
+function showToast(text, tone = 'info', duration = 3800) {
+  if (!ui.toasts || !text) return;
+  while (ui.toasts.children.length >= 5) {
+    ui.toasts.firstElementChild?.remove();
+  }
+  const node = document.createElement('div');
+  node.className = `toast toast-${tone}`;
+  const span = document.createElement('span');
+  span.textContent = text;
+  node.append(span);
+  ui.toasts.append(node);
+  window.setTimeout(() => {
+    node.classList.add('is-leaving');
+    window.setTimeout(() => node.remove(), 360);
+  }, duration);
+}
+
+function triggerDamageFlash() {
+  if (!ui.damageFlash) return;
+  ui.damageFlash.classList.remove('is-hit');
+  // Force a reflow so repeated hits restart the CSS animation.
+  void ui.damageFlash.offsetWidth;
+  ui.damageFlash.classList.add('is-hit');
+}
+
+function resetFx() {
+  const style = document.documentElement.style;
+  style.setProperty('--fear', '0');
+  style.setProperty('--pain', '0');
+}
+
+// ---------------------------------------------------------------------------
+// Dossier / attract backdrop
+// ---------------------------------------------------------------------------
+
+function levelCode(info) {
+  if (info.displayIndex === '0.1') return 'L0.1';
+  if (info.displayIndex === '!') return 'L!';
+  const rank = MAIN_LEVELS.findIndex((level) => level.index === info.index);
+  return `L${rank >= 0 ? rank : info.index}`;
+}
+
+function fillDossier(info) {
+  const index = LEVELS.indexOf(info);
+  const config = info;
+  ui.dossierNum.textContent = config.displayIndex ? (config.displayIndex === '!' ? 'L!' : config.displayIndex) : String(config.index).padStart(2, '0');
+  ui.dossierTag.textContent = config.subtitle.split('·')[1]?.trim() || config.subtitle;
+  ui.dossierIndex.textContent = `${String(index + 1).padStart(2, '0')} / ${String(LEVELS.length).padStart(2, '0')}`;
+  ui.dossierTitle.textContent = config.name;
+  ui.dossierTagline.textContent = `“${config.tagline}”`;
+  ui.dossierDesc.textContent = config.description;
+  if (config.noEscape) {
+    ui.dossierObjective.textContent = '无路可逃 · 死区里没有谜题，也没有出口。';
+  } else if (config.escapeRun) {
+    ui.dossierObjective.textContent = '警报已拉响 · 一路狂奔到回廊尽头，别回头。';
+  } else {
+    const objectiveParts = (config.tasks ?? []).map(
+      (task) => `${TASK_INFO[task.type]?.action ?? task.type} ×${task.count}`,
+    );
+    if (config.fuses) objectiveParts.push(`保险丝 ×${config.fuses}`);
+    if (config.keycard) objectiveParts.push('门禁卡 ×1');
+    ui.dossierObjective.textContent = `${objectiveParts.join(' + ')}，解除出口门锁。`;
+  }
+  const entityCounts = {
+    hound: config.hounds ?? 0,
+    smiler: config.smilers ?? 0,
+    partygoer: config.partygoers ?? 0,
+    skinstealer: config.skinstealers ?? 0,
+    faceling: config.facelings ?? 0,
+    bacteria: config.bacterias ?? 0,
+    clump: config.clumps ?? 0,
+  };
+  const threats = [];
+  for (const [type, count] of Object.entries(entityCounts)) {
+    if (count) threats.push(`${MONSTER_INFO[type].name} ×${count}`);
+  }
+  ui.dossierDanger.innerHTML = '';
+  const dangerStrong = document.createElement('strong');
+  dangerStrong.textContent = config.noEscape ? '生存等级 3 · 死区 · 无敌对实体' : `${config.danger}风险`;
+  dangerStrong.style.color = config.noEscape || ['高', '极高'].includes(config.danger) ? '#ff9b84' : config.danger === '中' ? '#f3cd82' : '#b5d99d';
+  ui.dossierDanger.append(dangerStrong);
+  if (threats.length) {
+    const detail = document.createElement('span');
+    detail.textContent = ` · ${threats.join(' / ')}`;
+    detail.style.color = '#a69e8a';
+    detail.style.fontSize = '0.75rem';
+    ui.dossierDanger.append(detail);
+  }
+
+  ui.dossierEntities.replaceChildren();
+  for (const [type, count] of Object.entries(entityCounts)) {
+    if (count) ui.dossierEntities.append(makeEntityCard(type, count));
+  }
+  if (!threats.length) {
+    const none = document.createElement('span');
+    none.className = 'entity-card';
+    none.textContent = '未侦测到实体信号';
+    ui.dossierEntities.append(none);
+  }
+
+  ui.dossierItems.replaceChildren();
+  const items = [
+    ['fuse', config.fuses],
+    ['keycard', config.keycard ? 1 : 0],
+    ['almond', config.almonds],
+    ['battery', config.batteries],
+    ['bandage', config.bandages ?? 1],
+    ['sedative', config.sedatives ?? 1],
+    ['energy', config.energies ?? 1],
+  ];
+  for (const [type, count] of items) {
+    if (!count) continue;
+    const chip = document.createElement('span');
+    chip.className = 'item-chip';
+    chip.textContent = `${ITEM_INFO[type].name} ×${count}`;
+    ui.dossierItems.append(chip);
+  }
+}
+
+function makeEntityCard(type, count) {
+  const info = MONSTER_INFO[type];
+  const card = document.createElement('span');
+  card.className = 'entity-card';
+  const orb = document.createElement('i');
+  orb.className = 'entity-orb';
+  orb.style.color = info.color;
+  const name = document.createElement('span');
+  name.textContent = info.name;
+  const small = document.createElement('small');
+  small.textContent = `×${count} · ${info.subtitle}`;
+  card.append(orb, name, small);
+  return card;
+}
+
+function updateDossier(info, animate = true) {
+  const tabButtons = [...ui.levelTabs.querySelectorAll('.level-tab')];
+  const index = LEVELS.indexOf(info);
+  for (const button of tabButtons) {
+    const active = Number(button.dataset.level) === index;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-selected', active ? 'true' : 'false');
+  }
+  if (!animate) {
+    fillDossier(info);
+    return;
+  }
+  ui.dossierBody.classList.add('is-switching');
+  window.setTimeout(() => {
+    fillDossier(info);
+    ui.dossierBody.classList.remove('is-switching');
+  }, 130);
+}
+
+function selectPreview(index, withSound = true) {
+  const info = LEVELS[index];
+  if (!info || !game) return;
+  if (withSound) {
+    initAudio();
+    audio.uiClick();
+  }
+  state.previewLevel = index;
+  game.previewLevel(index);
+  audio.setTheme(info.theme);
+  updateDossier(info, true);
+  updateDevUI();
+}
+
+// ---------------------------------------------------------------------------
+// Screens and overlays
+// ---------------------------------------------------------------------------
+
+function setScreen(screen) {
+  state.screen = screen;
+  document.body.dataset.screen = screen;
+  if (screen !== 'playing') {
+    document.body.classList.remove('is-spectating');
+    const spectatorBar = document.getElementById('spectator-bar');
+    if (spectatorBar) spectatorBar.hidden = true;
+  }
+  for (const layer of document.querySelectorAll('[data-screen-layer]')) {
+    layer.classList.toggle('is-active', layer.dataset.screenLayer === screen);
+  }
+  if (screen !== 'playing') hidePauseOverlay();
+  if (screen !== 'playing' && state.puzzleOpen) puzzleUI?.close();
+}
+
+function showPauseOverlay(reason = 'paused') {
+  state.paused = true;
+  game?.setControlActive(false);
+  ui.touchCrouch?.classList.remove('is-active');
+  ui.touchSprint?.classList.remove('is-active');
+  document.body.classList.add('is-paused');
+  ui.pauseOverlay.classList.add('is-open');
+  const online = state.runKind === 'online';
+  if (reason === 'start') {
+    ui.pauseEyebrow.textContent = 'READY / 准备进入';
+    ui.pauseTitle.textContent = '点击下方按钮，开始探索。';
+    ui.pauseDesc.textContent = state.touch
+      ? '使用左侧摇杆移动，在右侧空白区域拖动视角。准备好后就开始吧。'
+      : '鼠标会被锁定用于观察四周；按 Esc 可随时暂停。进入后先低头看一眼墙纸，再决定往哪走。';
+    ui.pauseFoot.textContent = state.touch ? '触屏操作时请保持横屏或竖屏舒适握持。' : '点击“进入探索”后浏览器会请求锁定鼠标指针。';
+    ui.resumeBtn.innerHTML = '进入探索 <span aria-hidden="true">→</span>';
+  } else if (online) {
+    ui.pauseEyebrow.textContent = 'PAUSED / 联机进行中';
+    ui.pauseTitle.textContent = '队友还在等你。';
+    ui.pauseDesc.textContent = state.touch
+      ? '你已经暂停了操作，但联机房间仍在继续运行。怪物不会等任何人。'
+      : '你已经松开了鼠标，但联机房间仍在服务器上继续运行。潜行者不会暂停脚步，准备好就立刻回到走廊。';
+    ui.pauseFoot.textContent = state.touch ? '点击“继续探索”关闭本面板。' : '点击“继续探索”重新锁定鼠标指针；按 Esc 可再次暂停。';
+    ui.resumeBtn.innerHTML = '继续探索 <span aria-hidden="true">→</span>';
+  } else {
+    ui.pauseEyebrow.textContent = 'PAUSED / 探索暂停';
+    ui.pauseTitle.textContent = '先喘口气。';
+    ui.pauseDesc.textContent = state.touch
+      ? '单人探索已经暂停。检查一下物品，准备好后继续。'
+      : '荧光灯的嗡鸣暂时停了下来。准备好后，点击下方按钮重新接管鼠标。';
+    ui.pauseFoot.textContent = state.touch ? '点击“继续探索”即可返回游戏。' : '点击“继续探索”后会重新锁定鼠标指针；按 Esc 可再次暂停。';
+    ui.resumeBtn.innerHTML = '继续探索 <span aria-hidden="true">→</span>';
+  }
+  const restartLevelBtn = document.getElementById('restart-level-btn');
+  if (restartLevelBtn) {
+    restartLevelBtn.hidden = !isRunHost();
+    restartLevelBtn.disabled = !isRunHost() || !state.session;
+    restartLevelBtn.textContent = state.runKind === 'online' ? '重启本层（仅房主）' : '重启本层';
+  }
+  refreshQualityLabel();
+  updateDevUI();
+}
+
+function hidePauseOverlay() {
+  state.paused = false;
+  document.body.classList.remove('is-paused');
+  ui.pauseOverlay?.classList.remove('is-open');
+}
+
+function openPuzzleOverlay(task) {
+  if (!task?.puzzle || state.puzzleOpen || state.screen !== 'playing' || !game || game.dead) return;
+  initAudio();
+  audio.uiClick();
+  state.puzzleOpen = true;
+  state.puzzleTaskId = task.id;
+  state.paused = true;
+  game.setControlActive(false);
+  game.setTouchMove?.(0, 0);
+  game.setTouchState?.('sprint', false);
+  game.setTouchState?.('crouch', false);
+  ui.touchCrouch?.classList.remove('is-active');
+  ui.touchSprint?.classList.remove('is-active');
+  ui.pauseOverlay?.classList.remove('is-open');
+  document.body.classList.remove('is-paused');
+  if (document.pointerLockElement) document.exitPointerLock();
+  puzzleUI.open(task, {
+    onSubmit: (taskId, answer) => {
+      game.submitPuzzle(taskId, answer);
+    },
+    onClose: () => {
+      state.puzzleOpen = false;
+      state.puzzleTaskId = null;
+      if (state.screen !== 'playing' || !game || game.dead || !game.self.alive) return;
+      state.paused = false;
+      if (state.touch) {
+        game.setControlActive(true);
+        audio.resume?.();
+        return;
+      }
+      game.requestPointerLock();
+      window.setTimeout(() => {
+        if (state.screen === 'playing' && !state.puzzleOpen && !game.isPointerLocked() && !state.paused) {
+          showPauseOverlay('paused');
+        }
+      }, 520);
+    },
+  });
+}
+
+function openHelp() {
+  initAudio();
+  audio.uiClick();
+  ui.helpModal.classList.add('is-open');
+}
+
+function closeHelp() {
+  ui.helpModal.classList.remove('is-open');
+}
+
+function renderResultTeam(container, team) {
+  if (!container) return;
+  container.replaceChildren();
+  for (const member of team || []) {
+    const chip = document.createElement('span');
+    chip.className = `result-team-chip${member.alive ? '' : ' is-dead'}`;
+    const dot = document.createElement('i');
+    dot.className = 'result-team-dot';
+    dot.style.setProperty('--team-color', member.color || '#ddd');
+    const name = document.createElement('span');
+    name.textContent = member.isSelf ? `${member.name}（你）` : member.name;
+    chip.append(dot, name);
+    container.append(chip);
+  }
+}
+
+function isRunHost() {
+  return state.runKind === 'solo' || !state.hostId || state.hostId === state.selfId;
+}
+
+function syncHostControls() {
+  const host = isRunHost();
+  if (state.screen === 'failed') {
+    ui.retryBtn.style.display = host ? '' : 'none';
+    ui.failedWait.classList.toggle('is-visible', !host);
+    if (ui.retryBtn) ui.retryBtn.disabled = false;
+    ui.failedLeaveBtn.textContent = state.runKind === 'solo' ? '返回主菜单' : '离开房间';
+  } else if (state.screen === 'victory') {
+    ui.againBtn.style.display = host ? '' : 'none';
+    ui.victoryWait.classList.toggle('is-visible', !host);
+    if (ui.againBtn) ui.againBtn.disabled = false;
+    ui.victoryLeaveBtn.textContent = state.runKind === 'solo' ? '返回主菜单' : '离开房间';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Lobby rendering
+// ---------------------------------------------------------------------------
+
+function renderLobby(room) {
+  ui.lobbyCode.textContent = room.code;
+  ui.lobbyCount.textContent = `${room.players.length} / ${room.maxPlayers}`;
+  ui.lobbyPlayers.replaceChildren();
+  for (let index = 0; index < room.maxPlayers; index += 1) {
+    const player = room.players[index];
+    const card = document.createElement('div');
+    if (!player) {
+      card.className = 'lobby-player is-empty';
+      card.textContent = '等待新的探索者…';
+      ui.lobbyPlayers.append(card);
+      continue;
+    }
+    card.className = `lobby-player${player.id === state.selfId ? ' is-self' : ''}`;
+    const avatar = document.createElement('div');
+    avatar.className = 'player-avatar';
+    avatar.style.setProperty('--avatar-color', player.color);
+    avatar.textContent = (player.name || '?').slice(0, 1).toUpperCase();
+    const copy = document.createElement('div');
+    copy.className = 'player-copy';
+    const name = document.createElement('b');
+    name.textContent = player.name;
+    const status = document.createElement('small');
+    status.textContent = player.isHost ? '房主 · 正在主持探索' : player.id === state.selfId ? '已准备就绪' : '已进入准备室';
+    copy.append(name, status);
+    card.append(avatar, copy);
+    if (player.isHost) {
+      const badge = document.createElement('span');
+      badge.className = 'player-badge host';
+      badge.textContent = '房主';
+      card.append(badge);
+    }
+    if (player.id === state.selfId) {
+      const badge = document.createElement('span');
+      badge.className = 'player-badge you';
+      badge.textContent = '你';
+      card.append(badge);
+    }
+    ui.lobbyPlayers.append(card);
+  }
+  const host = room.hostId === state.selfId && room.phase === 'lobby';
+  ui.lobbyStartBtn.style.display = host ? '' : 'none';
+  ui.lobbyStartBtn.disabled = false;
+  ui.lobbyStartBtn.innerHTML = '进入后室 <span aria-hidden="true">→</span>';
+  if (host) {
+    ui.lobbyStatus.textContent =
+      room.players.length > 1
+        ? `${room.players.length} 名探索者已就位，可以开始探索。`
+        : '等待队友加入，或者直接开始探索。你的选择会同步给所有人。';
+  } else {
+    ui.lobbyStatus.textContent = '等待房主开始探索…';
+  }
+}
+
+function setConnectBusy(kind) {
+  state.connectBusy = true;
+  ui.soloBtn.disabled = true;
+  ui.createBtn.disabled = true;
+  ui.joinBtn.disabled = true;
+  ui.createBtn.innerHTML =
+    kind === 'create'
+      ? '<span class="btn-main" style="padding-top:8px">正在建立房间…</span>'
+      : '<span class="btn-main" style="padding-top:8px">创建联机房间</span>';
+  if (kind === 'join') ui.createBtn.innerHTML = '<span class="btn-main" style="padding-top:8px">创建联机房间</span>';
+  ui.joinBtn.textContent = kind === 'join' ? '连接中…' : '加入房间';
+}
+
+function resetConnectButtons() {
+  state.connectBusy = false;
+  if (!ui.soloBtn) return;
+  ui.soloBtn.disabled = false;
+  ui.createBtn.disabled = false;
+  ui.joinBtn.disabled = false;
+  ui.createBtn.innerHTML =
+    '<span class="btn-kicker">CO-OP</span><span class="btn-main">创建联机房间</span><span class="btn-arrow" aria-hidden="true">＋</span>';
+  ui.joinBtn.textContent = '加入房间';
+}
+
+function clearPendingTimer() {
+  if (state.pendingTimer) {
+    window.clearTimeout(state.pendingTimer);
+    state.pendingTimer = null;
+  }
+}
+
+function cancelPendingConnection(message = null) {
+  clearPendingTimer();
+  const pending = state.pendingSession;
+  state.pendingSession = null;
+  state.pendingKind = null;
+  if (pending) {
+    try {
+      pending.close();
+    } catch {
+      // ignore
+    }
+  }
+  resetConnectButtons();
+  if (message) showToast(message, 'danger');
+}
+
+// ---------------------------------------------------------------------------
+// Session lifecycle
+// ---------------------------------------------------------------------------
+
+function sendToSession(message) {
+  if (!state.session) return false;
+  return state.session.send(message) !== false;
+}
+
+function disposeSession() {
+  const current = state.session;
+  state.session = null;
+  if (current) {
+    try {
+      current.close();
+    } catch {
+      // ignore
+    }
+  }
+  cancelPendingConnection(null);
+}
+
+function resetRunFlags() {
+  state.runKind = null;
+  state.room = null;
+  state.hostId = null;
+  state.phase = 'lobby';
+  state.level = 0;
+  state.teamSignature = '';
+  state.lastHud = null;
+  state.hudAccum = 0;
+  hidePauseOverlay();
+}
+
+const DEV_STORAGE_KEY = 'backrooms-echo:dev-mode';
+
+function setDevMode(enabled, { persist = true, announce = true } = {}) {
+  state.devMode = Boolean(enabled);
+  if (persist) {
+    try {
+      localStorage.setItem(DEV_STORAGE_KEY, state.devMode ? '1' : '0');
+    } catch {
+      // Private browsing may forbid storage; the toggle still works for this page.
+    }
+  }
+  updateDevUI();
+  if (announce) {
+    showToast(
+      state.devMode ? '开发者模式已开启：在档案页选择层级，然后直接开始单人探索' : '开发者模式已关闭',
+      state.devMode ? 'good' : 'muted',
+    );
+  }
+}
+
+function updateDevUI() {
+  if (!ui.devDock) return;
+  const on = Boolean(state.devMode);
+  ui.devDock.dataset.on = on ? 'true' : 'false';
+  document.body.classList.toggle('dev-mode', on);
+  if (ui.devModeToggle) ui.devModeToggle.checked = on;
+  if (ui.devModeHint) {
+    ui.devModeHint.textContent = on
+      ? '已开启：在档案页选中任意层级，然后直接开始单人探索；会跳过该层之前的全部进度。'
+      : '开启后可以跳过解锁进度，直接从上方档案选中的层级开始单人探索。';
+  }
+  if (ui.devStartBtn) {
+    ui.devStartBtn.hidden = !on;
+    if (on) {
+      const info = LEVELS[state.previewLevel] ?? LEVELS[0];
+      ui.devStartBtn.innerHTML = `从 ${levelCode(info)} · ${info.name} 直接开始 <span aria-hidden="true">→</span>`;
+    }
+  }
+  if (ui.pauseDevTools) {
+    const canUse = on && state.runKind === 'solo' && state.screen === 'playing';
+    ui.pauseDevTools.hidden = !canUse;
+    if (canUse && ui.pauseDevLevel) {
+      if (ui.pauseDevLevel.options.length !== LEVELS.length) {
+        ui.pauseDevLevel.replaceChildren();
+        for (const info of LEVELS) {
+          const option = document.createElement('option');
+          option.value = String(info.index);
+          option.textContent = `${levelCode(info)}${info.special ? '（特殊）' : ''} · ${info.name}`;
+          ui.pauseDevLevel.append(option);
+        }
+      }
+      ui.pauseDevLevel.value = String(state.level ?? 0);
+    }
+  }
+}
+
+function startSingle(startLevel = 0) {
+  const chosenLevel = Number.isInteger(startLevel)
+    ? Math.max(0, Math.min(LEVELS.length - 1, startLevel))
+    : 0;
+  if (state.connectBusy || state.pendingKind) return;
+  initAudio();
+  audio.uiConfirm();
+  closeHelp();
+  disposeSession();
+  resetRunFlags();
+  resetResultButtons();
+  resetFx();
+  state.runKind = 'solo';
+  state.selfId = 'solo';
+  state.hostId = 'solo';
+  state.level = chosenLevel;
+  state.teamSignature = '';
+  game.setSelfId('solo');
+  game.prepareRun();
+  try {
+    const session = new LocalSession(currentName(), handleMessage, { startLevel: chosenLevel });
+    state.session = session;
+    session.flush();
+  } catch (error) {
+    console.error('[solo] failed to start', error);
+    disposeSession();
+    resetRunFlags();
+    game.previewLevel(state.previewLevel);
+    setScreen('landing');
+    showToast('无法启动单人探索，请刷新页面重试', 'danger');
+    return;
+  }
+  // Called synchronously inside the click gesture so pointer lock is allowed.
+  if (!state.touch && state.screen === 'playing') game.requestPointerLock();
+}
+
+async function createRoom() {
+  if (state.connectBusy || state.pendingKind) return;
+  initAudio();
+  audio.uiClick();
+  saveName();
+  const remote = new RemoteSession({ onMessage: handleMessage, onClose: handleRemoteClosed });
+  state.pendingSession = remote;
+  state.pendingKind = 'create';
+  state.selfId = null;
+  setConnectBusy('create');
+  clearPendingTimer();
+  state.pendingTimer = window.setTimeout(() => {
+    if (state.pendingSession === remote) cancelPendingConnection('服务器没有响应，请稍后重试');
+  }, 6500);
+  try {
+    await remote.connect();
+    if (state.pendingSession !== remote) {
+      remote.close();
+      return;
+    }
+    const sent = remote.send({ t: 'create', name: currentName() });
+    if (!sent) throw new Error('无法向服务器发送创建请求');
+  } catch (error) {
+    if (state.pendingSession === remote) {
+      cancelPendingConnection(error?.message || '无法连接联机服务器');
+    }
+  }
+}
+
+async function joinRoom() {
+  if (state.connectBusy || state.pendingKind) return;
+  initAudio();
+  audio.uiClick();
+  const code = (ui.joinCode.value || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{4}$/.test(code)) {
+    showToast('请输入 4 位房间码，例如 ABCD', 'warn');
+    ui.joinCode.focus();
+    return;
+  }
+  saveName();
+  const remote = new RemoteSession({ onMessage: handleMessage, onClose: handleRemoteClosed });
+  state.pendingSession = remote;
+  state.pendingKind = 'join';
+  state.selfId = null;
+  setConnectBusy('join');
+  clearPendingTimer();
+  state.pendingTimer = window.setTimeout(() => {
+    if (state.pendingSession === remote) cancelPendingConnection('加入房间超时，请稍后重试');
+  }, 6500);
+  try {
+    await remote.connect();
+    if (state.pendingSession !== remote) {
+      remote.close();
+      return;
+    }
+    const sent = remote.send({ t: 'join', name: currentName(), code });
+    if (!sent) throw new Error('无法向服务器发送加入请求');
+  } catch (error) {
+    if (state.pendingSession === remote) {
+      cancelPendingConnection(error?.message || '无法连接联机服务器');
+    }
+  }
+}
+
+function leaveRun() {
+  initAudio();
+  audio.uiClick();
+  setScreen('landing');
+  game.setControlActive(false);
+  game.exitPointerLock();
+  disposeSession();
+  resetRunFlags();
+  resetConnectButtons();
+  resetResultButtons();
+  clearPendingTimer();
+  ui.lobbyStartBtn.disabled = false;
+  if (ui.levelIntro) ui.levelIntro.classList.remove('is-visible');
+  if (ui.toasts) ui.toasts.replaceChildren();
+  resetFx();
+  game.previewLevel(state.previewLevel);
+  updateDossier(LEVELS[state.previewLevel], false);
+}
+
+function leaveFromLobbyOrRun() {
+  leaveRun();
+}
+
+function startOnlineGame() {
+  if (state.runKind !== 'online' || !state.session || state.hostId !== state.selfId) return;
+  initAudio();
+  audio.uiConfirm();
+  game.prepareRun();
+  if (!state.touch) game.requestPointerLock();
+  const sent = state.session.send({ t: 'start' });
+  if (!sent) {
+    showToast('连接似乎断开了，请重新创建房间', 'danger');
+    return;
+  }
+  ui.lobbyStartBtn.disabled = true;
+  ui.lobbyStartBtn.innerHTML = '正在进入…';
+}
+
+function retryOrAgain() {
+  if (!state.session) return;
+  if (!isRunHost()) return;
+  initAudio();
+  audio.uiClick();
+  if (!state.touch) game.requestPointerLock();
+  const sent = state.session.send({ t: 'restart' });
+  if (!sent) {
+    showToast('连接已断开，无法重新开始', 'danger');
+    return;
+  }
+  ui.retryBtn.disabled = true;
+  ui.againBtn.disabled = true;
+  window.setTimeout(() => {
+    if (state.screen === 'failed') ui.retryBtn.disabled = false;
+    if (state.screen === 'victory') ui.againBtn.disabled = false;
+  }, 1600);
+}
+
+function resetResultButtons() {
+  if (ui.retryBtn) ui.retryBtn.disabled = false;
+  if (ui.againBtn) ui.againBtn.disabled = false;
+}
+
+function resumeFromPause() {
+  initAudio();
+  audio.uiClick();
+  if (state.touch) {
+    hidePauseOverlay();
+    game.setControlActive(true);
+    state.paused = false;
+    return;
+  }
+  game.requestPointerLock();
+}
+
+// ---------------------------------------------------------------------------
+// Network message handling
+// ---------------------------------------------------------------------------
+
+function handleRemoteClosed(remote) {
+  if (state.pendingSession === remote) return; // connect() rejection handles pending attempts
+  if (state.session !== remote) return;
+  showToast('与服务器的连接已断开', 'danger');
+  leaveRun();
+}
+
+function handleServerError(message) {
+  const text = message?.message || '服务器返回了错误';
+  if (state.pendingSession) {
+    cancelPendingConnection(text);
+    return;
+  }
+  showToast(text, 'warn');
+  if (state.screen === 'lobby') {
+    ui.lobbyStartBtn.disabled = false;
+    ui.lobbyStartBtn.innerHTML = '进入后室 <span aria-hidden="true">→</span>';
+    if (game.isPointerLocked()) game.exitPointerLock();
+  }
+}
+
+function handleMessage(message) {
+  if (!message || typeof message !== 'object') return;
+  switch (message.t) {
+    case 'welcome':
+      state.selfId = message.id;
+      game.setSelfId(message.id);
+      break;
+    case 'room':
+      onRoomMessage(message);
+      break;
+    case 'level':
+      enterPlaying(message);
+      break;
+    case 'snap':
+      game.applySnapshot(message);
+      if (message.hostId) state.hostId = message.hostId;
+      if (message.phase) state.phase = message.phase;
+      if (state.screen === 'failed' || state.screen === 'victory') {
+        const team = game.getHudState().team || [];
+        if (state.screen === 'failed') renderResultTeam(ui.failedTeam, team);
+        else {
+          renderResultTeam(ui.victoryTeam, team);
+          ui.victoryPartyCount.textContent = `${team.length || 1} 人`;
+        }
+      }
+      break;
+    case 'you':
+      game.applyYou(message);
+      break;
+    case 'toast':
+      showToast(message.text, message.tone || 'info');
+      break;
+    case 'event':
+      handleEvent(message);
+      break;
+    case 'error':
+      handleServerError(message);
+      break;
+    case 'puzzleReject':
+      if (state.puzzleOpen && state.puzzleTaskId === message.taskId) puzzleUI?.reject();
+      break;
+    case 'left':
+      break;
+    default:
+      break;
+  }
+}
+
+function onRoomMessage(message) {
+  state.room = message;
+  state.hostId = message.hostId;
+  state.phase = message.phase;
+  if (state.screen === 'landing' && state.pendingSession) {
+    clearPendingTimer();
+    state.session = state.pendingSession;
+    state.pendingSession = null;
+    state.pendingKind = null;
+    state.runKind = 'online';
+    resetConnectButtons();
+    game.setSelfId(state.selfId);
+    renderLobby(message);
+    setScreen('lobby');
+    audio.uiConfirm();
+    return;
+  }
+  if (state.screen === 'lobby') {
+    renderLobby(message);
+    return;
+  }
+  if (state.screen === 'failed' || state.screen === 'victory') {
+    syncHostControls();
+  }
+}
+
+function enterPlaying(message) {
+  clearPendingTimer();
+  resetConnectButtons();
+  resetLobbyStartButton();
+  hidePauseOverlay();
+  closeHelp();
+  state.level = message.level;
+  state.phase = 'playing';
+  state.spectateId = null;
+  state.cutInId = null;
+  state.cutInUntil = 0;
+  document.body.classList.remove('is-spectating');
+  const spectatorBar = document.getElementById('spectator-bar');
+  if (spectatorBar) spectatorBar.hidden = true;
+  state.teamSignature = '';
+  state.lastHud = null;
+  state.teamSignature = '';
+  setScreen('playing');
+  resetResultButtons();
+  if (ui.levelIntro) ui.levelIntro.classList.remove('is-visible');
+  if (ui.toasts) ui.toasts.replaceChildren();
+  game.loadLevel(message);
+  updateHud(true);
+  showLevelIntro(message);
+  if (state.touch) {
+    hidePauseOverlay();
+    state.paused = false;
+    game.setControlActive(true);
+  } else if (game.isPointerLocked()) {
+    hidePauseOverlay();
+    state.paused = false;
+    game.setControlActive(true);
+  } else {
+    showPauseOverlay('start');
+  }
+  if (state.runKind === 'online' && message.entry?.by && message.entry.by !== state.selfId) {
+    state.cutInId = message.entry.by;
+    state.cutInUntil = performance.now() + 1900;
+    game.setControlActive(false);
+    updateSpectatorState();
+  }
+}
+
+function resetLobbyStartButton() {
+  if (!ui.lobbyStartBtn) return;
+  ui.lobbyStartBtn.disabled = false;
+  ui.lobbyStartBtn.innerHTML = '进入后室 <span aria-hidden="true">→</span>';
+}
+
+function handleEvent(event) {
+  switch (event.kind) {
+    case 'pickup':
+      game.hideItem(event.itemId);
+      audio.pickup(event.itemType);
+      game.spawnBurst?.(event.x, event.z, ITEM_INFO[event.itemType]?.color ?? '#ffe3a0', event.itemType === 'fuse' || event.itemType === 'keycard' ? 15 : 9);
+      break;
+    case 'task': {
+      const taskInfo = TASK_INFO[event.taskType] ?? {};
+      game.spawnBurst?.(event.x, event.z, taskInfo.color ?? '#ffe3a0', 18);
+      audio.pickup('fuse');
+      if (state.puzzleOpen && state.puzzleTaskId === event.taskId) puzzleUI?.markSolved();
+      break;
+    }
+    case 'use':
+      if (event.playerId === state.selfId) {
+        audio.use(event.itemType);
+        if (event.itemType === 'energy') {
+          game.local.stamina = 100;
+          game.local.exhausted = false;
+          game.local.regenDelay = 0;
+          game.local.energyBoost = 7;
+        }
+      }
+      break;
+    case 'attack': {
+      const proximity = game.distanceFactor(event.x, event.z, 22);
+      if (event.targetId === state.selfId) {
+        game.onLocalHurt();
+        triggerDamageFlash();
+        audio.hurt();
+        audio.entityCue(event.monsterType ?? 'hound', 0.62);
+      } else if (proximity > 0.05) {
+        audio.entityCue(event.monsterType ?? 'hound', proximity * 0.55);
+      }
+      break;
+    }
+    case 'roar': {
+      const proximity = game.distanceFactor(event.x, event.z, 26);
+      audio.entityCue(event.monsterType ?? 'hound', 0.22 + proximity * 0.78);
+      break;
+    }
+    case 'smilerWake': {
+      const proximity = game.distanceFactor(event.x, event.z, 22);
+      if (proximity > 0.04) audio.smilerWake(0.2 + proximity * 0.8);
+      break;
+    }
+    case 'smilerStun': {
+      const proximity = game.distanceFactor(event.x, event.z, 24);
+      if (proximity > 0.04 || event.by === state.selfId) audio.smilerStun();
+      game.spawnBurst?.(event.x, event.z, '#fff0a8', 16);
+      break;
+    }
+    case 'doorOpen':
+      audio.doorUnlock();
+      game.spawnBurst?.(event.x, event.z, '#6dffa6', 22);
+      break;
+    case 'sideDoorOpened': {
+      const door = game.sideDoors?.find((entry) => entry.id === event.doorId);
+      if (door && !door.opened) door.opened = true;
+      if (game.map?.grid?.[event.cellZ]) game.map.grid[event.cellZ][event.cellX] = 0;
+      if (game.voxel) game.voxel.levelKey = '';
+      audio.doorUnlock?.();
+      audio.enterLevel?.();
+      game.spawnBurst?.(event.x ?? game.local.x, event.z ?? game.local.z, event.marked ? '#ff6b6b' : '#d9d2ad', event.marked ? 26 : 12);
+      break;
+    }
+    case 'hallucination':
+      if (event.playerId === state.selfId) {
+        audio.hallucination?.();
+        triggerHallucination(event.variant ?? 0);
+      }
+      break;
+    case 'slide':
+      if (event.outcome === 'death') audio.entityCue?.('clump', 0.5);
+      break;
+    case 'death':
+      if (event.targetId === state.selfId) {
+        audio.death();
+        handleSelfDeath();
+      }
+      break;
+    case 'failed':
+      showFailure();
+      break;
+    case 'won':
+      showVictory(event);
+      break;
+    default:
+      break;
+  }
+}
+
+function handleSelfDeath() {
+  game.markSelfDead();
+  game.setControlActive(false);
+  const hud = game.getHudState();
+  const aliveOthers = (hud.team || []).filter((member) => !member.isSelf && member.alive).length;
+  if (state.runKind === 'online' && aliveOthers > 0) {
+    // v1.13: instead of a dead-end overlay, stay in the run as a third-person
+    // observer of a living teammate. Tab (or the on-screen button) cycles.
+    state.spectateId = null;
+    state.cutInUntil = 0;
+    game.exitPointerLock();
+    setScreen('playing');
+    updateSpectatorState();
+    return;
+  }
+  // Solo or last survivor: the server's 'failed' event follows. All-dead teams
+  // automatically restart the SAME level after a short beat (Room.restartTimer).
+  setScreen('dead');
+}
+
+function aliveTeammates() {
+  const team = state.lastHud?.team || game?.getHudState?.().team || [];
+  return team.filter((member) => member.alive && !member.isSelf);
+}
+
+function cycleSpectator() {
+  if (!game || state.runKind !== 'online') return;
+  const list = aliveTeammates();
+  if (!list.length) return;
+  const index = list.findIndex((member) => member.id === state.spectateId);
+  state.spectateId = list[(index + 1) % list.length].id;
+  state.lastHud = null;
+  updateSpectatorState();
+}
+
+function updateSpectatorState() {
+  if (!game) return;
+  const selfDead = state.runKind === 'online' && !game.self.alive;
+  const cutIn = !selfDead && state.cutInUntil > performance.now() && state.cutInId;
+  let targetId = null;
+  if (selfDead) {
+    const list = aliveTeammates();
+    if (list.length) {
+      if (!state.spectateId || !list.some((member) => member.id === state.spectateId)) state.spectateId = list[0].id;
+      targetId = state.spectateId;
+    } else {
+      game.spectateTarget = null;
+      return;
+    }
+  } else if (cutIn) {
+    targetId = state.cutInId;
+  } else if (state.cutInUntil && state.cutInUntil <= performance.now()) {
+    state.cutInUntil = 0;
+    state.cutInId = null;
+    if (state.screen === 'playing' && !state.paused && (state.touch || game.isPointerLocked())) game.setControlActive(true);
+  }
+  if (!targetId) {
+    game.spectateTarget = null;
+    document.body.classList.remove('is-spectating');
+    const bar = document.getElementById('spectator-bar');
+    if (bar) bar.hidden = true;
+    return;
+  }
+  const remote = game.remoteMeshes?.get(targetId)?.target;
+  const member = [...(game.team || []), ...(state.lastHud?.team || [])].find((entry) => entry.id === targetId);
+  if (remote) {
+    game.spectateTarget = { x: remote.x, z: remote.z, yaw: remote.yaw ?? 0, pitch: remote.pitch ?? 0 };
+  } else if (member) {
+    game.spectateTarget = { x: member.x, z: member.z, yaw: member.yaw ?? 0, pitch: member.pitch ?? 0 };
+  }
+  const bar = document.getElementById('spectator-bar');
+  const nameEl = document.getElementById('spectator-name');
+  document.body.classList.toggle('is-spectating', selfDead);
+  if (bar) bar.hidden = false;
+  if (nameEl) nameEl.textContent = `${member?.name ?? '队友'}${cutIn ? ' · 切入点' : ''}`;
+}
+
+let hallucinationTimer = null;
+function triggerHallucination(variant = 0) {
+  document.body.classList.remove('is-hallucinating');
+  // Restart the CSS animation even when two hallucinations overlap.
+  void document.body.offsetWidth;
+  document.body.classList.add('is-hallucinating');
+  const texts = ['你听见身后有人用你的名字呼吸……', '一阵虚假的脚步声绕着你打转。', '眼角的影子裂开嘴笑了起来——那里其实什么都没有。'];
+  showToast(texts[variant % texts.length], 'warn');
+  if (hallucinationTimer) window.clearTimeout(hallucinationTimer);
+  hallucinationTimer = window.setTimeout(() => document.body.classList.remove('is-hallucinating'), 1400);
+}
+
+function showFailure() {
+  if (state.screen === 'failed') return;
+  setScreen('failed');
+  game.setControlActive(false);
+  game.exitPointerLock();
+  hidePauseOverlay();
+  const info = LEVELS[state.level] ?? LEVELS[0];
+  ui.failedLevel.textContent = `倒在了 LEVEL ${info.index} · ${info.name}`;
+  const team = game.getHudState().team || [];
+  renderResultTeam(ui.failedTeam, team);
+  syncHostControls();
+  resetResultButtons();
+}
+
+function showVictory(event) {
+  if (state.screen === 'victory') return;
+  hidePauseOverlay();
+  setScreen('victory');
+  game.setControlActive(false);
+  game.exitPointerLock();
+  const hud = game.getHudState();
+  ui.victoryTime.textContent = formatTime(event.elapsed ?? hud.elapsed);
+  if (ui.victoryLevels) ui.victoryLevels.textContent = `${String(MAIN_LEVELS.length).padStart(2, '0')} / ${String(MAIN_LEVELS.length).padStart(2, '0')}`;
+  renderResultTeam(ui.victoryTeam, hud.team || []);
+  ui.victoryPartyCount.textContent = `${(hud.team || []).length || 1} 人`;
+  syncHostControls();
+  resetResultButtons();
+  audio.win();
+}
+
+// ---------------------------------------------------------------------------
+// HUD
+// ---------------------------------------------------------------------------
+
+function initCompass() {
+  const labels = {
+    0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW',
+  };
+  for (let angle = 0; angle < 360; angle += 15) {
+    const tick = document.createElement('div');
+    tick.className = `compass-tick${angle % 45 === 0 ? ' is-major' : ''}${angle % 90 === 0 ? ' is-cardinal' : ''}`;
+    const label = document.createElement('span');
+    label.textContent = labels[angle] ?? '·';
+    const line = document.createElement('i');
+    tick.append(label, line);
+    tick.style.display = 'none';
+    ui.compassStrip.append(tick);
+    state.compassNodes.push({ angle, el: tick });
+  }
+}
+
+function updateCompass(headingRadians) {
+  if (!state.compassNodes.length) return;
+  const heading = ((-(headingRadians || 0) * 180) / Math.PI % 360 + 360) % 360;
+  const range = 82;
+  for (const node of state.compassNodes) {
+    let delta = node.angle - heading;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    if (Math.abs(delta) > range) {
+      node.el.style.display = 'none';
+      continue;
+    }
+    node.el.style.display = 'flex';
+    const ratio = delta / range;
+    node.el.style.left = `${50 + ratio * 47}%`;
+    node.el.style.opacity = String(Math.max(0.18, Math.cos((ratio * Math.PI) / 2)));
+  }
+}
+
+function updateTeamStrip(team) {
+  const others = (team || []).filter((member) => !member.isSelf);
+  const signature = others.map((member) => `${member.id}:${member.alive ? 1 : 0}:${member.name}`).join('|');
+  if (signature === state.teamSignature) return;
+  state.teamSignature = signature;
+  ui.teamStrip.replaceChildren();
+  for (const member of others) {
+    const chip = document.createElement('span');
+    chip.className = `team-chip${member.alive ? '' : ' is-dead'}`;
+    const dot = document.createElement('i');
+    dot.className = 'team-dot';
+    dot.style.setProperty('--team-color', member.color);
+    const name = document.createElement('span');
+    name.className = 'team-name';
+    name.textContent = member.name;
+    chip.append(dot, name);
+    ui.teamStrip.append(chip);
+  }
+}
+
+function setBar(element, valueElement, value, suffix = '') {
+  const clamped = clamp(value, 0, 100);
+  element.style.width = `${clamped.toFixed(1)}%`;
+  valueElement.textContent = `${Math.round(clamped)}${suffix}`;
+}
+
+function updateHud(force = false) {
+  if (!game || game.mode !== 'playing') return;
+  const hud = game.getHudState();
+  state.lastHud = hud;
+  const objectives = hud.objectives;
+  const info = hud.info;
+  ui.hudLevelNum.textContent = info.displayIndex === '0.1' ? '0.1' : info.displayIndex === '!' ? 'L!' : String(MAIN_LEVELS.findIndex((level) => level.index === info.index) + 1).padStart(2, '0');
+  if (ui.hudLevelTotal) ui.hudLevelTotal.textContent = info.special ? '/ SPECIAL' : `/ ${String(MAIN_LEVELS.length).padStart(2, '0')}`;
+  ui.hudLevelName.textContent = info.name;
+
+  const taskSummary = objectives.tasks ?? { total: 0, done: 0, byType: {} };
+  if (info.noEscape) {
+    ui.objectiveMain.textContent = '无路可逃 · 死区 · 在红墙和霉斑之间等一次穿墙或地板裂开。';
+  } else if (objectives.powered) {
+    ui.objectiveMain.textContent =
+      hud.level === FINAL_MAIN_INDEX
+        ? '撤离门已开启 · 推开那扇门，回到现实。'
+        : '撤离门已开启 · 跟随绿色信号前往下一层的门 / 电梯。';
+  } else {
+    const parts = [];
+    for (const [type, stat] of Object.entries(taskSummary.byType ?? {})) {
+      if (stat.done < stat.need) parts.push(`${TASK_INFO[type]?.action ?? stat.action ?? '完成目标'} ×${stat.need - stat.done}`);
+    }
+    if (objectives.needFuses > objectives.fuses) parts.push(`保险丝 ×${objectives.needFuses - objectives.fuses}`);
+    if (objectives.needKeycard && !objectives.hasKeycard) parts.push('门禁卡');
+    ui.objectiveMain.textContent = parts.length ? `还需要：${parts.join('、')}` : '撤离门已开启 · 跟着箭头前往门 / 电梯。';
+  }
+  ui.objFuse.style.display = objectives.needFuses > 0 ? '' : 'none';
+  ui.objFuse.classList.toggle('is-done', objectives.fuses >= objectives.needFuses);
+  ui.objFuseText.textContent = `${objectives.fuses} / ${objectives.needFuses}`;
+  ui.objKey.style.display = objectives.needKeycard ? '' : 'none';
+  ui.objKey.classList.toggle('is-hidden', !objectives.needKeycard);
+  ui.objKey.classList.toggle('is-done', Boolean(objectives.hasKeycard));
+  ui.objKeyText.textContent = objectives.hasKeycard ? '已找到' : '未找到';
+  if (ui.objectiveTasks) {
+    const taskTypes = Object.entries(taskSummary.byType ?? {});
+    const signature = taskTypes.map(([type, stat]) => `${type}:${stat.done}/${stat.need}`).join('|');
+    if (ui.objectiveTasks.dataset.signature !== signature) {
+      ui.objectiveTasks.dataset.signature = signature;
+      ui.objectiveTasks.replaceChildren();
+      for (const [type, stat] of taskTypes) {
+        const chip = document.createElement('span');
+        chip.className = `obj-chip obj-task-chip${stat.done >= stat.need ? ' is-done' : ''}`;
+        const dot = document.createElement('i');
+        dot.style.background = TASK_INFO[type]?.color ?? stat.color ?? '#ffd166';
+        const label = document.createElement('b');
+        label.textContent = TASK_INFO[type]?.action ?? stat.action ?? stat.name ?? type;
+        const progress = document.createElement('span');
+        progress.textContent = `${stat.done} / ${stat.need}`;
+        chip.append(dot, label, ' ', progress);
+        ui.objectiveTasks.append(chip);
+      }
+    }
+  }
+  if (ui.targetHint) {
+    const target = hud.target;
+    if (target) {
+      ui.targetHint.style.display = 'flex';
+      ui.targetLabel.textContent = target.label ?? '目标';
+      ui.targetDistance.textContent = `${Math.round(target.distance)} m`;
+      ui.targetArrow.style.transform = `rotate(${(target.relativeAngle * 180) / Math.PI}deg)`;
+      ui.targetArrow.style.color = target.color ?? '#ffe19a';
+    } else {
+      ui.targetHint.style.display = 'none';
+    }
+  }
+
+  ui.exitChip.classList.toggle('is-open', Boolean(objectives.powered));
+  ui.exitChip.style.display = info.noEscape ? 'none' : '';
+  ui.exitDistance.textContent = `${Math.round(hud.distance)} m`;
+  ui.exitArrow.style.transform = `rotate(${(hud.relativeAngle * 180) / Math.PI}deg)`;
+  ui.hudTimer.textContent = formatTime(hud.elapsed);
+  ui.hudRoom.textContent = state.runKind === 'solo' ? '单人探索' : `房间 ${state.room?.code || '----'}`;
+  updateTeamStrip(hud.team);
+  updateCompass(hud.heading);
+
+  setBar(ui.hpFill, ui.hpValue, hud.hp);
+  setBar(ui.sanityFill, ui.sanityValue, hud.sanity);
+  const sanityStage = hud.sanity >= 60 ? '清醒' : hud.sanity >= 25 ? '动摇' : '崩溃';
+  ui.sanityValue.textContent = `${Math.round(hud.sanity)} · ${sanityStage}`;
+  ui.vitalsPanel.classList.toggle('is-sanity-shaken', hud.sanity < 60 && hud.sanity >= 25);
+  ui.vitalsPanel.classList.toggle('is-sanity-collapse', hud.sanity < 25);
+  setBar(ui.staminaFill, ui.staminaValue, hud.stamina);
+  if (hud.staminaInfinite) ui.staminaValue.textContent = '∞';
+  setBar(ui.batteryFill, ui.batteryValue, hud.battery, '%');
+  ui.vitalsPanel.classList.toggle('is-hp-low', hud.hp < 35);
+  ui.vitalsPanel.classList.toggle('is-battery-low', hud.battery < 18);
+  ui.vitalsPanel.classList.toggle('is-chased', Boolean(hud.staminaInfinite));
+  ui.vitalsPanel.classList.toggle('is-stamina-empty', hud.exhausted);
+
+  const almonds = hud.inv.almond ?? 0;
+  const batteries = hud.inv.battery ?? 0;
+  ui.invAlmondCount.textContent = String(almonds);
+  ui.invBatteryCount.textContent = String(batteries);
+  ui.invAlmond.classList.toggle('is-empty', almonds <= 0);
+  ui.invBattery.classList.toggle('is-empty', batteries <= 0);
+  for (const type of ['bandage', 'sedative', 'energy']) {
+    const count = hud.inv[type] ?? 0;
+    const key = type[0].toUpperCase() + type.slice(1);
+    ui[`inv${key}Count`].textContent = String(count);
+    ui[`inv${key}`].classList.toggle('is-empty', count <= 0);
+  }
+  ui.flashChip.classList.toggle('is-on', Boolean(hud.flash));
+  ui.flashChipText.textContent = hud.flash ? '照明中' : hud.battery <= 0 ? '电量耗尽' : '关闭';
+
+  if (hud.hint) {
+    ui.interactPrompt.classList.add('is-visible');
+    ui.interactPrompt.classList.toggle('is-locked', Boolean(hud.hint.locked));
+    ui.interactKey.textContent = keyLabel(state.keybinds.interact);
+    ui.interactVerb.textContent = hud.hint.verb;
+    ui.interactName.textContent = hud.hint.name;
+    ui.interactDetail.textContent = hud.hint.detail;
+  } else {
+    ui.interactPrompt.classList.remove('is-visible');
+  }
+
+  const alive = hud.alive;
+  const fear = alive ? clamp((48 - hud.sanity) / 48, 0, 1) : 0;
+  const pain = alive ? clamp((42 - hud.hp) / 42, 0, 1) : 0;
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--fear', fear.toFixed(2));
+  rootStyle.setProperty('--pain', pain.toFixed(2));
+
+  if (ui.signalState) {
+    const critical = hud.sanity < 30 || hud.hp < 30;
+    ui.signalState.textContent = critical ? 'CRITICAL' : 'STABLE';
+    ui.signalState.style.color = critical ? '#ff927f' : '#b9f1c9';
+  }
+  // Touch HUD bars exist only inside the same vitals panel; force is available for resets.
+  if (force) {
+    // Placeholder for any effects that must refresh immediately on a new level.
+  }
+}
+
+function showLevelIntro(message) {
+  if (!message?.info) return;
+  ui.levelIntroCode.textContent = message.info.subtitle;
+  ui.levelIntroName.textContent = message.info.name;
+  ui.levelIntroTag.textContent = message.info.tagline;
+  ui.levelIntro.classList.add('is-visible');
+  if (state.levelIntroTimer) window.clearTimeout(state.levelIntroTimer);
+  state.levelIntroTimer = window.setTimeout(() => {
+    ui.levelIntro.classList.remove('is-visible');
+  }, 2700);
+}
+
+// ---------------------------------------------------------------------------
+// Pointer lock
+// ---------------------------------------------------------------------------
+
+function onPointerLockChange() {
+  const locked = game.isPointerLocked();
+  document.body.classList.toggle('pointer-locked', locked);
+  if (state.screen !== 'playing') return;
+  if (state.touch) return;
+  if (!locked && state.puzzleOpen) return;
+  if (locked) {
+    hidePauseOverlay();
+    state.paused = false;
+    game.setControlActive(true);
+    audio.resume();
+  } else if (game.mode === 'playing' && game.self.alive && !game.dead) {
+    showPauseOverlay('paused');
+  } else {
+    game.setControlActive(false);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Touch controls
+// ---------------------------------------------------------------------------
+
+function initTouchControls() {
+  const joystick = ui.joystick;
+  const knob = ui.joystickKnob;
+  const lookPad = ui.lookPad;
+  if (!joystick || !knob || !lookPad) return;
+  let joyId = null;
+  let joyCenter = { x: 0, y: 0 };
+  const resetJoystick = () => {
+    joyId = null;
+    knob.style.transform = 'translate(0px, 0px)';
+    game.setTouchMove(0, 0);
+  };
+  const updateJoystick = (event) => {
+    const max = 42;
+    let dx = event.clientX - joyCenter.x;
+    let dy = event.clientY - joyCenter.y;
+    const length = Math.hypot(dx, dy);
+    if (length > max) {
+      dx = (dx / length) * max;
+      dy = (dy / length) * max;
+    }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    game.setTouchMove(-dy / max, dx / max);
+  };
+  joystick.addEventListener('pointerdown', (event) => {
+    if (state.screen !== 'playing' || state.paused) return;
+    event.preventDefault();
+    joyId = event.pointerId;
+    try {
+      joystick.setPointerCapture(event.pointerId);
+    } catch {
+      // ignore
+    }
+    const rect = joystick.getBoundingClientRect();
+    joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    updateJoystick(event);
+  });
+  joystick.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== joyId) return;
+    event.preventDefault();
+    updateJoystick(event);
+  });
+  joystick.addEventListener('pointerup', (event) => {
+    if (event.pointerId === joyId) resetJoystick();
+  });
+  joystick.addEventListener('pointercancel', (event) => {
+    if (event.pointerId === joyId) resetJoystick();
+  });
+
+  let lookId = null;
+  let lastX = 0;
+  let lastY = 0;
+  lookPad.addEventListener('pointerdown', (event) => {
+    if (state.screen !== 'playing' || state.paused) return;
+    event.preventDefault();
+    lookId = event.pointerId;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    try {
+      lookPad.setPointerCapture(event.pointerId);
+    } catch {
+      // ignore
+    }
+  });
+  lookPad.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== lookId) return;
+    event.preventDefault();
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    game.addTouchLook(dx, dy);
+  });
+  const endLook = (event) => {
+    if (event.pointerId === lookId) lookId = null;
+  };
+  lookPad.addEventListener('pointerup', endLook);
+  lookPad.addEventListener('pointercancel', endLook);
+
+  ui.touchE.addEventListener('click', () => {
+    if (state.screen === 'playing' && !state.paused) game.tryInteract();
+  });
+  ui.touchF.addEventListener('click', () => {
+    if (state.screen === 'playing' && !state.paused) game.toggleFlash();
+  });
+  ui.touchQ.addEventListener('click', () => {
+    if (state.screen === 'playing' && !state.paused) game.useItem('almond');
+  });
+  ui.touchR.addEventListener('click', () => {
+    if (state.screen === 'playing' && !state.paused) game.useItem('battery');
+  });
+  ui.touchJump?.addEventListener('click', () => {
+    if (state.screen === 'playing' && !state.paused) game.jump();
+  });
+  const bindHoldToggle = (element, name) => {
+    element.addEventListener('click', () => {
+      if (state.screen !== 'playing' || state.paused) return;
+      const active = !element.classList.contains('is-active');
+      element.classList.toggle('is-active', active);
+      game.setTouchState(name, active);
+    });
+  };
+  bindHoldToggle(ui.touchCrouch, 'crouch');
+  bindHoldToggle(ui.touchSprint, 'sprint');
+  ui.touchPause.addEventListener('click', () => {
+    if (state.screen === 'playing') showPauseOverlay('paused');
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Event bindings and main loop
+// ---------------------------------------------------------------------------
+
+const DEFAULT_KEYBINDS = {
+  almond: 'Digit1',
+  battery: 'Digit2',
+  bandage: 'Digit3',
+  sedative: 'Digit4',
+  energy: 'Digit5',
+  flash: 'KeyF',
+  interact: 'KeyE',
+  minimap: 'KeyM',
+};
+const KEYBIND_ROWS = [
+  ['almond', '杏仁水'],
+  ['battery', '电池'],
+  ['bandage', '绷带'],
+  ['sedative', '镇静剂'],
+  ['energy', '能量饮料'],
+  ['flash', '手电筒'],
+  ['interact', '互动 / 开门'],
+  ['minimap', '探索雷达'],
+];
+function keyLabel(code) {
+  if (!code) return '—';
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Key')) return code.slice(3);
+  return ({ Space: '空格', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[code] ?? code.replace(/^Numpad/, '小键盘 '));
+}
+function saveKeybinds() {
+  try {
+    window.localStorage.setItem('backrooms.keybinds.v1', JSON.stringify(state.keybinds));
+  } catch {
+    // ignore unavailable storage
+  }
+}
+function applyKeybindLabels() {
+  if (!state.keybinds) return;
+  const slots = ['almond', 'battery', 'bandage', 'sedative', 'energy'];
+  for (const type of slots) {
+    const kbd = document.querySelector(`#inv-${type} kbd`);
+    if (kbd) kbd.textContent = keyLabel(state.keybinds[type]);
+  }
+  const flash = document.querySelector('#flash-chip kbd');
+  if (flash) flash.textContent = keyLabel(state.keybinds.flash);
+  const radar = document.querySelector('.minimap-caption kbd');
+  if (radar) radar.textContent = keyLabel(state.keybinds.minimap);
+  if (game?.keybinds) Object.assign(game.keybinds, state.keybinds);
+  renderKeybindList();
+}
+function renderKeybindList() {
+  const list = document.getElementById('keybind-list');
+  if (!list) return;
+  list.replaceChildren();
+  for (const [action, label] of KEYBIND_ROWS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `keybind-row${state.capturingKeybind === action ? ' is-capturing' : ''}`;
+    button.dataset.keybind = action;
+    const name = document.createElement('span');
+    name.textContent = label;
+    const key = document.createElement('kbd');
+    key.textContent = state.capturingKeybind === action ? '按新键…' : keyLabel(state.keybinds[action]);
+    button.append(name, key);
+    button.addEventListener('click', () => {
+      state.capturingKeybind = action;
+      renderKeybindList();
+    });
+    list.append(button);
+  }
+}
+function setupV13Controls() {
+  let stored = {};
+  try {
+    stored = JSON.parse(window.localStorage.getItem('backrooms.keybinds.v1') || '{}') ?? {};
+  } catch {
+    stored = {};
+  }
+  state.keybinds = { ...DEFAULT_KEYBINDS };
+  for (const [action] of KEYBIND_ROWS) {
+    if (typeof stored[action] === 'string' && stored[action]) state.keybinds[action] = stored[action];
+  }
+  if (game) game.keybinds = { ...state.keybinds };
+  applyKeybindLabels();
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (state.capturingKeybind) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.code === 'Escape') {
+          state.capturingKeybind = null;
+          renderKeybindList();
+          return;
+        }
+        const action = state.capturingKeybind;
+        const previous = state.keybinds[action];
+        for (const [other] of KEYBIND_ROWS) {
+          if (other !== action && state.keybinds[other] === event.code) state.keybinds[other] = previous;
+        }
+        state.keybinds[action] = event.code;
+        state.capturingKeybind = null;
+        saveKeybinds();
+        applyKeybindLabels();
+        return;
+      }
+      if (
+        event.code === 'Tab' &&
+        state.screen === 'playing' &&
+        state.runKind === 'online' &&
+        state.phase === 'playing' &&
+        (!game.self.alive || state.cutInUntil > performance.now())
+      ) {
+        event.preventDefault();
+        cycleSpectator();
+      }
+    },
+    true,
+  );
+  document.getElementById('keybind-btn')?.addEventListener('click', () => {
+    const panel = document.getElementById('keybind-panel');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    state.capturingKeybind = null;
+    if (!panel.hidden) renderKeybindList();
+  });
+  document.getElementById('keybind-close')?.addEventListener('click', () => {
+    state.capturingKeybind = null;
+    const panel = document.getElementById('keybind-panel');
+    if (panel) panel.hidden = true;
+  });
+  document.getElementById('keybind-reset')?.addEventListener('click', () => {
+    state.keybinds = { ...DEFAULT_KEYBINDS };
+    state.capturingKeybind = null;
+    saveKeybinds();
+    applyKeybindLabels();
+    showToast('快捷键已恢复默认（杏仁水 1 / 电池 2 / 绷带 3 / 镇静剂 4 / 能量饮料 5）', 'good');
+  });
+  document.getElementById('spectator-switch')?.addEventListener('click', () => cycleSpectator());
+}
+
+function refreshServerStatus(message = '', tone = '') {
+  const status = document.getElementById('server-status');
+  const result = document.getElementById('server-test-result');
+  const saved = getStoredServerUrl();
+  if (status) {
+    if (saved) status.textContent = `公网：${saved}`;
+    else if (window.location.protocol === 'file:') status.textContent = '默认：本机 8787（仅本机可联）';
+    else status.textContent = '默认：当前页面同源服务器';
+  }
+  if (result) {
+    result.textContent = message;
+    result.classList.toggle('is-ok', tone === 'ok');
+    result.classList.toggle('is-error', tone === 'error');
+  }
+}
+
+function setupPublicServerUI() {
+  const input = document.getElementById('server-url');
+  if (!input) return;
+  try {
+    const fromQuery = new URLSearchParams(window.location.search).get('server');
+    if (fromQuery) saveServerUrl(fromQuery);
+  } catch {
+    // ignore malformed ?server=
+  }
+  input.value = getStoredServerUrl();
+  refreshServerStatus();
+  const save = async () => {
+    let normalized;
+    try {
+      normalized = saveServerUrl(input.value);
+    } catch (error) {
+      refreshServerStatus(error.message || '服务器地址格式不正确', 'error');
+      return;
+    }
+    input.value = normalized;
+    refreshServerStatus('正在检测公网服务…');
+    try {
+      const response = await fetch(getHttpHealthUrl(), { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (!data.ok) throw new Error('健康检查返回失败');
+      refreshServerStatus(`已连接 · ${normalized} · 房间 ${data.rooms ?? 0} · 在线 ${data.players ?? 0} 人`, 'ok');
+    } catch (error) {
+      refreshServerStatus(`地址已保存，但健康检查失败：${error.message}。请确认公网服务在线且使用 wss://（HTTPS 页面不能连 ws://）。联机时仍会尝试连接。`, 'error');
+    }
+  };
+  document.getElementById('server-save-btn')?.addEventListener('click', save);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      save();
+    }
+  });
+  document.getElementById('server-clear-btn')?.addEventListener('click', () => {
+    saveServerUrl('');
+    input.value = '';
+    refreshServerStatus('已恢复默认服务器地址');
+  });
+  const config = document.getElementById('server-config');
+  if (config && getStoredServerUrl()) config.open = true;
+}
+
+function bindEvents() {
+  ui.nameInput.value = loadSavedName();
+  ui.nameInput.addEventListener('input', () => {
+    if (ui.nameInput.value.length > 12) ui.nameInput.value = ui.nameInput.value.slice(0, 12);
+  });
+  ui.nameInput.addEventListener('change', saveName);
+  ui.soloBtn.addEventListener('click', startSingle);
+  ui.createBtn.addEventListener('click', createRoom);
+  ui.joinForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    joinRoom();
+  });
+  ui.joinCode.addEventListener('input', () => {
+    const clean = ui.joinCode.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    if (ui.joinCode.value !== clean) ui.joinCode.value = clean;
+  });
+  ui.levelTabs.addEventListener('click', (event) => {
+    const button = event.target.closest('.level-tab');
+    if (!button) return;
+    const index = Number(button.dataset.level);
+    if (index !== state.previewLevel) selectPreview(index);
+  });
+  ui.devModeToggle?.addEventListener('change', () => {
+    initAudio();
+    audio.uiClick();
+    setDevMode(ui.devModeToggle.checked);
+  });
+  ui.devStartBtn?.addEventListener('click', () => {
+    if (!state.devMode) return;
+    initAudio();
+    audio.uiConfirm();
+    startSingle(state.previewLevel);
+  });
+  ui.pauseDevJump?.addEventListener('click', () => {
+    if (!state.devMode || state.runKind !== 'solo') return;
+    const selected = Number(ui.pauseDevLevel?.value);
+    const level = Number.isInteger(selected) ? Math.max(0, Math.min(LEVELS.length - 1, selected)) : 0;
+    initAudio();
+    audio.uiConfirm();
+    startSingle(level);
+  });
+  ui.helpBtn.addEventListener('click', openHelp);
+  ui.helpCloseBtn.addEventListener('click', closeHelp);
+  ui.helpModal.addEventListener('click', (event) => {
+    if (event.target.closest('[data-close-help]')) closeHelp();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && ui.helpModal.classList.contains('is-open')) closeHelp();
+    if (event.code === 'KeyH' && !event.repeat && state.screen === 'playing') {
+      const tag = event.target?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') toggleHudMode();
+    }
+  });
+  // In the default clean HUD the radar is hidden. The first M press reveals
+  // the full HUD (with radar) instead of appearing to do nothing.
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.code !== state.keybinds?.minimap || event.repeat || state.screen !== 'playing' || !state.hudMinimal) return;
+      event.preventDefault();
+      event.stopPropagation();
+      state.hudMinimal = false;
+      applyHudMode(false);
+      if (game) {
+        game.minimapVisible = true;
+        document.getElementById('minimap-wrap')?.classList.remove('is-hidden');
+        game._drawMinimap?.();
+      }
+      showToast('已展开完整界面与探索雷达（再按 M 开关雷达）', 'info', 2400);
+    },
+    true,
+  );
+  ui.globalAudioBtn.addEventListener('click', () => {
+    initAudio();
+    state.audioMuted = !state.audioMuted;
+    audio.setMuted(state.audioMuted);
+    ui.globalAudioBtn.classList.toggle('is-muted', state.audioMuted);
+    ui.audioBtnLabel.textContent = state.audioMuted ? '声音 关' : '声音 开';
+    if (!state.audioMuted) audio.uiClick();
+  });
+  window.addEventListener('pointerdown', initAudio, { once: true, capture: true });
+
+  ui.lobbyStartBtn.addEventListener('click', startOnlineGame);
+  ui.lobbyLeaveBtn.addEventListener('click', leaveFromLobbyOrRun);
+  ui.copyCodeBtn.addEventListener('click', copyRoomCode);
+  ui.pauseLeaveBtn.addEventListener('click', leaveRun);
+  document.getElementById('restart-level-btn')?.addEventListener('click', () => {
+    if (!isRunHost() || !state.session) return;
+    initAudio();
+    audio.uiClick();
+    const sent = state.session.send({ t: 'restartLevel' });
+    if (!sent) {
+      showToast('连接已断开，无法重启本层', 'danger');
+      return;
+    }
+    hidePauseOverlay();
+    showToast('已请求重启本层：全员复活，物资与实体刷新', 'good');
+  });
+  ui.resumeBtn.addEventListener('click', resumeFromPause);
+  ui.deadLeaveBtn.addEventListener('click', leaveRun);
+  ui.failedLeaveBtn.addEventListener('click', leaveRun);
+  ui.victoryLeaveBtn.addEventListener('click', leaveRun);
+  ui.retryBtn.addEventListener('click', retryOrAgain);
+  ui.againBtn.addEventListener('click', retryOrAgain);
+  ui.invAlmond.addEventListener('click', () => {
+    if (state.screen === 'playing' && !state.paused) game.useItem('almond');
+  });
+  ui.invBattery.addEventListener('click', () => {
+    if (state.screen === 'playing' && !state.paused) game.useItem('battery');
+  });
+  for (const type of ['bandage', 'sedative', 'energy']) {
+    const key = type[0].toUpperCase() + type.slice(1);
+    ui[`inv${key}`]?.addEventListener('click', () => {
+      if (state.screen === 'playing' && !state.paused) game.useItem(type);
+    });
+  }
+  ui.qualityBtn?.addEventListener('click', () => {
+    initAudio();
+    audio.uiClick();
+    game.cycleQuality();
+    refreshQualityLabel();
+  });
+  ui.hudModeBtn?.addEventListener('click', () => {
+    initAudio();
+    toggleHudMode();
+  });
+
+  document.addEventListener('pointerlockchange', onPointerLockChange);
+  document.addEventListener('pointerlockerror', () => {
+    if (state.screen === 'playing') {
+      showToast('浏览器暂时拒绝锁定鼠标，请稍等片刻再点击“继续探索”', 'warn');
+    }
+  });
+  window.addEventListener('beforeunload', () => {
+    try {
+      if (state.session && state.runKind === 'online') state.session.send({ t: 'leave' });
+    } catch {
+      // ignore
+    }
+  });
+  initTouchControls();
+}
+
+async function copyRoomCode() {
+  const code = state.room?.code;
+  if (!code) return;
+  initAudio();
+  audio.uiClick();
+  let ok = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(code);
+      ok = true;
+    }
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    try {
+      const field = document.createElement('textarea');
+      field.value = code;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.top = '-1000px';
+      field.style.opacity = '0';
+      document.body.append(field);
+      field.select();
+      ok = document.execCommand('copy');
+      field.remove();
+    } catch {
+      ok = false;
+    }
+  }
+  showToast(ok ? `房间码 ${code} 已复制，发给朋友吧` : '复制失败，请手动记下房间码', ok ? 'good' : 'warn');
+}
+
+function tick(dt) {
+  if (!game) return;
+  if (state.puzzleOpen) {
+    const puzzleTask = game.tasks?.find((entry) => entry.id === state.puzzleTaskId);
+    if (puzzleTask?.done) puzzleUI?.markSolved();
+    if (state.screen !== 'playing' || !game.self.alive) puzzleUI?.close();
+  }
+  if (state.session && state.runKind === 'solo') {
+    if (state.screen === 'playing' && !state.paused) state.session.pump(dt);
+    else state.session.flush?.();
+  }
+  updateSpectatorState();
+  const alarmActive = state.screen === 'playing' && state.level === 7 && !state.paused && state.phase === 'playing';
+  audio.setAlarm?.(alarmActive);
+  document.body.classList.toggle('is-alarm', alarmActive);
+  game.frame(dt);
+  const inRun = state.screen === 'playing' || state.screen === 'dead' || state.screen === 'failed' || state.screen === 'victory';
+  if (inRun && game.mode === 'playing') {
+    state.hudAccum += dt;
+    if (state.hudAccum >= 0.075) {
+      state.hudAccum = 0;
+      updateHud();
+    }
+  }
+}
+
+function showRendererBootError(error) {
+  console.error('[boot] Renderer initialisation failed:', error);
+  ui.renderError.classList.add('is-open');
+  const detail = document.getElementById('render-error-detail');
+  if (detail) {
+    detail.textContent =
+      `无法创建可用的图形渲染环境（${error?.message || '未知错误'}）。` +
+      '请使用最新版 Edge 或 Chrome，并确认浏览器没有禁用 WebGL 与 Canvas 2D。';
+  }
+}
+
+function init() {
+  cacheUi();
+  puzzleUI = new PuzzleUI(ui.puzzleModal);
+  applyHudMode();
+  document.documentElement.style.setProperty('--noise', `url("${makeNoiseDataUrl()}")`);
+  state.touch = window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches ?? false;
+  const params = new URLSearchParams(window.location.search);
+  try {
+    state.devMode = params.get('dev') === '1' || (params.get('dev') !== '0' && window.localStorage.getItem(DEV_STORAGE_KEY) === '1');
+  } catch {
+    state.devMode = params.get('dev') === '1';
+  }
+  const requestedRenderer = params.get('renderer');
+  const probe = document.createElement('canvas');
+  let webglAvailable = false;
+  try {
+    webglAvailable = Boolean(window.WebGL2RenderingContext && probe.getContext('webgl2'));
+  } catch {
+    webglAvailable = false;
+  }
+  let rendererMode = requestedRenderer === 'canvas' || !webglAvailable ? 'canvas' : 'webgl';
+  const makeGameCanvas = (mode) => {
+    const current = $('game-canvas');
+    const canvas = document.createElement('canvas');
+    canvas.id = 'game-canvas';
+    canvas.setAttribute('aria-label', '后室方块 3D 场景');
+    canvas.className = mode === 'webgl' ? 'is-webgl' : '';
+    current.replaceWith(canvas);
+    ui.gameCanvas = canvas;
+    document.body.classList.toggle('is-webgl', mode === 'webgl');
+    return canvas;
+  };
+  const callbacks = {
+    send: sendToSession,
+    onToast: showToast,
+    onQualityChanged: refreshQualityLabel,
+    onPuzzle: openPuzzleOverlay,
+  };
+  try {
+    game = new Game({ canvas: makeGameCanvas(rendererMode), audio, callbacks, renderer: rendererMode });
+    if (rendererMode === 'webgl' && !game.voxel) throw new Error('WebGL 渲染器未能初始化');
+  } catch (error) {
+    if (rendererMode === 'webgl') {
+      console.warn('[boot] WebGL 3D renderer unavailable, falling back to Canvas 2D:', error);
+      rendererMode = 'canvas';
+      try {
+        game = new Game({ canvas: makeGameCanvas('canvas'), audio, callbacks, renderer: 'canvas' });
+      } catch (fallbackError) {
+        showRendererBootError(fallbackError);
+        return;
+      }
+    } else {
+      showRendererBootError(error);
+      return;
+    }
+  }
+  game.setTouchMode(state.touch);
+  bindEvents();
+  setupV13Controls();
+  setupPublicServerUI();
+  initCompass();
+  state.previewLevel = 0;
+  state.selfId = 'local';
+  game.previewLevel(0);
+  fillDossier(LEVELS[0]);
+  refreshQualityLabel();
+  updateDevUI();
+  // Keep the landing screen active as the initial state.
+  setScreen('landing');
+  resetConnectButtons();
+
+  window.__backrooms = {
+    game,
+    audio,
+    state,
+    actions: {
+      startSingle,
+      setDevMode,
+      get devMode() {
+        return state.devMode;
+      },
+      createRoom,
+      joinRoom,
+      leaveRun,
+      send: sendToSession,
+      showToast,
+      enterPlaying,
+    },
+  };
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - last) / 1000, 0.08);
+    last = now;
+    tick(dt);
+    window.requestAnimationFrame(loop);
+  }
+  window.requestAnimationFrame(loop);
+}
+
+init();

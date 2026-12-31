@@ -1,0 +1,212 @@
+import { Room } from '../shared/room.js';
+import { randomSeed } from '../shared/mapgen.js';
+
+/**
+ * Single-player session. It runs the exact same authoritative Room simulation
+ * in the browser, so there is no network requirement and no port forwarding.
+ */
+export class LocalSession {
+  constructor(name, onMessage, options = {}) {
+    this.selfId = 'solo';
+    this.onMessage = onMessage;
+    this.closed = false;
+    this.flushing = false;
+    this.queue = [];
+    this.room = new Room({
+      seed: randomSeed(),
+      code: 'SOLO',
+      transport: {
+        send: (target, message) => {
+          if (!this.closed) this.queue.push([target, message]);
+        },
+      },
+    });
+    this.room.addPlayer(this.selfId, name);
+    this.room.start(this.selfId, options.startLevel ?? 0);
+  }
+
+  send(message) {
+    if (this.closed) return;
+    this.room.handle(this.selfId, message);
+  }
+
+  pump(dt) {
+    if (this.closed) return;
+    if (this.room.phase === 'playing') this.room.update(dt);
+    this.flush();
+  }
+
+  flush() {
+    if (this.closed || this.flushing) return;
+    this.flushing = true;
+    let guard = 0;
+    while (this.queue.length && guard < 400) {
+      guard += 1;
+      const [target, message] = this.queue.shift();
+      if (target === null || target === this.selfId) {
+        this.onMessage(message);
+      }
+      if (this.closed) break;
+    }
+    this.flushing = false;
+  }
+
+  close() {
+    this.closed = true;
+    this.queue = [];
+    this.room.phase = 'closed';
+  }
+}
+
+export const SERVER_STORAGE_KEY = 'backrooms.publicServerUrl.v1';
+
+/** Accept a public base URL (https://game.example.com), a full ws(s) URL, or
+ *  host:port; normalize to the /ws endpoint used by server/app.js. */
+export function normalizeServerUrl(value) {
+  let text = String(value ?? '').trim();
+  if (!text) return '';
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new Error('服务器地址格式不正确');
+  }
+  if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) throw new Error('只支持 http(s):// 或 ws(s):// 地址');
+  if (url.protocol === 'https:') url.protocol = 'wss:';
+  else if (url.protocol === 'http:') url.protocol = 'ws:';
+  const path = url.pathname.replace(/\/+$/, '');
+  url.pathname = path === '' ? '/ws' : /\/ws$/i.test(path) ? path : `${path}/ws`;
+  url.search = '';
+  url.hash = '';
+  return url.toString();
+}
+
+export function getStoredServerUrl() {
+  try {
+    const saved = window.localStorage.getItem(SERVER_STORAGE_KEY);
+    return saved ? normalizeServerUrl(saved) : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Save (or clear, with an empty value) the public server endpoint. Returns
+ *  the normalized ws(s) URL, or '' when returning to the default. */
+export function saveServerUrl(value) {
+  const normalized = normalizeServerUrl(value);
+  try {
+    if (normalized) window.localStorage.setItem(SERVER_STORAGE_KEY, normalized);
+    else window.localStorage.removeItem(SERVER_STORAGE_KEY);
+  } catch {
+    // Private mode / storage disabled: still usable for this page load via ?server=
+  }
+  return normalized;
+}
+
+export function getWebSocketUrl() {
+  // A configured public server wins everywhere — including the offline HTML.
+  const custom = getStoredServerUrl();
+  if (custom) return custom;
+  // Otherwise: same-origin when the page is served by the game server, and
+  // localhost when the single HTML file is opened directly from disk.
+  if (window.location.protocol === 'file:') return 'ws://127.0.0.1:8787/ws';
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}/ws`;
+}
+
+export function getHttpHealthUrl() {
+  const url = new URL(getWebSocketUrl());
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+  url.pathname = url.pathname.replace(/\/ws\/?$/i, '') + '/api/health';
+  return url.toString();
+}
+
+/**
+ * Multiplayer transport. All state comes from the server-side Room.
+ */
+export class RemoteSession {
+  constructor({ onMessage, onClose }) {
+    this.onMessage = onMessage;
+    this.onClose = onClose;
+    this.ws = null;
+    this.opened = false;
+    this.closedByUser = false;
+  }
+
+  connect() {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const custom = getStoredServerUrl();
+      const offlineFile = window.location.protocol === 'file:' && !custom;
+      const failureMessage = offlineFile
+        ? '当前是离线单文件模式：先在主菜单「联机服务器」填入房主给的公网 https:// 或 wss:// 地址；或者让房主开好公网服务后把页面链接发给你'
+        : `无法连接联机服务器 ${getWebSocketUrl()}，请确认公网服务在线，且 wss:// 地址可访问`;
+      let socket;
+      try {
+        socket = new WebSocket(getWebSocketUrl());
+      } catch (error) {
+        reject(new Error('当前浏览器无法建立 WebSocket 连接'));
+        return;
+      }
+      this.ws = socket;
+      const fail = (message) => {
+        if (settled) return;
+        settled = true;
+        reject(new Error(message));
+      };
+      socket.addEventListener('open', () => {
+        if (settled) {
+          this.opened = true;
+          return;
+        }
+        settled = true;
+        this.opened = true;
+        resolve();
+      });
+      socket.addEventListener('message', (event) => {
+        let message;
+        try {
+          message = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        this.onMessage?.(message);
+      });
+      socket.addEventListener('error', () => {
+        fail(failureMessage);
+      });
+      socket.addEventListener('close', () => {
+        if (!settled) fail(failureMessage);
+        if (!this.closedByUser) this.onClose?.(this);
+      });
+    });
+  }
+
+  send(message) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    try {
+      this.ws.send(JSON.stringify(message));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  leave() {
+    this.send({ t: 'leave' });
+    this.closedByUser = true;
+  }
+
+  close() {
+    this.closedByUser = true;
+    try {
+      if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+        if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'leave' }));
+        this.ws.close(1000, 'left');
+      }
+    } catch {
+      // Socket may already be closing.
+    }
+  }
+}

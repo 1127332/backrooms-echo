@@ -1,0 +1,13 @@
+# Render Blueprint: free one-click deploy for the public multiplayer server.
+# Dashboard → New → Blueprint → point at this repo (root directory = backrooms-echo).
+services:
+  - type: web
+    name: backrooms-echo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
