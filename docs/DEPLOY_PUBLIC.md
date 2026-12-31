@@ -60,3 +60,10 @@ npm run public
 - **尚未实际跑通真实公网 URL**：本环境 GitHub 下载 cloudflared 极慢（约 25 KB/s），150 秒只下载了约 3.7 MB / 53 MB 后超时；`npx localtunnel` 一分钟内无输出。也没有部署到 Render/Railway（需要你的账号/授权）或购买任何域名。所以这是“已准备好的公网能力 + 本地等价验证”，不是已经有一个在线地址。部署后可先打开 `https://…/api/health`，看到 `{"ok":true,...}` 再让好友进；详见 `docs/VERIFICATION_v1.14.0.md`。
 - 这里**没有**创建或拥有任何长期在线的公网服务器/域名：这需要你的 GitHub/Render/云账号（方案 A）或你运行隧道（方案 B）。不要在浏览器地址栏粘贴云平台的 API Token；部署由你在平台控制台点击完成。
 - 房间状态只在单进程内存：不支持跨实例共享/重连恢复；免费实例休眠会丢失房间。当前没有账号、封禁、聊天与限速；只适合和朋友玩，不要公开当高防服务。
+
+## 2027-01-01 实际操作记录
+
+- GitHub 公开仓库已创建：<https://github.com/1127332/backrooms-echo>（v1.14.0 源码，main 分支）。
+- 在 Render 中已用 **New Web Service → Public Git Repository** 连接到该仓库，Docker 被自动识别，Branch=main、Instance Type=Free ($0/month)。
+- 点击 Deploy 后 Render 强制弹出 **Add Card** 弹窗（“For verification, we'll perform a temporary authorization of $1”），只有添加卡/取消，没有跳过选项；**未添加任何银行卡，服务未创建**。你需要在自己的 Render 账号里完成支付方式验证后，才能继续用这个免费实例；如不愿绑卡，请改用其他平台或 Cloudflare 临时隧道。
+- Cloudflare Quick Tunnel 在该网络连续返回 `429`（quick tunnel provisioning failed）；LocalTunnel 可拿到 `https://….loca.lt`，但普通浏览器首先会看到要求输入房主 IP 的警告页，不适合直接给朋友；localhost.run 的 TLS 握手失败；Pinggy 需要登录密钥。故没有把任何临时地址当成正式结果。
