@@ -82,3 +82,22 @@ npm run public
 - **电脑必须开机且联网**；电脑休眠/关机、Tailscale 退出或本机游戏服务停止时公网地址不可用。这是家用电脑上的固定入口，不是 24/7 云托管；如要电脑关机也一直在线，需要 VPS / 付费云托管。免费 Tailscale 支持 Funnel 的当前套餐限制以 Tailscale 官网为准。
 - **实测**：用 `scripts/e2e-public-live.mjs https://desktop-78mme3q.tail8be3c9.ts.net` 走真实公网 HTTPS：健康检查 `{ok:true,name:"backrooms-echo"}`；两个独立无头浏览器通过公网创建/加入房间（房间码 M4S3，2 人）并一同进入 L0，`E2E_PUBLIC_LIVE_OK`。日志：`docs/verification/live-public-funnel-v1.14.0.log`。
 - 若要更换设备名或 tailnet，更新本文件的 URL；朋友无需改任何配置，直接使用新链接即可。若你给朋友发的是 `后室回声_双击即玩.html`，也可以在主菜单「联机服务器」填 `https://desktop-78mme3q.tail8be3c9.ts.net` 后保存并检测。
+
+## 一键启动（2027-01-01 新增）
+
+**双击 `backrooms-echo\一键启动公网联机.bat`，或桌面快捷方式 `后室回声-公网联机.lnk`。**
+
+`一键启动公网联机.bat` 调用 `scripts/launch-public.ps1`，顺序执行：
+
+1. 检查 `http://127.0.0.1:8787/api/health`；没有响应就调用 `scripts/ensure-game-server.ps1`，在后台启动 `node server/index.js`；
+2. 检查 Tailscale 已安装并已登录在线（未登录会提示你打开 Tailscale 托盘登录）；
+3. 执行 `tailscale funnel --bg 8787`，再用 `tailscale funnel status` 确认是 `Funnel on`；
+4. 从**真实公网** `https://desktop-78mme3q.tail8be3c9.ts.net/api/health` 验证（最多重试 6 次，刚启动时证书/隧道可能需要几秒）；
+5. 把固定 URL 复制到剪贴板（`-NoOpen` 时跳过），用 Edge（其次 Chrome、其次默认浏览器）打开公网页面，并显示：
+   - 固定公网地址；
+   - 你点「创建联机房间」→ 把 4 位房间码发给好友；
+   - 好友打开该地址并输入房间码 → 加入。
+
+已经用 Windows PowerShell 5.1 实测 `launch-public.ps1 -NoOpen`：本地服务、Tailscale、Funnel、公网健康检查均为 `OK`，退出码 0（输出在 `artifacts/launcher-test.log`，打包时 artifacts 不随 ZIP 发布）。脚本文件保存为 UTF-8 with BOM，保证中文输出在 Windows PowerShell 5.1 不乱码。
+
+前提仍然是你已经完成一次：Tailscale 登录、在管理页启用 Funnel。这两步已完成；之后重启电脑时 Tailscale 服务自动启动、游戏服务通过 Startup VBS 自动启动，双击一键启动器即可恢复/验证。电脑必须保持开机联网；如果 Tailscale 掉线或 Funnel 被关闭，一键启动器会提示原因而不是假装成功。
