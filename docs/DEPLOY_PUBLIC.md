@@ -67,3 +67,18 @@ npm run public
 - 在 Render 中已用 **New Web Service → Public Git Repository** 连接到该仓库，Docker 被自动识别，Branch=main、Instance Type=Free ($0/month)。
 - 点击 Deploy 后 Render 强制弹出 **Add Card** 弹窗（“For verification, we'll perform a temporary authorization of $1”），只有添加卡/取消，没有跳过选项；**未添加任何银行卡，服务未创建**。你需要在自己的 Render 账号里完成支付方式验证后，才能继续用这个免费实例；如不愿绑卡，请改用其他平台或 Cloudflare 临时隧道。
 - Cloudflare Quick Tunnel 在该网络连续返回 `429`（quick tunnel provisioning failed）；LocalTunnel 可拿到 `https://….loca.lt`，但普通浏览器首先会看到要求输入房主 IP 的警告页，不适合直接给朋友；localhost.run 的 TLS 握手失败；Pinggy 需要登录密钥。故没有把任何临时地址当成正式结果。
+
+## 已启用的固定公网入口（2027-01-01，Tailscale Funnel）
+
+**当前固定地址：<https://desktop-78mme3q.tail8be3c9.ts.net/>**
+
+- 使用这台电脑的 Tailscale（Windows 客户端 1.106.6）+ **Tailscale Funnel**，免费套餐，无需域名或银行卡。设备名 `desktop-78mme3q`，tailnet `tail8be3c9.ts.net`，Tailscale IP `100.71.57.23`。
+- 转发关系：`https://desktop-78mme3q.tail8be3c9.ts.net/` → `http://127.0.0.1:8787`（本机 `node server/index.js`，同时提供页面与 `/ws` WebSocket）。HTTPS 自动由 Tailscale 证书提供，页面同源调用 `wss://…ts.net/ws`，无需填服务器地址。把链接和 4 位房间码发给朋友即可异地加入。
+- 开启步骤（已完成）：
+  1. `winget install --id Tailscale.Tailscale --exact`；GitHub 登录 Tailscale → 用户在 GitHub 点 Authorize tailscale → 在 Tailscale 页面点 Connect 将 `DESKTOP-78MME3Q` 加入 `1127332.github` tailnet。
+  2. 在 Tailscale 管理页启用 Funnel（HTTPS certificates + Funnel access control policy）→ 页面显示 “Tailscale Funnel is ready to use”。
+  3. `tailscale funnel --bg 8787` → 终端显示 `Available on the internet: https://desktop-78mme3q.tail8be3c9.ts.net/`，`tailscale funnel status` 显示 Funnel on。
+- **长期运行条件**：Funnel 配置保存在 Tailscale 中，Tailscale Windows 服务是 Automatic（开机自启），无需每次再执行 `tailscale funnel`。本机游戏服务已添加用户级启动项 `…\Start Menu\Programs\Startup\BackroomsEchoServer.vbs` → `scripts/ensure-game-server.ps1`，登录 Windows 时自动检查 8787，若健康检查失败则在后台启动 `node server/index.js`。
+- **电脑必须开机且联网**；电脑休眠/关机、Tailscale 退出或本机游戏服务停止时公网地址不可用。这是家用电脑上的固定入口，不是 24/7 云托管；如要电脑关机也一直在线，需要 VPS / 付费云托管。免费 Tailscale 支持 Funnel 的当前套餐限制以 Tailscale 官网为准。
+- **实测**：用 `scripts/e2e-public-live.mjs https://desktop-78mme3q.tail8be3c9.ts.net` 走真实公网 HTTPS：健康检查 `{ok:true,name:"backrooms-echo"}`；两个独立无头浏览器通过公网创建/加入房间（房间码 M4S3，2 人）并一同进入 L0，`E2E_PUBLIC_LIVE_OK`。日志：`docs/verification/live-public-funnel-v1.14.0.log`。
+- 若要更换设备名或 tailnet，更新本文件的 URL；朋友无需改任何配置，直接使用新链接即可。若你给朋友发的是 `后室回声_双击即玩.html`，也可以在主菜单「联机服务器」填 `https://desktop-78mme3q.tail8be3c9.ts.net` 后保存并检测。

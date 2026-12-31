@@ -4,7 +4,10 @@
 
 支持单人探索、1–6 人在线房间联机与手机触屏操作。无需下载客户端，所有方块贴图、像素模型与音效均由程序实时生成。
 
-> **v1.14.0：真正的公网联机方式（自定义公网服务器 + Docker/Render/Railway + 临时隧道脚本）（本次）**：
+> **当前固定公网入口（2027-01-01 启用，Tailscale Funnel）：<https://desktop-78mme3q.tail8be3c9.ts.net/>**
+> 把链接 + 房间码发给朋友即可异地联机；HTTPS/WSS 自动同源，不必填服务器地址。这台电脑需开机联网，Tailscale 与游戏服务均已设为登录自启（`scripts/ensure-game-server.ps1` + Startup 项）。已用两个独立浏览器经真实公网地址通过建房/加入并进入 L0 的实测（日志 `docs/verification/live-public-funnel-v1.14.0.log`）；详细维护与限制见 `docs/DEPLOY_PUBLIC.md`。
+>
+> **v1.14.0：真正的公网联机方式（自定义公网服务器 + Docker/Render/Railway + 临时隧道脚本）**：
 > - **可配置公网服务器地址**：主菜单新增「联机服务器」折叠面板（`#server-config`）：填入 `https://你的域名`、`wss://host/ws` 或 `host:port`，点「保存并检测」会规范化成 `/ws` 地址保存到 `localStorage['backrooms.publicServerUrl.v1']` 并请求 `/api/health` 显示房间/在线数；也支持 `?server=https://…` 自动设置；恢复默认清除。离线单文件 HTML 与好友**填同一个公网地址**就能用房间码联机；若直接打开你部署的 `https://…` 页面，则同源自动 `wss://<host>/ws`，无需填写。实现：`src/net.js` 的 `normalizeServerUrl / getStoredServerUrl / saveServerUrl / getWebSocketUrl / getHttpHealthUrl`、`src/main.js` 的 `setupPublicServerUI`；`/api/health` 返回 `Access-Control-Allow-Origin: *` 以便单文件跨源健康检测。
 > - **服务器已为公网部署准备好**：`server/app.js` 原本就监听 `process.env.PORT || 8787` 与 `HOST || 0.0.0.0`，静态托管 `dist/` 并挂 `/ws`。新增 **`Dockerfile`**（Node 22 → npm ci → vite build + 单文件 → prune → 运行 server，健康检查 `/api/health`）、**`.dockerignore`**、**`render.yaml`**（Render Blueprint，免费层）、**`railway.json`**；部署后得到 `https://你的服务`，浏览器自动使用 `wss://`。
 > - **临时公网隧道**：新增 `npm run public`（`scripts/public-host.mjs`）：本机没有运行服务则启动 `server/index.js`，再启动 `cloudflared tunnel --url http://127.0.0.1:8787` 并解析打印 `https://xxx.trycloudflare.com`；把该地址+房间码发给好友即可异地加入（电脑和窗口需保持开启；URL 每次都会变；需要安装 cloudflared，脚本会提示）。适合即时试玩，不保证常驻。
