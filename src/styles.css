@@ -24,6 +24,13 @@
   box-sizing: border-box;
 }
 
+/* The UA stylesheet's [hidden] rule loses to author `display` declarations
+   (for example `.btn { display: inline-flex }`). Keep the semantic hidden
+   state authoritative so host-only controls never leak to guests. */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   width: 100%;
@@ -2529,6 +2536,39 @@ button.inv-slot:active {
 
 .touch-controls {
   display: none;
+}
+
+/* Fallback look mode shown when the browser refuses Pointer Lock. */
+.look-fallback-hint {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  z-index: 30;
+  display: none;
+  max-width: calc(100vw - 32px);
+  padding: 8px 15px;
+  border: 1px solid rgba(240, 204, 102, 0.55);
+  border-radius: 4px;
+  background: rgba(10, 13, 10, 0.9);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  color: #ffe9ae;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+body.look-fallback[data-screen='playing']:not(.is-paused) .look-fallback-hint {
+  display: block;
+}
+
+body.look-fallback #game-canvas {
+  cursor: grab;
+}
+
+body.look-fallback.is-dragging-look #game-canvas {
+  cursor: grabbing;
 }
 
 /* ============================================================ pause overlay */

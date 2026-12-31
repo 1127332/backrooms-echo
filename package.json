@@ -1,6 +1,6 @@
 {
   "name": "backrooms-echo",
-  "version": "1.14.0",
+  "version": "1.14.1",
   "private": true,
   "type": "module",
   "description": "后室：回声 — 支持单人 / 联机的第一人称后室生存网页游戏原型",
@@ -15,6 +15,7 @@
     "test": "node --test tests/*.test.js",
     "test:e2e:single": "node scripts/e2e-single.mjs",
     "test:e2e:multiplayer": "node scripts/e2e-multiplayer.mjs",
+    "test:e2e:guest-entry": "node scripts/e2e-guest-entry.mjs",
     "test:e2e:lowspec": "node scripts/e2e-lowspec.mjs",
     "test:e2e:touch": "node scripts/e2e-touch.mjs",
     "test:e2e:escape": "node scripts/e2e-escape-run.mjs",
@@ -22,7 +23,7 @@
     "test:e2e:standalone": "node scripts/e2e-standalone.mjs",
     "test:e2e:webgl": "node scripts/e2e-webgl.mjs",
     "test:e2e:public-url": "node scripts/e2e-public-url.mjs",
-    "test:e2e": "npm run build && npm run test:e2e:webgl && npm run test:e2e:standalone && npm run test:e2e:single && npm run test:e2e:multiplayer && npm run test:e2e:lowspec && npm run test:e2e:escape && npm run test:e2e:entities-canvas && npm run test:e2e:touch && npm run test:e2e:public-url"
+    "test:e2e": "npm run build && npm run test:e2e:webgl && npm run test:e2e:standalone && npm run test:e2e:single && npm run test:e2e:multiplayer && npm run test:e2e:guest-entry && npm run test:e2e:lowspec && npm run test:e2e:escape && npm run test:e2e:entities-canvas && npm run test:e2e:touch && npm run test:e2e:public-url"
   },
   "engines": {
     "node": ">=20"

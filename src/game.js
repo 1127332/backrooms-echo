@@ -171,6 +171,13 @@ export class Game {
     this.dead = false;
     this.controlActive = false;
     this.keys = new Set();
+    // Pointer Lock is not available in every browser/webview. In that case
+    // the player still enters the level and looks around by dragging with the
+    // left mouse button held down (see setDragLook below).
+    this.dragLook = false;
+    this.draggingLook = false;
+    this._dragLastX = 0;
+    this._dragLastY = 0;
     // Quick-item shortcuts default to 1–5 (v1.13) and can be rebound in the
     // pause menu; key codes are KeyboardEvent.code values.
     this.keybinds = {
@@ -194,11 +201,15 @@ export class Game {
 
     this._onKeyDown = this._onKeyDown.bind(this);
     this._onKeyUp = this._onKeyUp.bind(this);
+    this._onMouseDown = this._onMouseDown.bind(this);
+    this._onMouseUp = this._onMouseUp.bind(this);
     this._onMouseMove = this._onMouseMove.bind(this);
     this._onBlur = this._onBlur.bind(this);
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
     window.addEventListener('blur', this._onBlur);
+    this.canvas.addEventListener('mousedown', this._onMouseDown);
+    window.addEventListener('mouseup', this._onMouseUp);
     document.addEventListener('mousemove', this._onMouseMove);
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -292,13 +303,34 @@ export class Game {
     return document.pointerLockElement === this.canvas;
   }
 
+  setDragLook(enabled) {
+    this.dragLook = Boolean(enabled);
+    document.body.classList.toggle('look-fallback', this.dragLook);
+    if (!this.dragLook) this._endDragLook();
+  }
+
+  _endDragLook() {
+    this.draggingLook = false;
+    document.body.classList.remove('is-dragging-look');
+  }
+
   requestPointerLock() {
-    if (this.isTouch || this.isPointerLocked()) return;
+    if (this.isTouch || this.isPointerLocked()) return Promise.resolve(this.isPointerLocked());
     try {
       const result = this.canvas.requestPointerLock();
-      if (result && typeof result.catch === 'function') result.catch(() => {});
+      if (result && typeof result.then === 'function') {
+        // Newer Chromium returns a Promise. Callers that do not need the
+        // result (start buttons) can ignore it; the pause-card entry uses it
+        // to fall back to drag-look when the request is refused or hangs.
+        return result.then(
+          () => true,
+          () => false,
+        );
+      }
+      return null;
     } catch {
       // Pointer lock requires a user gesture; the pause card lets the player retry.
+      return Promise.resolve(false);
     }
   }
 
@@ -320,6 +352,7 @@ export class Game {
       this.touchMove.strafe = 0;
       this.touchState.crouch = false;
       this.touchState.sprint = false;
+      this._endDragLook();
     }
   }
 
@@ -329,6 +362,22 @@ export class Game {
 
   _onBlur() {
     this.keys.clear();
+    this._endDragLook();
+  }
+
+  _onMouseDown(event) {
+    if (event.button !== 0) return;
+    if (!this.dragLook || this.isTouch || this.mode !== 'playing') return;
+    if (!this.controlActive || !this.self.alive || this.dead) return;
+    this.draggingLook = true;
+    this._dragLastX = event.clientX;
+    this._dragLastY = event.clientY;
+    document.body.classList.add('is-dragging-look');
+    event.preventDefault();
+  }
+
+  _onMouseUp() {
+    if (this.draggingLook) this._endDragLook();
   }
 
   _onKeyDown(event) {
@@ -380,10 +429,25 @@ export class Game {
   }
 
   _onMouseMove(event) {
-    if (!this.controlActive || this.isTouch || !this.isPointerLocked() || this.mode !== 'playing') return;
+    if (!this.controlActive || this.isTouch || this.mode !== 'playing') return;
     if (!this.self.alive || this.dead) return;
-    this.local.yaw -= event.movementX * this.sensitivity;
-    this.local.pitch = clamp(this.local.pitch - event.movementY * this.sensitivity, -1.22, 1.22);
+    if (this.isPointerLocked()) {
+      this.local.yaw -= event.movementX * this.sensitivity;
+      this.local.pitch = clamp(this.local.pitch - event.movementY * this.sensitivity, -1.22, 1.22);
+      return;
+    }
+    if (this.dragLook && this.draggingLook && event.clientX !== undefined) {
+      const dx = event.clientX - this._dragLastX;
+      const dy = event.clientY - this._dragLastY;
+      this._dragLastX = event.clientX;
+      this._dragLastY = event.clientY;
+      if (dx === 0 && dy === 0) return;
+      // Drag-look uses a slightly higher sensitivity because the cursor can
+      // only travel across the window before the player has to lift it.
+      const dragSensitivity = this.sensitivity * 1.35;
+      this.local.yaw -= dx * dragSensitivity;
+      this.local.pitch = clamp(this.local.pitch - dy * dragSensitivity, -1.15, 1.15);
+    }
   }
 
   addTouchLook(dx, dy) {

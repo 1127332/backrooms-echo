@@ -5,9 +5,15 @@
 支持单人探索、1–6 人在线房间联机与手机触屏操作。无需下载客户端，所有方块贴图、像素模型与音效均由程序实时生成。
 
 > **当前固定公网入口（2027-01-01 启用，Tailscale Funnel）：<https://desktop-78mme3q.tail8be3c9.ts.net/>**
-> 把链接 + 房间码发给朋友即可异地联机；HTTPS/WSS 自动同源，不必填服务器地址。这台电脑需开机联网，Tailscale 与游戏服务均已设为登录自启（`scripts/ensure-game-server.ps1` + Startup 项）。已用两个独立浏览器经真实公网地址通过建房/加入并进入 L0 的实测（日志 `docs/verification/live-public-funnel-v1.14.0.log`）；详细维护与限制见 `docs/DEPLOY_PUBLIC.md`。
+> 把链接 + 房间码发给朋友即可异地联机；HTTPS/WSS 自动同源，不必填服务器地址。这台电脑需开机联网，Tailscale 与游戏服务均已设为登录自启（`scripts/ensure-game-server.ps1` + Startup 项）。已用两个独立浏览器经真实公网地址通过建房/加入并进入 L0 的实测（日志 `docs/verification/live-public-funnel-v1.14.0.log`）；v1.14.1 起同一地址继续使用；详细维护与限制见 `docs/DEPLOY_PUBLIC.md`。
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
+>
+> **v1.14.1（2027-01-01）：修复“房主已开始，客人却一直停在『点击下方按钮，开始探索。』”**
+> - **客人端按钮泄露修复**：`.btn { display: inline-flex }` 覆盖了 `hidden` 属性，导致非房主也看到「重启本层（仅房主）」；客人点击该按钮不会开始游戏。新增全局 `[hidden]` 规则，非房主彻底隐藏该按钮。
+> - **进入不再依赖鼠标锁定成功**：`进入探索 / 继续探索` 仍会请求 Pointer Lock；若浏览器拒绝（`NotAllowedError/SecurityError`）、触发 `pointerlockerror` 或请求超过 550ms 仍未完成，客户端会**自动进入游戏**并切换为**拖拽视角**：按住鼠标左键拖动观察四周，WASD 移动，Esc 暂停；每次继续探索会再次尝试锁定鼠标，锁定成功后自动恢复 FPS 视角。顶部会显示黄框提示条，并弹出说明。
+> - **回归测试**：新增 `scripts/e2e-guest-entry.mjs`（`npm run test:e2e:guest-entry`）：客人看不到房主按钮；Pointer Lock 被明确拒绝、以及请求一直挂起两条路径都能进入；拖拽确实改变视角；Esc 可在拖拽模式下暂停并再次继续。
+> - **拿到新版本**：固定公网地址不变，刷新页面（Ctrl+F5）即加载 v1.14.1；主菜单右侧档案卡会显示 `PROTOTYPE v1.14.1`。**旧房间已开始后服务器不允许中途加入**，请房主退回主菜单后重新创建房间，把新房间码发给朋友，朋友刷新后加入。详细记录见 `docs/VERIFICATION_v1.14.1.md`。
 >
 > **v1.14.0：真正的公网联机方式（自定义公网服务器 + Docker/Render/Railway + 临时隧道脚本）**：
 > - **可配置公网服务器地址**：主菜单新增「联机服务器」折叠面板（`#server-config`）：填入 `https://你的域名`、`wss://host/ws` 或 `host:port`，点「保存并检测」会规范化成 `/ws` 地址保存到 `localStorage['backrooms.publicServerUrl.v1']` 并请求 `/api/health` 显示房间/在线数；也支持 `?server=https://…` 自动设置；恢复默认清除。离线单文件 HTML 与好友**填同一个公网地址**就能用房间码联机；若直接打开你部署的 `https://…` 页面，则同源自动 `wss://<host>/ws`，无需填写。实现：`src/net.js` 的 `normalizeServerUrl / getStoredServerUrl / saveServerUrl / getWebSocketUrl / getHttpHealthUrl`、`src/main.js` 的 `setupPublicServerUI`；`/api/health` 返回 `Access-Control-Allow-Origin: *` 以便单文件跨源健康检测。

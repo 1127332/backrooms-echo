@@ -40,6 +40,8 @@ const state = {
   cutInUntil: 0,
   keybinds: {},
   capturingKeybind: null,
+  lockAttemptToken: 0,
+  lockFallbackTimer: null,
 };
 
 const audio = new AudioEngine();
@@ -333,7 +335,11 @@ function setScreen(screen) {
   for (const layer of document.querySelectorAll('[data-screen-layer]')) {
     layer.classList.toggle('is-active', layer.dataset.screenLayer === screen);
   }
-  if (screen !== 'playing') hidePauseOverlay();
+  if (screen !== 'playing') {
+    hidePauseOverlay();
+    clearLockFallbackTimer();
+    game?.setDragLook(false);
+  }
   if (screen !== 'playing' && state.puzzleOpen) puzzleUI?.close();
 }
 
@@ -375,6 +381,14 @@ function showPauseOverlay(reason = 'paused') {
     restartLevelBtn.hidden = !isRunHost();
     restartLevelBtn.disabled = !isRunHost() || !state.session;
     restartLevelBtn.textContent = state.runKind === 'online' ? '重启本层（仅房主）' : '重启本层';
+  }
+  if (game?.dragLook) {
+    ui.pauseEyebrow.textContent = 'PAUSED / 拖拽视角';
+    ui.pauseDesc.textContent =
+      reason === 'start'
+        ? '当前浏览器没有锁定鼠标，已使用拖拽视角：按住鼠标左键拖动观察四周，WASD 移动，Esc 暂停。'
+        : '当前为拖拽视角模式。按住鼠标左键拖动观察四周；联机时房间仍在服务器上继续运行。';
+    ui.pauseFoot.textContent = '点击“继续探索”会再次尝试锁定鼠标；锁定不可用时会自动回到拖拽视角。';
   }
   refreshQualityLabel();
   updateDevUI();
@@ -828,6 +842,28 @@ function resetResultButtons() {
   if (ui.againBtn) ui.againBtn.disabled = false;
 }
 
+function clearLockFallbackTimer() {
+  if (state.lockFallbackTimer) {
+    window.clearTimeout(state.lockFallbackTimer);
+    state.lockFallbackTimer = null;
+  }
+}
+
+function activateDragLookFallback() {
+  state.lockFallbackTimer = null;
+  if (state.screen !== 'playing' || state.touch || state.puzzleOpen) return;
+  if (game.isPointerLocked()) return;
+  hidePauseOverlay();
+  state.paused = false;
+  game.setDragLook(true);
+  game.setControlActive(true);
+  showToast(
+    '浏览器没有锁定鼠标，已切换为拖拽视角：按住鼠标左键拖动观察四周（按 Esc 可暂停）',
+    'warn',
+    7000,
+  );
+}
+
 function resumeFromPause() {
   initAudio();
   audio.uiClick();
@@ -837,7 +873,30 @@ function resumeFromPause() {
     state.paused = false;
     return;
   }
-  game.requestPointerLock();
+  clearLockFallbackTimer();
+  const token = ++state.lockAttemptToken;
+  const fallback = () => {
+    if (token !== state.lockAttemptToken) return;
+    if (state.screen !== 'playing' || !state.paused || state.puzzleOpen) return;
+    activateDragLookFallback();
+  };
+  // Some browsers never fire pointerlockerror nor settle the request.
+  // Entering must not depend on the lock: fall back after a short grace
+  // period, and switch back to real pointer lock if it arrives later.
+  state.lockFallbackTimer = window.setTimeout(fallback, 550);
+  try {
+    const result = game.requestPointerLock();
+    if (result && typeof result.then === 'function') {
+      result.then(
+        (ok) => {
+          if (ok === false) fallback();
+        },
+        () => fallback(),
+      );
+    }
+  } catch {
+    fallback();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1421,8 +1480,12 @@ function onPointerLockChange() {
   document.body.classList.toggle('pointer-locked', locked);
   if (state.screen !== 'playing') return;
   if (state.touch) return;
+  if (game.dragLook && !locked) return;
   if (!locked && state.puzzleOpen) return;
   if (locked) {
+    clearLockFallbackTimer();
+    state.lockAttemptToken += 1;
+    game.setDragLook(false);
     hidePauseOverlay();
     state.paused = false;
     game.setControlActive(true);
@@ -1655,6 +1718,17 @@ function setupV13Controls() {
         return;
       }
       if (
+        event.code === 'Escape' &&
+        state.screen === 'playing' &&
+        !state.paused &&
+        !state.puzzleOpen &&
+        game?.dragLook
+      ) {
+        event.preventDefault();
+        showPauseOverlay('paused');
+        return;
+      }
+      if (
         event.code === 'Tab' &&
         state.screen === 'playing' &&
         state.runKind === 'online' &&
@@ -1881,9 +1955,14 @@ function bindEvents() {
 
   document.addEventListener('pointerlockchange', onPointerLockChange);
   document.addEventListener('pointerlockerror', () => {
-    if (state.screen === 'playing') {
-      showToast('浏览器暂时拒绝锁定鼠标，请稍等片刻再点击“继续探索”', 'warn');
+    if (state.screen !== 'playing') return;
+    if (state.paused && !state.puzzleOpen && state.lockFallbackTimer) {
+      clearLockFallbackTimer();
+      activateDragLookFallback();
+      return;
     }
+    if (game?.dragLook) return;
+    showToast('浏览器暂时拒绝锁定鼠标；如仍无法进入，会自动使用拖拽视角', 'warn');
   });
   window.addEventListener('beforeunload', () => {
     try {
