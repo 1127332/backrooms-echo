@@ -16,6 +16,7 @@ import {
   THEME_PROPS,
 } from './textures.js';
 import { VoxelDreamRenderer } from './voxel3d.js';
+import { EntityMotion, INTERPOLATION_DELAY_MS } from './net-smoothing.js';
 
 const TAU = Math.PI * 2;
 const QUALITY_BUDGETS = { low: 42000, medium: 64000, high: 108000 };
@@ -178,6 +179,7 @@ export class Game {
     this.draggingLook = false;
     this._dragLastX = 0;
     this._dragLastY = 0;
+    this.interpolationDelayMs = INTERPOLATION_DELAY_MS;
     // Quick-item shortcuts default to 1–5 (v1.13) and can be rebound in the
     // pause menu; key codes are KeyboardEvent.code values.
     this.keybinds = {
@@ -838,7 +840,7 @@ export class Game {
     this.door.open = Boolean(powered);
   }
 
-  syncMonsters(monsters) {
+  syncMonsters(monsters, now = performance.now()) {
     const seen = new Set();
     for (const monster of monsters) {
       seen.add(monster.id);
@@ -848,6 +850,7 @@ export class Game {
           id: monster.id,
           type: monster.type,
           target: { x: monster.x, z: monster.z, yaw: monster.yaw ?? 0 },
+          motion: new EntityMotion({ delayMs: this.interpolationDelayMs }),
           mode: monster.mode,
           lit: false,
           stunned: false,
@@ -856,9 +859,9 @@ export class Game {
         };
         this.monsterMeshes.set(monster.id, entry);
       }
-      entry.target.x = monster.x;
-      entry.target.z = monster.z;
-      entry.target.yaw = monster.yaw ?? 0;
+      // Position is sampled from the motion buffer in _updateNetworkMotion;
+      // flags below apply immediately so attacks/flash still react on time.
+      entry.motion.push(now, monster);
       entry.mode = monster.mode ?? entry.mode;
       entry.lit = Boolean(monster.lit);
       entry.stunned = Boolean(monster.stunned);
@@ -869,7 +872,7 @@ export class Game {
     }
   }
 
-  _syncRemotes(players) {
+  _syncRemotes(players, now = performance.now()) {
     const seen = new Set();
     for (const player of players) {
       if (player.id === this.selfId) continue;
@@ -895,14 +898,12 @@ export class Game {
           label,
           nameEl: label?.querySelector('.nameplate-name'),
           distEl: label?.querySelector('.nameplate-dist'),
-          target: { x: player.x, z: player.z, y: 0, yaw: 0, alive: false, flash: false, moving: false, sprinting: false, name: '', color: '#fff' },
+          motion: new EntityMotion({ delayMs: this.interpolationDelayMs }),
+          target: { x: player.x, z: player.z, y: player.y ?? 0, yaw: player.yaw ?? 0, alive: false, flash: false, moving: false, sprinting: false, name: '', color: '#fff' },
         };
         this.remoteMeshes.set(player.id, remote);
       }
-      remote.target.x = player.x;
-      remote.target.z = player.z;
-      remote.target.y = player.y ?? 0;
-      remote.target.yaw = player.yaw ?? 0;
+      remote.motion.push(now, player);
       remote.target.alive = Boolean(player.alive);
       remote.target.flash = Boolean(player.flash);
       remote.target.moving = Boolean(player.moving);
@@ -926,6 +927,24 @@ export class Game {
       alive: player.alive,
       isSelf: player.id === this.selfId,
     }));
+  }
+
+  _updateNetworkMotion(now = performance.now()) {
+    for (const remote of this.remoteMeshes.values()) {
+      const sample = remote.motion?.sample(now);
+      if (!sample) continue;
+      remote.target.x = sample.x;
+      remote.target.y = sample.y;
+      remote.target.z = sample.z;
+      remote.target.yaw = sample.yaw;
+    }
+    for (const monster of this.monsterMeshes.values()) {
+      const sample = monster.motion?.sample(now);
+      if (!sample) continue;
+      monster.target.x = sample.x;
+      monster.target.z = sample.z;
+      monster.target.yaw = sample.yaw;
+    }
   }
 
   applySnapshot(message) {
@@ -959,8 +978,9 @@ export class Game {
     }
     const me = message.players?.find((player) => player.id === this.selfId);
     if (me) this.self.alive = me.alive && !this.dead;
-    if (Array.isArray(message.monsters)) this.syncMonsters(message.monsters);
-    if (Array.isArray(message.players)) this._syncRemotes(message.players);
+    const now = performance.now();
+    if (Array.isArray(message.monsters)) this.syncMonsters(message.monsters, now);
+    if (Array.isArray(message.players)) this._syncRemotes(message.players, now);
     this._hudHint = null;
   }
 
@@ -1364,6 +1384,7 @@ export class Game {
     this._updateLampFrame();
     if (this.mode === 'playing') this._updateParticles(clamped);
     if (this.mode === 'playing') {
+      this._updateNetworkMotion(performance.now());
       this._updateCamera(clamped);
       this._updateMinimap(clamped);
       this._updateThreat(clamped);
@@ -1538,7 +1559,7 @@ export class Game {
 
     if (alive || local.moving) {
       this.stateTimer += dt;
-      if (this.stateTimer >= 0.075) this.forceState();
+      if (this.stateTimer >= 0.05) this.forceState();
     }
     if (this.map) {
       const cell = worldToCell(local.x, local.z, this.map.size);

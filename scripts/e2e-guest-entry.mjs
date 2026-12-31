@@ -52,6 +52,11 @@ try {
   await guest.locator('#join-btn').click();
   await guest.waitForFunction(() => window.__backrooms.state.screen === 'lobby' && window.__backrooms.state.room?.players.length === 2);
   assert.equal(await guest.locator('#lobby-start-btn').isVisible(), false);
+  await guest.waitForFunction(() => typeof window.__backrooms.state.pingMs === 'number' && window.__backrooms.state.pingMs >= 0, null, {
+    timeout: 5000,
+  });
+  assert.equal(await guest.locator('#net-badge').isVisible(), true);
+  assert.match(await guest.locator('#net-badge').textContent(), /联网\s+\d+\s*ms/);
 
   await host.locator('#lobby-start-btn').click();
   await guest.waitForFunction(() => {
@@ -110,6 +115,8 @@ try {
   );
   assert.equal(await guest.locator('#restart-level-btn').isVisible(), false);
   assert.match(await guest.locator('#pause-eyebrow').textContent(), /拖拽视角/);
+  await guest.locator('#net-detail').waitFor({ state: 'visible', timeout: 3000 });
+  assert.match(await guest.locator('#net-detail').textContent(), /同步 20Hz/);
   console.log('Escape pauses in drag-look mode');
 
   // Some Chromium versions leave the request promise pending forever. The

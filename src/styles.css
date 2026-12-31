@@ -490,6 +490,77 @@ body.is-paused #cinematic-shade {
   color: #928a78;
 }
 
+/* Online latency chip. Visible only while a multiplayer session is active. */
+.net-badge {
+  position: fixed;
+  top: 69px;
+  right: 28px;
+  z-index: 74;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(240, 231, 204, 0.16);
+  border-radius: 99px;
+  background: rgba(11, 14, 11, 0.68);
+  color: #ded5bb;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(12px);
+}
+
+.net-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #938b78;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.net-badge.is-waiting {
+  color: #b8af9a;
+}
+
+.net-badge.is-good {
+  color: #c9f7d8;
+}
+
+.net-badge.is-good .net-dot {
+  background: #84f0ae;
+}
+
+.net-badge.is-warn {
+  color: #ffe6a4;
+}
+
+.net-badge.is-warn .net-dot {
+  background: #f0cc66;
+}
+
+.net-badge.is-bad {
+  color: #ffc5b8;
+  border-color: rgba(255, 117, 96, 0.45);
+}
+
+.net-badge.is-bad .net-dot {
+  background: #ff7560;
+  animation: netPulse 1.2s ease-in-out infinite;
+}
+
+.net-detail {
+  color: #9fd3da;
+}
+
+@keyframes netPulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 /* ================================================================ landing */
 
 .landing {
@@ -3445,6 +3516,14 @@ body.look-fallback.is-dragging-look #game-canvas {
   .global-audio {
     top: 18px;
     right: 18px;
+  }
+
+  .net-badge {
+    top: 60px;
+    right: 18px;
+    height: 27px;
+    padding: 0 10px;
+    font-size: 0.6rem;
   }
 
   .landing-nav {

@@ -41,6 +41,11 @@
         <span id="audio-btn-label">声音 开</span>
       </button>
 
+      <div id="net-badge" class="net-badge" role="status" hidden>
+        <i class="net-dot" aria-hidden="true"></i>
+        <span id="net-badge-text">联网测速中</span>
+      </div>
+
       <!-- ============================== LANDING ============================== -->
       <section id="landing" class="screen landing is-active" data-screen-layer="landing" aria-label="主菜单">
         <div class="landing-inner">
@@ -128,7 +133,7 @@
                   <span class="eyebrow">FIELD DOSSIER / 生存档案</span>
                   <h2>已知层级</h2>
                 </div>
-                  <span class="dossier-stamp">PROTOTYPE<br />v1.14.1</span>
+                  <span class="dossier-stamp">PROTOTYPE<br />v1.15.0</span>
               </header>
 
               <div id="level-tabs" class="level-tabs" role="tablist" aria-label="选择预览层级">
@@ -473,6 +478,7 @@
             <div class="pause-quality-copy">
               <span id="quality-label" class="quality-label">画质：均衡</span>
               <span id="hud-mode-label" class="quality-label">界面：清爽</span>
+              <span id="net-detail" class="quality-label net-detail" hidden>网络：-- ms</span>
             </div>
             <div class="pause-quality-actions">
               <button id="quality-btn" class="btn btn-ghost btn-compact" type="button">画质 <kbd>V</kbd></button>

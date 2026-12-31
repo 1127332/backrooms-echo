@@ -5,9 +5,15 @@
 支持单人探索、1–6 人在线房间联机与手机触屏操作。无需下载客户端，所有方块贴图、像素模型与音效均由程序实时生成。
 
 > **当前固定公网入口（2027-01-01 启用，Tailscale Funnel）：<https://desktop-78mme3q.tail8be3c9.ts.net/>**
-> 把链接 + 房间码发给朋友即可异地联机；HTTPS/WSS 自动同源，不必填服务器地址。这台电脑需开机联网，Tailscale 与游戏服务均已设为登录自启（`scripts/ensure-game-server.ps1` + Startup 项）。已用两个独立浏览器经真实公网地址通过建房/加入并进入 L0 的实测（日志 `docs/verification/live-public-funnel-v1.14.0.log`）；v1.14.1 起同一地址继续使用；详细维护与限制见 `docs/DEPLOY_PUBLIC.md`。
+> 把链接 + 房间码发给朋友即可异地联机；HTTPS/WSS 自动同源，不必填服务器地址。这台电脑需开机联网，Tailscale 与游戏服务均已设为登录自启（`scripts/ensure-game-server.ps1` + Startup 项）。已用两个独立浏览器经真实公网地址通过建房/加入并进入 L0 的实测（v1.14.0 日志 `docs/verification/live-public-funnel-v1.14.0.log`；v1.15.0 复测 `docs/verification/live-public-funnel-v1.15.0.log`）；v1.14.1 起同一地址继续使用；详细维护与限制见 `docs/DEPLOY_PUBLIC.md`。
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
+>
+> **v1.15.0（2027-01-01）：联机平滑同步 + 延迟诊断（本轮）**
+> - **卡顿根因与修复**：服务端动态快照从 **10Hz 提到 20Hz**；客户端上报自身位置从约 13Hz 提到 **20Hz**；新增 `src/net-smoothing.js` 的 **90ms 插值缓冲** + 最多 120ms 外推 + 瞬时传送/重生立即对齐 + yaw 环绕最短路插值，远端玩家和怪物不再逐包跳动。服务器 tick 改为按真实时间间隔步进，避免 `setInterval` 计时漂移；客户端发送缓冲区超过 96 KiB 时跳过旧的周期快照，防止延迟滚雪球。
+> - **新增联机诊断**：联机大厅/游戏中右上角显示「联网 xx ms」（绿 ≤80ms、黄 ≤160ms、红更高；无 pong 超 6.5 秒显示「网络波动」）；暂停面板显示「网络：xx ms · 同步 20Hz · 平滑 90ms」。每 2 秒通过 `ping/pong` 测量并做 RTT 平滑。
+> - **验证**：`npm test` **43 / 43**；`npm run test:e2e` **10 / 10 全过**（WebGL L0 **43.5 fps**、双人联机、客人 Pointer Lock 兜底、低配 Canvas、Level !、Canvas 实体、触屏、离线单文件联机）；真实公网 `E2E_PUBLIC_LIVE_OK`（房间码 `3WQ4`，2 人进入 L0）。日志：`docs/verification/*-v1.15.0.log`；详细报告：`docs/VERIFICATION_v1.15.0.md`。
+> - **操作提示**：页面刷新（Ctrl+F5）后主菜单档案卡显示 `PROTOTYPE v1.15.0` 即已更新；旧页面不会自动热更新。联机卡顿时先看右上角延迟；弱显卡可按 `V` 切到低配。访客仍须用 Edge/Chrome 直接打开链接，不要用微信内置浏览器。
 >
 > **v1.14.1（2027-01-01）：修复“房主已开始，客人却一直停在『点击下方按钮，开始探索。』”**
 > - **客人端按钮泄露修复**：`.btn { display: inline-flex }` 覆盖了 `hidden` 属性，导致非房主也看到「重启本层（仅房主）」；客人点击该按钮不会开始游戏。新增全局 `[hidden]` 规则，非房主彻底隐藏该按钮。

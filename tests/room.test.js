@@ -841,3 +841,18 @@ test('v1.13.2 host restart-level revives everyone, refreshes loot/entities and c
   assert.equal(room.monsters.length, beforeMonsters, 'entities are refreshed from the map');
   assert.ok(messagesOfType(sent, 'toast').some((entry) => entry.message.text.includes('重启了本层')));
 });
+
+test('v1.15 snapshots run at 20 Hz and carry timestamps for client interpolation', () => {
+  const { room, sent } = makeRoom();
+  room.addPlayer('p1', 'A');
+  room.addPlayer('p2', 'B');
+  room.start('p1');
+  sent.length = 0;
+  for (let index = 0; index < 40; index += 1) room.update(0.05);
+  const snaps = messagesOfType(sent, 'snap');
+  assert.ok(snaps.length >= 39 && snaps.length <= 40, `expected ~40 snapshots in 2 seconds, got ${snaps.length}`);
+  assert.ok(snaps.every((entry) => entry.target === null), 'snapshots are broadcast to everyone');
+  assert.ok(snaps.every((entry) => typeof entry.message.serverTime === 'number'));
+  assert.ok(snaps.every((entry) => Array.isArray(entry.message.players) && entry.message.players.length === 2));
+  assert.ok(snaps.every((entry) => Array.isArray(entry.message.monsters)));
+});

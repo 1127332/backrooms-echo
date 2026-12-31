@@ -29,6 +29,10 @@ const MIME_TYPES = {
 
 function sendJson(ws, message) {
   if (ws?.readyState !== WebSocket.OPEN) return;
+  // If a client cannot keep up, drop the next periodic snapshot instead of
+  // queueing a backlog that would add seconds of latency. Control messages
+  // and events are always delivered.
+  if (message?.t === 'snap' && ws.bufferedAmount > 96 * 1024) return;
   try {
     ws.send(JSON.stringify(message));
   } catch {
@@ -257,11 +261,15 @@ export function createGameServer({
     });
   });
 
+  let lastTickAt = performance.now();
   const tickTimer = setInterval(() => {
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0.001, (now - lastTickAt) / 1000));
+    lastTickAt = now;
     for (const entry of rooms.values()) {
       if (entry.room.phase === 'playing' || entry.room.phase === 'lobby') {
         try {
-          entry.room.update(0.05);
+          entry.room.update(dt);
         } catch (error) {
           console.error(`[room ${entry.room.code}] simulation failed:`, error);
         }

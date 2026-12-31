@@ -42,6 +42,10 @@ const state = {
   capturingKeybind: null,
   lockAttemptToken: 0,
   lockFallbackTimer: null,
+  pingTimer: null,
+  pingPendingAt: 0,
+  pingMs: null,
+  pingLastAt: 0,
 };
 
 const audio = new AudioEngine();
@@ -53,6 +57,7 @@ const ui = {};
 function cacheUi() {
   const ids = [
     'game-canvas', 'global-audio-btn', 'audio-btn-label', 'audio-mute-slash',
+    'net-badge', 'net-badge-text', 'net-detail',
     'landing', 'lobby', 'hud', 'pause-overlay', 'dead-overlay', 'failed-overlay', 'victory-overlay', 'help-modal', 'render-error',
     'name-input', 'solo-btn', 'create-btn', 'join-form', 'join-code', 'join-btn', 'help-btn', 'level-tabs',
     'dossier-num', 'dossier-tag', 'dossier-title', 'dossier-tagline', 'dossier-desc', 'dossier-objective', 'dossier-danger',
@@ -390,6 +395,7 @@ function showPauseOverlay(reason = 'paused') {
         : '当前为拖拽视角模式。按住鼠标左键拖动观察四周；联机时房间仍在服务器上继续运行。';
     ui.pauseFoot.textContent = '点击“继续探索”会再次尝试锁定鼠标；锁定不可用时会自动回到拖拽视角。';
   }
+  refreshNetBadge();
   refreshQualityLabel();
   updateDevUI();
 }
@@ -599,9 +605,89 @@ function sendToSession(message) {
   return state.session.send(message) !== false;
 }
 
+// ---------------------------------------------------------------------------
+// Lightweight latency monitor (online rooms only)
+// ---------------------------------------------------------------------------
+
+function refreshNetBadge() {
+  const online = state.runKind === 'online' && Boolean(state.session);
+  const stale = state.pingMs != null && state.pingLastAt > 0 && performance.now() - state.pingLastAt > 6500;
+  const delay = Math.round(game?.interpolationDelayMs ?? 90);
+  if (ui.netBadge) {
+    ui.netBadge.hidden = !online;
+    if (online) {
+      ui.netBadge.classList.remove('is-waiting', 'is-good', 'is-warn', 'is-bad');
+      if (state.pingMs == null || stale) {
+        ui.netBadge.classList.add(state.pingLastAt > 0 && stale ? 'is-bad' : 'is-waiting');
+        ui.netBadgeText.textContent = state.pingLastAt > 0 && stale ? '网络 波动' : '联网 测速中';
+      } else {
+        const ms = Math.max(1, Math.round(state.pingMs));
+        ui.netBadge.classList.add(ms <= 80 ? 'is-good' : ms <= 160 ? 'is-warn' : 'is-bad');
+        ui.netBadgeText.textContent = `联网 ${ms} ms`;
+      }
+      ui.netBadge.title = `服务器往返延迟（每 2 秒测一次）· 状态同步 20 Hz · 平滑插值 ${delay} ms`;
+    }
+  }
+  if (ui.netDetail) {
+    ui.netDetail.hidden = !online;
+    if (online) {
+      const rtt =
+        state.pingMs == null
+          ? state.pingLastAt > 0
+            ? '网络波动'
+            : '测量中'
+          : stale
+            ? '网络波动'
+            : `${Math.max(1, Math.round(state.pingMs))} ms`;
+      ui.netDetail.textContent = `网络：${rtt} · 同步 20Hz · 平滑 ${delay}ms`;
+    }
+  }
+}
+
+function startPingLoop() {
+  if (state.pingTimer) window.clearInterval(state.pingTimer);
+  state.pingMs = null;
+  state.pingLastAt = 0;
+  const sendPing = () => {
+    if (state.runKind !== 'online' || !state.session) return;
+    const sentAt = performance.now();
+    state.pingPendingAt = sentAt;
+    if (state.session.send({ t: 'ping', at: sentAt }) === false) {
+      state.pingMs = null;
+    }
+    refreshNetBadge();
+  };
+  sendPing();
+  state.pingTimer = window.setInterval(sendPing, 2000);
+  refreshNetBadge();
+}
+
+function stopPingLoop() {
+  if (state.pingTimer) {
+    window.clearInterval(state.pingTimer);
+    state.pingTimer = null;
+  }
+  state.pingPendingAt = 0;
+  state.pingMs = null;
+  state.pingLastAt = 0;
+  refreshNetBadge();
+}
+
+function handlePong(message) {
+  if (state.runKind !== 'online' || !state.session) return;
+  const sentAt = Number(message.at);
+  if (!Number.isFinite(sentAt)) return;
+  const rtt = Math.max(0, performance.now() - sentAt);
+  if (rtt > 30000) return;
+  state.pingMs = state.pingMs == null ? rtt : state.pingMs * 0.55 + rtt * 0.45;
+  state.pingLastAt = performance.now();
+  refreshNetBadge();
+}
+
 function disposeSession() {
   const current = state.session;
   state.session = null;
+  stopPingLoop();
   if (current) {
     try {
       current.close();
@@ -959,6 +1045,9 @@ function handleMessage(message) {
     case 'event':
       handleEvent(message);
       break;
+    case 'pong':
+      handlePong(message);
+      break;
     case 'error':
       handleServerError(message);
       break;
@@ -984,6 +1073,7 @@ function onRoomMessage(message) {
     state.runKind = 'online';
     resetConnectButtons();
     game.setSelfId(state.selfId);
+    startPingLoop();
     renderLobby(message);
     setScreen('lobby');
     audio.uiConfirm();

@@ -23,6 +23,10 @@ import {
 } from './mapgen.js';
 import { checkPuzzle } from './puzzles.js';
 
+// Dynamic state (players / monsters) is broadcast at 20 Hz; the client buffers
+// and interpolates it so a low update rate never becomes visible stepping.
+export const SNAPSHOT_INTERVAL = 0.05;
+
 export const PLAYER_COLORS = [
   '#f2c14e',
   '#6ed4df',
@@ -1149,7 +1153,7 @@ export class Room {
     }
 
     this._checkPartyState();
-    if (this.snapAccum >= 0.1) {
+    if (this.snapAccum >= SNAPSHOT_INTERVAL * 0.9) {
       this.snapAccum = 0;
       this._sendSnapshots();
     }

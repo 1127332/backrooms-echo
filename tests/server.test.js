@@ -73,6 +73,9 @@ test('HTTP health, room creation, joining, state sync, start and disconnect noti
   const hostWelcome = await host.waitFor((m) => m.t === 'welcome');
   const hostRoom = await host.waitFor((m) => m.t === 'room');
   assert.equal(hostRoom.players.length, 1);
+  host.send({ t: 'ping', at: 424242.5 });
+  const pong = await host.waitFor((m) => m.t === 'pong');
+  assert.equal(pong.at, 424242.5, 'the latency monitor receives its timestamp back');
   assert.equal(hostRoom.hostId, hostWelcome.id);
   assert.match(hostRoom.code, /^[A-Z0-9]{4}$/);
 

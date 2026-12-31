@@ -1,0 +1,12 @@
+2027-01-01 public page check (after building v1.15.0)
+
+local  /api/health : {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":7450}
+public /api/health : {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":7450}
+public / HTML      : length=1072694  contains "PROTOTYPE v1.15.0" = true
+                     contains id="net-badge" = true, id="net-detail" = true
+
+tailscale funnel status:
+# Funnel on:
+#   - https://desktop-78mme3q.tail8be3c9.ts.net
+https://desktop-78mme3q.tail8be3c9.ts.net (Funnel on)
+|-- / proxy http://127.0.0.1:8787
