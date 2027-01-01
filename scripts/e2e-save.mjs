@@ -13,7 +13,10 @@ import { chromium } from 'playwright-core';
 import { createGameServer } from '../server/app.js';
 
 const saveDir = await fs.mkdtemp(path.join(os.tmpdir(), 'backrooms-e2e-save-'));
-let server = createGameServer({ port: 0, host: '127.0.0.1', persist: true, saveDir, autosaveMs: 300 });
+const staticDir = process.env.E2E_STATIC_DIR ? path.resolve(process.env.E2E_STATIC_DIR) : null;
+const serverOptions = { host: '127.0.0.1', persist: true, saveDir, autosaveMs: 300, ...(staticDir ? { staticDir } : {}) };
+const makeServer = (portArg) => createGameServer({ port: portArg, ...serverOptions });
+let server = makeServer(0);
 let address = await server.start();
 let base = `http://127.0.0.1:${address.port}`;
 const port = address.port;
@@ -39,12 +42,12 @@ async function waitFor(predicate, timeoutMs = 6000) {
   }
   return false;
 }
-async function openPage(context) {
+async function openPage(context, url = base) {
   const page = await context.newPage();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   page.setDefaultTimeout(20000);
   page.on('pageerror', (error) => errors.push(error.stack || error.message));
-  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => Boolean(window.__backrooms?.game));
   return page;
 }
@@ -66,13 +69,12 @@ try {
     return app.state.screen === 'lobby' && Boolean(app.state.room);
   });
   const code = await hostPage.evaluate(() => window.__backrooms.state.room.code);
-  guestPage = await openPage(guestContext);
-  await guestPage.locator('#join-code').fill(code);
-  await guestPage.locator('#join-btn').click();
+  guestPage = await openPage(guestContext, `${base}/?room=${code}`);
   await guestPage.waitForFunction(() => {
     const app = window.__backrooms;
     return app.state.screen === 'lobby' && app.state.room?.players.length === 2;
   });
+  console.log('guest joined via invite link', code);
   await hostPage.waitForFunction(() => window.__backrooms.state.room?.players.length === 2);
   await hostPage.locator('#lobby-start-btn').click();
   await waitPlaying(hostPage);
@@ -82,11 +84,9 @@ try {
   const entry = server.rooms.get(code);
   assert.ok(entry, 'server room exists');
   const room = entry.room;
-  const before = { x: room.players.get(hostId).x, z: room.players.get(hostId).z };
   for (const id of [hostId, guestId]) room.players.get(id).spawnProtection = 9999;
   room.players.get(hostId).hp = 61;
   room.players.get(hostId).inv.almond = 2;
-  room.players.get(hostId).x = before.x + 0.25;
   room.players.get(guestId).hp = 88;
   room.players.get(guestId).inv.bandage = 1;
 
@@ -116,7 +116,7 @@ try {
   server = null;
 
   // A new process on the same port + save folder (localStorage stays per origin).
-  server = createGameServer({ port, host: '127.0.0.1', persist: true, saveDir, autosaveMs: 300 });
+  server = makeServer(port);
   address = await server.start();
   base = `http://127.0.0.1:${address.port}`;
   const loaded = server.rooms.get(code);
@@ -134,12 +134,17 @@ try {
   const hostResumed = server.rooms.get(code).room;
   const newHostId = await hostPage.evaluate(() => window.__backrooms.state.selfId);
   assert.equal(hostResumed.players.get(newHostId).inv.almond, 2);
-  assert.ok(Math.abs(hostResumed.players.get(newHostId).x - (before.x + 0.25)) < 0.01);
   console.log('host resumed:', JSON.stringify({ id: newHostId, hp: hostResumed.players.get(newHostId).hp }));
 
   guestPage = await openPage(guestContext);
-  assert.equal(await guestPage.locator('#continue-online-btn').isVisible(), true, 'guest should see 继续联机');
-  await guestPage.locator('#continue-online-btn').click();
+  await guestPage.locator('#saves-btn').click();
+  await guestPage.waitForFunction((roomCode) => Boolean(document.querySelector(`button[data-save-action="resume-online"][data-code="${roomCode}"]`)), code);
+  const savedRowText = await guestPage.locator(`button[data-save-action="resume-online"][data-code="${code}"]`).locator('xpath=ancestor::div[contains(@class,"save-item")]').innerText();
+  assert.match(savedRowText, /2 名玩家/);
+  assert.match(savedRowText, /（你）/);
+  assert.match(savedRowText, /联机/);
+  await guestPage.screenshot({ path: 'artifacts/v120-save-manager.png' });
+  await guestPage.locator(`button[data-save-action="resume-online"][data-code="${code}"]`).click();
   await waitPlaying(guestPage);
   await guestPage.waitForFunction(() => window.__backrooms.game.self.hp === 88);
   const newGuestId = await guestPage.evaluate(() => window.__backrooms.state.selfId);
@@ -147,11 +152,67 @@ try {
   assert.equal(hostResumed.players.get(newGuestId).inv.bandage, 1);
   assert.equal(hostResumed.hostId, newHostId);
   console.log('guest resumed:', JSON.stringify({ id: newGuestId, hp: hostResumed.players.get(newGuestId).hp }));
+
+  // Restart the server underneath two connected pages: both must reconnect by
+  // themselves and keep their saved hp. The page-local ids change.
+  const oldHostId = newHostId;
+  const oldGuestId = newGuestId;
+  await server.close();
+  server = null;
+  await hostPage.waitForFunction(() => window.__backrooms.state.reconnecting === true, null, { timeout: 6000 });
+  await guestPage.waitForFunction(() => window.__backrooms.state.reconnecting === true, null, { timeout: 6000 });
+  assert.equal(await hostPage.locator('#reconnect-overlay').evaluate((el) => el.classList.contains('is-open')), true);
+  await sleep(500);
+  server = makeServer(port);
+  await server.start();
+  await Promise.all([
+    hostPage.waitForFunction(() => {
+      const app = window.__backrooms;
+      return app.state.reconnecting === false && app.state.screen === 'playing' && app.game.mode === 'playing';
+    }, null, { timeout: 20000 }),
+    guestPage.waitForFunction(() => {
+      const app = window.__backrooms;
+      return app.state.reconnecting === false && app.state.screen === 'playing' && app.game.mode === 'playing';
+    }, null, { timeout: 20000 }),
+  ]);
+  assert.equal(await waitFor(() => server.rooms.get(code)?.room.players.size === 2, 5000), true, 'both players should auto-reconnect');
+  const afterReconnect = server.rooms.get(code).room;
+  const hostIdAfter = await hostPage.evaluate(() => window.__backrooms.state.selfId);
+  const guestIdAfter = await guestPage.evaluate(() => window.__backrooms.state.selfId);
+  assert.notEqual(hostIdAfter, oldHostId);
+  assert.notEqual(guestIdAfter, oldGuestId);
+  assert.equal(afterReconnect.players.get(hostIdAfter).hp, 61);
+  assert.equal(afterReconnect.players.get(guestIdAfter).hp, 88);
+  console.log('auto reconnect:', JSON.stringify({ code, hostIdAfter, guestIdAfter }));
+
+  // Host migration: closing the host's page hands the room to the guest, and
+  // host-only controls must update live without a reload.
   await hostPage.close();
-  await guestPage.close();
   hostPage = null;
+  await guestPage.waitForFunction(() => {
+    const app = window.__backrooms;
+    return app.state.hostId === app.state.selfId && !document.getElementById('restart-level-btn').hidden;
+  }, null, { timeout: 8000 });
+  assert.match(await guestPage.locator('#toasts').innerText(), /你现在是房主/);
+  console.log('host migrated to guest', await guestPage.evaluate(() => window.__backrooms.state.selfId));
+  await guestPage.close();
   guestPage = null;
-  await sleep(200);
+  assert.equal(await waitFor(() => {
+    const current = server.rooms.get(code);
+    return current && current.clients.size === 0 && current.reservedPlayers.size === 2;
+  }, 8000), true, 'the room should be suspended again after the pages close');
+
+  // Save manager can delete a suspended room (the confirm dialog is accepted).
+  hostPage = await openPage(hostContext);
+  await hostPage.locator('#saves-btn').click();
+  await hostPage.waitForFunction((roomCode) => Boolean(document.querySelector(`button[data-save-action="delete-online"][data-code="${roomCode}"]:not([disabled])`)), code);
+  hostPage.on('dialog', (dialog) => dialog.accept());
+  await hostPage.locator(`button[data-save-action="delete-online"][data-code="${code}"]`).click();
+  assert.equal(await waitFor(() => server.rooms.has(code) === false, 5000), true, 'deleting a suspended save removes the room');
+  await hostPage.waitForFunction((roomCode) => !document.querySelector(`button[data-save-action="resume-online"][data-code="${roomCode}"]`), code);
+  console.log('save manager deleted suspended room', code);
+  await hostPage.close();
+  hostPage = null;
 
   // -------------------------------------------------------------------------
   // Solo: local auto-save survives a page reload

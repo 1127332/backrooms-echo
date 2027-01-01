@@ -70,6 +70,7 @@ export function createGameServer({
   const instanceTag = Math.random().toString(36).slice(2, 8);
   const saveRoot = path.resolve(saveDir);
   const SAVE_EVENTS = new Set(['pickup', 'containerOpen', 'task', 'doorOpen', 'sideDoorOpened', 'slide', 'floorFall', 'failed']);
+  const MAX_SAVE_FILES = 200;
 
   function cleanPlayerKey(value) {
     const text = typeof value === 'string' ? value.trim() : '';
@@ -111,19 +112,34 @@ export function createGameServer({
     try {
       fs.mkdirSync(saveRoot, { recursive: true });
       files = fs.readdirSync(saveRoot).filter((name) => name.endsWith('.json'));
+      if (files.length > MAX_SAVE_FILES) {
+        const ranked = files
+          .map((file) => ({ file, mtime: fs.statSync(path.join(saveRoot, file)).mtimeMs }))
+          .sort((a, b) => b.mtime - a.mtime);
+        for (const item of ranked.slice(MAX_SAVE_FILES)) {
+          try {
+            fs.rmSync(path.join(saveRoot, item.file), { force: true });
+          } catch {
+            // best-effort retention
+          }
+        }
+        files = ranked.slice(0, MAX_SAVE_FILES).map((item) => item.file);
+      }
     } catch (error) {
       console.error('[save] could not read the save folder:', error.message);
       return;
     }
     for (const file of files) {
       try {
-        const record = JSON.parse(fs.readFileSync(path.join(saveRoot, file), 'utf8'));
+        const filePath = path.join(saveRoot, file);
+        const record = JSON.parse(fs.readFileSync(filePath, 'utf8'));
         if (!isRoomSave(record)) continue;
         if (record.room.phase !== 'playing' && record.room.phase !== 'failed') continue;
         const code = String(record.room.code || '').toUpperCase();
         if (!/^[A-Z0-9]{4}$/.test(code) || rooms.has(code)) continue;
         const entry = { room: null, clients: new Map(), reservedPlayers: new Map(), lastSavedAt: 0 };
         entry.room = restoreRoom(record, makeTransport(entry));
+        entry.lastSavedAt = Number(record.savedAt) || fs.statSync(filePath).mtimeMs || 0;
         for (const player of [...entry.room.players.values()]) {
           if (player?.resumeKey) {
             player.savedLevel = entry.room.level;
@@ -174,6 +190,42 @@ export function createGameServer({
     return player ? { player, live: false } : null;
   }
 
+  function saveEntryPlayers(entry, key) {
+    const players = new Map();
+    for (const player of entry.room.players.values()) {
+      players.set(player.resumeKey || `live:${player.id}`, player);
+    }
+    for (const [slotKey, player] of entry.reservedPlayers) {
+      if (!players.has(slotKey)) players.set(slotKey, player);
+    }
+    return [...players.values()].map((player) => ({
+      name: player.name,
+      color: player.color,
+      alive: Boolean(player.alive),
+      self: player.resumeKey === key,
+    }));
+  }
+
+  function accessibleSaves(playerKey) {
+    const key = cleanPlayerKey(playerKey);
+    if (!key) return [];
+    const saves = [];
+    for (const entry of rooms.values()) {
+      const room = entry.room;
+      if (!room || (room.phase !== 'playing' && room.phase !== 'failed')) continue;
+      if (!findResumePlayer(entry, key)) continue;
+      saves.push({
+        code: room.code,
+        level: room.level,
+        phase: room.phase,
+        savedAt: entry.lastSavedAt || 0,
+        active: entry.clients.size > 0,
+        players: saveEntryPlayers(entry, key),
+      });
+    }
+    return saves.sort((a, b) => b.savedAt - a.savedAt);
+  }
+
   function resumeIntoRoom(ws, entry, match, key) {
     const room = entry.room;
     const slot = match.player;
@@ -182,6 +234,7 @@ export function createGameServer({
     if (match.live) {
       const oldWs = entry.clients.get(slot.id);
       if (oldWs) {
+        sendJson(oldWs, { t: 'sessionReplaced', message: '这个存档已在另一个页面继续；本页面已断开。' });
         entry.clients.delete(oldWs.id);
         oldWs.roomEntry = null;
         try {
@@ -499,6 +552,27 @@ export function createGameServer({
           sendJson(ws, { t: 'left' });
           return;
         }
+        if (message.t === 'listSaves') {
+          sendJson(ws, { t: 'saves', saves: accessibleSaves(message.playerKey) });
+          return;
+        }
+        if (message.t === 'deleteSave') {
+          const key = cleanPlayerKey(message.playerKey);
+          const code = String(message.code || '').trim().toUpperCase();
+          const entry = rooms.get(code);
+          if (!key || !entry || !entry.room || !['playing', 'failed'].includes(entry.room.phase) || !findResumePlayer(entry, key)) {
+            sendJson(ws, { t: 'error', code: 'SAVE_NOT_FOUND', message: '没有找到这个存档' });
+            return;
+          }
+          if (entry.clients.size > 0) {
+            sendJson(ws, { t: 'error', code: 'SAVE_IN_USE', message: '这个房间正在游玩，暂时不能删除存档' });
+            return;
+          }
+          rooms.delete(code);
+          removeSave(code);
+          sendJson(ws, { t: 'saves', saves: accessibleSaves(key), deleted: code });
+          return;
+        }
         if (!ws.roomEntry) {
           sendJson(ws, { t: 'error', code: 'NOT_IN_ROOM', message: '请先创建或加入一个房间' });
           return;
@@ -526,7 +600,7 @@ export function createGameServer({
       // Saved rooms with nobody connected are paused; their state must not
       // advance while the players are away.
       if (!entry.clients.size) continue;
-      if (entry.room.phase === 'playing' || entry.room.phase === 'lobby') {
+      if (entry.room.phase === 'playing' || entry.room.phase === 'failed' || entry.room.phase === 'lobby') {
         try {
           entry.room.update(dt);
         } catch (error) {

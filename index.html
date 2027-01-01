@@ -113,6 +113,7 @@
               <button id="continue-solo-btn" class="btn btn-secondary btn-compact continue-btn" type="button" hidden>
                 继续单人 · <span id="continue-solo-level">L0 大厅</span>
               </button>
+              <button id="saves-btn" class="btn btn-ghost btn-compact continue-btn saves-manager-btn" type="button">存档管理</button>
 
               <details id="server-config" class="server-config">
                 <summary>联机服务器 <span id="server-status" class="server-status">默认：本页面 / 本机 8787</span></summary>
@@ -141,7 +142,7 @@
                   <span class="eyebrow">FIELD DOSSIER / 生存档案</span>
                   <h2>已知层级</h2>
                 </div>
-                  <span class="dossier-stamp">PROTOTYPE<br />v1.19.0</span>
+            <span class="dossier-stamp">PROTOTYPE<br />v1.20.0</span>
               </header>
 
               <div id="level-tabs" class="level-tabs" role="tablist" aria-label="选择预览层级">
@@ -269,9 +270,12 @@
               <span class="fact-label">把房间码发给朋友</span>
               <div id="lobby-code" class="room-code" aria-live="polite">----</div>
             </div>
-            <button id="copy-code-btn" class="btn btn-secondary btn-copy" type="button">
-              <span>复制房间码</span><span aria-hidden="true">⧉</span>
-            </button>
+            <div class="room-code-actions">
+              <button id="copy-code-btn" class="btn btn-secondary btn-copy" type="button">
+                <span>复制房间码</span><span aria-hidden="true">⧉</span>
+              </button>
+              <button id="copy-invite-btn" class="btn btn-ghost btn-copy" type="button">复制邀请链接</button>
+            </div>
           </div>
 
           <div class="lobby-players-head">
@@ -290,7 +294,7 @@
               <button id="lobby-start-btn" class="btn btn-primary" type="button">进入后室 <span aria-hidden="true">→</span></button>
             </div>
           </div>
-          <p class="lobby-note">房主和好友连同一个服务器（主菜单「联机服务器」填公网 https:// 地址，或用公网页面地址）后，凭房间码加入 · 最多 6 人 · WebGL / Canvas 双渲染</p>
+          <p class="lobby-note">房主和好友连同一个服务器（主菜单「联机服务器」填公网 https:// 地址，或用公网页面地址）后，凭房间码加入；也可以直接点「复制邀请链接」，好友打开就会自动加入 · 最多 6 人 · WebGL / Canvas 双渲染</p>
         </div>
       </section>
 
@@ -514,6 +518,17 @@
         </div>
       </div>
 
+      <!-- ============================= RECONNECTING ============================ -->
+      <div id="reconnect-overlay" class="overlay-layer reconnect-overlay" role="alertdialog" aria-modal="true" aria-labelledby="reconnect-title">
+        <div class="reconnect-card">
+          <span class="eyebrow">RECONNECTING / 连接中断</span>
+          <h2 id="reconnect-title">正在回到房间……</h2>
+          <p id="reconnect-status" class="pause-desc">进度已自动保存，正在尝试重新连接服务器。</p>
+          <div class="reconnect-progress" aria-hidden="true"><i></i></div>
+          <button id="reconnect-leave-btn" class="btn btn-ghost btn-compact" type="button">放弃重连，返回主菜单</button>
+        </div>
+      </div>
+
       <!-- ================================ DEAD ================================ -->
       <section id="dead-overlay" class="screen dead" data-screen-layer="dead" aria-label="倒下">
         <div class="dead-card">
@@ -565,6 +580,24 @@
         </div>
       </section>
 
+      <!-- =============================== SAVE MANAGER ============================ -->
+      <div id="saves-modal" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="saves-title">
+        <div class="modal-backdrop" data-close-saves></div>
+        <div class="help-card saves-card">
+          <button id="saves-close-btn" class="modal-x" type="button" aria-label="关闭存档管理">×</button>
+          <header class="help-head">
+            <span class="eyebrow">AUTO-SAVE / 自动存档</span>
+            <h2 id="saves-title">选择要继续的进度。</h2>
+          </header>
+          <div class="saves-toolbar">
+            <p id="saves-status" class="saves-status" role="status">正在读取存档…</p>
+            <button id="saves-refresh-btn" class="btn btn-ghost btn-compact" type="button">刷新</button>
+          </div>
+          <div id="saves-list" class="saves-list"></div>
+          <p class="saves-note">联机存档保存在服务器，需要同一个浏览器身份才能恢复；换浏览器或清除站点数据后无法认领。单人存档保存在当前浏览器。</p>
+        </div>
+      </div>
+
       <!-- =============================== HELP MODAL ============================== -->
       <div id="help-modal" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="help-title">
         <div class="modal-backdrop" data-close-help></div>
@@ -577,7 +610,7 @@
           <div class="help-grid">
             <section class="help-section">
               <h3><span>01</span> 撤离规则</h3>
-              <p>十四个层级共有十三种原创谜题：大厅 <b>连锁配电盘</b>（翻转相邻电闸）、仓库 <b>盘点密码锁</b>（按条件推算数字）、泳池 <b>错位水泵管路</b>（旋转管件接通入水口和排水口）、方庭 <b>四色花园灯</b>（复现灯序）、乐园 <b>游园翻牌机</b>（配对十二张卡牌）、享乐层 <b>生日蜡烛滑块</b>、办公层 <b>档案排序</b>、商厦 <b>主机颜色推理</b>（位置反馈推四位密码），以及后期五层的专属机关：<b>余温停车场</b>挑选保险丝配平电流、<b>晨雾温室</b>按行列数字浇灌花圃、<b>空港候机厅</b>用等式推四个符号的登机口令、<b>午夜影院</b>在三卷胶片里找出错帧、<b>白夜医院</b>用三只量杯量出准确药液。L7 <b>血红回廊（Level !）</b>没有终端：这是警报大作的<b>笔直长廊</b>，三格宽的车道被路障分成左右绕行的窄口；尽头是一扇撤离门，门边两侧有四扇侧门，其中一扇画着红叉——推开后里面挤满笑魇。十只非笑魇追击者改用同一张网络 CC0 幽灵贴图向你飘来。靠近发光终端按 <kbd>E</kbd> 打开面板，错误可无限重试。低理智不会再直接扣血，而是进入幻觉干扰。</p>
+              <p>十四个层级共有十三种原创谜题：大厅 <b>连锁配电盘</b>（翻转相邻电闸）、仓库 <b>盘点密码锁</b>（按条件推算数字）、泳池 <b>错位水泵管路</b>（旋转管件接通入水口和排水口）、方庭 <b>四色花园灯</b>（复现灯序）、乐园 <b>游园翻牌机</b>（配对十二张卡牌）、享乐层 <b>生日蜡烛滑块</b>、办公层 <b>档案排序</b>、商厦 <b>主机颜色推理</b>（位置反馈推四位密码），以及后期五层的专属机关：<b>余温停车场</b>挑选保险丝配平电流、<b>晨雾温室</b>按行列数字浇灌花圃、<b>空港候机厅</b>用等式推四个符号的登机口令、<b>午夜影院</b>在三卷胶片里找出错帧、<b>白夜医院</b>用三只量杯量出准确药液。L7 <b>血红回廊（Level !）</b>没有终端：这是一条约 1160 米长、4 米宽的<b>笔直医院走廊</b>，追逐节拍与 3 分 20 秒的主题曲同步；两侧共八扇侧门，其中一扇画着红叉——推开后里面挤着六只笑魇。十只追击者（派对客 ×6、潜行者 ×2、剥皮者 ×1、肢丛 ×1）加上前方埋伏的一只笑魇组成尸潮，整群追击者以一张整合全部实体的追逐画表现，从走廊起点就紧咬身后。终点是一扇撤离电梯。靠近发光终端按 <kbd>E</kbd> 打开面板，错误可无限重试。低理智不会再直接扣血，而是进入幻觉干扰。</p>
               <h3><span>02</span> 基础操作</h3>
               <ul class="key-list">
                 <li><kbd>W A S D</kbd><span>移动</span></li>
@@ -609,8 +642,8 @@
               <h3><span>04</span> 实体</h3>
               <div class="help-entities">
                 <div><span class="entity-tag danger">潜行者</span><p>黑色长毛、全白眼、瘦骨嶙峋的四足猎手，咧开的巨口里全是针一样的牙。它靠光线和噪音追踪你：奔跑的脚步声能传出约 9 米，蹲行只有约 1 米。被追时别直线狂奔，用转角切断视线；<b>被它主动追击时体力无限</b>，可以放心冲刺。</p></div>
-                <div><span class="entity-tag pale">笑魇</span><p>黑暗里只有一张笑脸在漂浮：两只发光的白眼、一张咧到耳根的亮白牙，没有可见的身体——黑暗就是它的身体。靠近会持续侵蚀理智；手电正对准它照住约 1.5 秒可以暂时逼退，光照期间它无法移动和攻击。</p></div>
-                <div><span class="entity-tag danger">派对客</span><p>亮黄色的高瘦人形，戴着尖顶派对帽，脸上是刻出来的卡通笑脸，手里攥着气球。平时成群站着不动，一旦发现你就会一起追来；跑得比潜行者慢一点，但从不落单。Level ! 里一次会有六只，享乐层才是它们的家。</p></div>
+                <div><span class="entity-tag pale">笑魇</span><p>黑暗里只有一张笑脸在漂浮：两只发光的白眼、一张咧到耳根的亮白牙，没有可见的身体——黑暗就是它的身体。靠近会持续侵蚀理智；手电正对准它照住约 1.5 秒可以暂时逼退，光照期间它无法移动和攻击。Level ! 的红叉侧门后藏着六只。</p></div>
+                <div><span class="entity-tag danger">派对客</span><p>亮黄色的高瘦人形，戴着尖顶派对帽，脸上是刻出来的卡通笑脸，手里攥着气球。平时成群站着不动，一旦发现你就会一起追来；跑得比潜行者慢一点，但从不落单。Level ! 的尸潮里一次会有六只，享乐层才是它们的家。</p></div>
                 <div><span class="entity-tag danger">剥皮者</span><p>灰白皮肤的高瘦人形，脸上没有眼睛；整条布满尖牙的长嘴从下巴一直裂到腹部。平时静止伪装成人形，只有你进入约 6 米并看到它时才会突然以极快速度暴起；保持距离、不要贴近站着不动的人影。</p></div>
                 <div><span class="entity-tag pale">无面者</span><p>穿着旧西装、整张脸是一片光滑皮肤的人形。它不会追赶或直接攻击，只会慢慢靠近并盯着你；待在 6 米内且被它看见会持续掉理智。拉开距离或用光切断接触。</p></div>
                 <div><span class="entity-tag danger">菌形巨怪（Bacteria / Howler）</span><p>高瘦灰影，双手是金属丝般的触须，胸口竖着一张满是尖牙的巨口。它靠很远的光和声音就能发现你，追击时间比潜行者更久，近身一下非常痛；别在它面前打手电或奔跑。</p></div>
@@ -622,7 +655,8 @@
               </div>
               <div class="help-note">
                 <b>联机提示</b>
-                <p>公网联机：把游戏部署到一台公网服务器，或由房主用 Docker / 云平台 / 隧道把服务暴露为一个 https:// 地址；主菜单展开「联机服务器」填入该地址并保存（好友填同一个，或直接打开该 https:// 页面）。房间码只在这台服务器内有效。任意队友解开谜题，全队都会收到完成与出口通电的同步；单人打开谜题面板时模拟会暂停，联机时服务器仍会继续运行。一人倒下后，只要还有队友活着并进入下一层，倒下的人就会一同醒来。</p>
+                <p>公网联机：把游戏部署到一台公网服务器，或由房主用 Docker / 云平台 / 隧道把服务暴露为一个 https:// 地址；主菜单展开「联机服务器」填入该地址并保存（好友填同一个，或直接打开该 https:// 页面）。房间码只在这台服务器内有效；也可以复制邀请链接，好友打开后会自动填入并加入。任意队友解开谜题，全队都会收到完成与出口通电的同步；单人打开谜题面板时模拟会暂停，联机时服务器仍会继续运行。一人倒下后，只要还有队友活着并进入下一层，倒下的人就会一同醒来；全员倒下会在 2.4 秒后自动重启当前层。</p>
+                <p><b>自动存档与重连</b>：联机房间由服务器每 2 秒自动保存，关键事件立即保存；掉线时画面会尝试自动重连（最多 6 次），进度留在服务器。主菜单的「存档管理」可以看到这个浏览器参与过的联机存档和自己的单人存档，继续或删除它们。联机存档靠浏览器本地身份认领，换电脑、换浏览器或清除站点数据后无法恢复。</p>
               </div>
             </section>
           </div>

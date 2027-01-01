@@ -14,6 +14,8 @@ const QUALITY_LABELS = { low: '低配', medium: '均衡', high: '清晰' };
 const SOLO_SAVE_KEY = 'backrooms.soloSave.v1';
 const LAST_ONLINE_ROOM_KEY = 'backrooms.lastOnlineRoom.v1';
 const SOLO_SAVE_EVENTS = new Set(['pickup', 'containerOpen', 'task', 'doorOpen', 'sideDoorOpened', 'slide', 'floorFall', 'failed']);
+const RECONNECT_DELAYS = [400, 900, 1600, 2600, 4000, 5500];
+const RECONNECT_MAX_ATTEMPTS = 6;
 
 const state = {
   screen: 'landing',
@@ -55,6 +57,14 @@ const state = {
   soloSaveAt: 0,
   soloSaveMeta: null,
   soloSaveWarned: false,
+  saveSession: null,
+  saves: { online: [], loaded: false, loading: false, error: null },
+  reconnecting: false,
+  reconnectAttempt: 0,
+  reconnectSession: null,
+  reconnectTimer: null,
+  reconnectResponseTimer: null,
+  reconnectRunId: 0,
 };
 
 const audio = new AudioEngine();
@@ -73,7 +83,7 @@ function cacheUi() {
     'name-input', 'solo-btn', 'create-btn', 'join-form', 'join-code', 'join-btn', 'help-btn', 'level-tabs',
     'dossier-num', 'dossier-tag', 'dossier-title', 'dossier-tagline', 'dossier-desc', 'dossier-objective', 'dossier-danger',
     'dossier-entities', 'dossier-items', 'dossier-index', 'dossier-body',
-    'lobby-code', 'copy-code-btn', 'lobby-players', 'lobby-count', 'lobby-status', 'lobby-start-btn', 'lobby-leave-btn',
+    'lobby-code', 'copy-code-btn', 'copy-invite-btn', 'lobby-players', 'lobby-count', 'lobby-status', 'lobby-start-btn', 'lobby-leave-btn',
     'hud-level-num', 'hud-level-total', 'hud-level-name', 'objective-main', 'obj-fuse', 'obj-fuse-text', 'obj-key', 'obj-key-text',
     'objective-tasks', 'target-hint', 'target-arrow', 'target-label', 'target-distance',
     'exit-chip', 'exit-arrow', 'exit-distance', 'hud-room', 'hud-timer', 'team-strip', 'minimap-wrap',
@@ -93,6 +103,8 @@ function cacheUi() {
     'victory-time', 'victory-levels', 'victory-party-count', 'victory-team', 'again-btn', 'victory-wait', 'victory-leave-btn',
     'help-close-btn', 'join-form', 'touch-controls', 'joystick', 'joystick-knob', 'look-pad',
     'continue-online-btn', 'continue-online-code', 'continue-solo-btn', 'continue-solo-level',
+    'saves-btn', 'saves-modal', 'saves-close-btn', 'saves-refresh-btn', 'saves-status', 'saves-list',
+    'reconnect-overlay', 'reconnect-status', 'reconnect-leave-btn',
     'touch-e', 'touch-f', 'touch-q', 'touch-r', 'touch-crouch', 'touch-sprint', 'touch-jump', 'touch-pause',
   ];
   for (const id of ids) ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = $(id);
@@ -446,6 +458,7 @@ function openPuzzleOverlay(task) {
     onClose: () => {
       state.puzzleOpen = false;
       state.puzzleTaskId = null;
+      if (state.reconnecting) return;
       if (state.screen !== 'playing' || !game || game.dead || !game.self.alive) return;
       state.paused = false;
       if (state.touch) {
@@ -495,6 +508,12 @@ function isRunHost() {
 
 function syncHostControls() {
   const host = isRunHost();
+  const restartLevelBtn = document.getElementById('restart-level-btn');
+  if (restartLevelBtn) {
+    restartLevelBtn.hidden = !host;
+    restartLevelBtn.disabled = !host || !state.session;
+    restartLevelBtn.textContent = state.runKind === 'online' ? '重启本层（仅房主）' : '重启本层';
+  }
   if (state.screen === 'failed') {
     ui.retryBtn.style.display = host ? '' : 'none';
     ui.failedWait.classList.toggle('is-visible', !host);
@@ -667,6 +686,16 @@ function startPingLoop() {
   state.pingLastAt = 0;
   const sendPing = () => {
     if (state.runKind !== 'online' || !state.session) return;
+    if (
+      !state.reconnecting &&
+      state.screen === 'playing' &&
+      document.visibilityState === 'visible' &&
+      state.pingLastAt &&
+      performance.now() - state.pingLastAt > 12000
+    ) {
+      beginReconnect();
+      return;
+    }
     const sentAt = performance.now();
     state.pingPendingAt = sentAt;
     if (state.session.send({ t: 'ping', at: sentAt }) === false) {
@@ -806,6 +835,18 @@ function rememberLastOnlineRoom(code) {
   updateContinueUi();
 }
 
+function forgetLastOnlineRoom(code = '') {
+  try {
+    const current = getLastOnlineRoom();
+    if (!code || current === String(code).trim().toUpperCase()) {
+      window.localStorage.removeItem(LAST_ONLINE_ROOM_KEY);
+    }
+  } catch {
+    // ignore
+  }
+  updateContinueUi();
+}
+
 function updateContinueUi() {
   if (!ui.continueOnlineBtn || !ui.continueSoloBtn) return;
   const code = getLastOnlineRoom();
@@ -923,6 +964,241 @@ function continueOnline() {
   joinRoom(code);
 }
 
+function formatSaveTime(value) {
+  const ms = Number(value);
+  if (!Number.isFinite(ms) || ms <= 0) return '未知时间';
+  return new Date(ms).toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+function makeSaveRow({ kind, code, level, phase, savedAt, active, players }) {
+  const item = document.createElement('div');
+  item.className = `save-item${kind === 'solo' ? ' is-solo' : ''}`;
+  const main = document.createElement('div');
+  main.className = 'save-main';
+  const badges = document.createElement('div');
+  badges.className = 'save-badges';
+  const badge = document.createElement('span');
+  badge.className = `save-badge${kind === 'solo' ? ' is-solo' : ''}`;
+  badge.textContent = kind === 'solo' ? '单人存档' : `联机 · 房间 ${code}`;
+  badges.append(badge);
+  if (phase === 'failed') {
+    const failed = document.createElement('span');
+    failed.className = 'save-badge is-failed';
+    failed.textContent = '等待重试';
+    badges.append(failed);
+  }
+  if (kind === 'online' && active) {
+    const live = document.createElement('span');
+    live.className = 'save-badge';
+    live.textContent = '游玩中';
+    badges.append(live);
+  }
+  const info = LEVELS[level] ?? LEVELS[0];
+  const title = document.createElement('div');
+  title.className = 'save-title';
+  title.textContent = `${levelCode(info)} · ${info.name}`;
+  const meta = document.createElement('div');
+  meta.className = 'save-meta';
+  meta.textContent = `自动保存于 ${formatSaveTime(savedAt)}${kind === 'online' && active ? ' · 房间仍在进行' : ''}`;
+  const playerLine = document.createElement('div');
+  playerLine.className = 'save-players';
+  if (kind === 'solo') {
+    playerLine.textContent = '单人探索（当前浏览器本地存档）';
+  } else {
+    playerLine.textContent = `${players?.length ?? 0} 名玩家：${(players ?? []).map((p) => `${p.name}${p.self ? '（你）' : ''}${p.alive ? '' : '（倒下）'}`).join('、')}`;
+  }
+  main.append(badges, title, meta, playerLine);
+
+  const actions = document.createElement('div');
+  actions.className = 'save-actions';
+  const resume = document.createElement('button');
+  resume.type = 'button';
+  resume.className = 'btn btn-primary btn-compact';
+  resume.textContent = '继续';
+  resume.dataset.saveAction = kind === 'solo' ? 'resume-solo' : 'resume-online';
+  if (kind === 'online') resume.dataset.code = code;
+  actions.append(resume);
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'btn btn-ghost btn-compact';
+  remove.textContent = '删除';
+  remove.dataset.saveAction = kind === 'solo' ? 'delete-solo' : 'delete-online';
+  if (kind === 'online') {
+    remove.dataset.code = code;
+    remove.disabled = Boolean(active);
+    remove.title = active ? '房间正在游玩中，暂时不能删除' : '删除这个房间对所有人的存档';
+  }
+  actions.append(remove);
+  item.append(main, actions);
+  return item;
+}
+
+function renderSavesList() {
+  if (!ui.savesList) return;
+  ui.savesList.replaceChildren();
+  const online = state.saves.online;
+  const solo = state.soloSaveMeta;
+  if (solo) {
+    ui.savesList.append(makeSaveRow({
+      kind: 'solo',
+      level: solo.level,
+      phase: solo.phase,
+      savedAt: solo.savedAt,
+      players: [],
+    }));
+  }
+  for (const save of online) {
+    ui.savesList.append(makeSaveRow({
+      kind: 'online',
+      code: save.code,
+      level: save.level,
+      phase: save.phase,
+      savedAt: save.savedAt,
+      active: Boolean(save.active),
+      players: save.players ?? [],
+    }));
+  }
+  if (!solo && !online.length) {
+    const empty = document.createElement('p');
+    empty.className = 'save-empty';
+    empty.textContent = state.saves.loading ? '正在读取联机存档…' : '没有找到当前浏览器可恢复的存档。';
+    ui.savesList.append(empty);
+  }
+  if (ui.savesStatus) {
+    let text;
+    if (state.saves.loading && !state.saves.loaded) text = '正在读取联机存档…';
+    else if (state.saves.error) text = `联机存档不可用：${state.saves.error}`;
+    else text = `联机存档 ${online.length} 个 · 单人存档 ${solo ? 1 : 0} 个`;
+    ui.savesStatus.textContent = text;
+    ui.savesStatus.classList.toggle('is-error', Boolean(state.saves.error));
+  }
+}
+
+function closeSaveSession() {
+  const session = state.saveSession;
+  state.saveSession = null;
+  if (session) {
+    try {
+      session.close();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function openSaveSession() {
+  if (!ui.savesModal?.classList.contains('is-open')) return;
+  closeSaveSession();
+  const key = getOrCreatePlayerKey();
+  state.saves.loading = true;
+  state.saves.loaded = false;
+  state.saves.error = null;
+  renderSavesList();
+  const remote = new RemoteSession({
+    onMessage: (message) => {
+      if (state.saveSession !== remote) return;
+      if (message.t === 'saves') {
+        state.saves.online = Array.isArray(message.saves) ? message.saves : [];
+        if (message.deleted) forgetLastOnlineRoom(message.deleted);
+        state.saves.loading = false;
+        state.saves.loaded = true;
+        state.saves.error = null;
+        renderSavesList();
+      } else if (message.t === 'error') {
+        state.saves.loading = false;
+        state.saves.loaded = true;
+        state.saves.error = message.message || '读取存档失败';
+        renderSavesList();
+      }
+    },
+    onClose: () => {
+      if (state.saveSession !== remote) return;
+      state.saveSession = null;
+      state.saves.loading = false;
+      state.saves.loaded = true;
+      if (!state.saves.error) state.saves.error = '联机服务器连接已断开';
+      renderSavesList();
+    },
+  });
+  state.saveSession = remote;
+  const timer = window.setTimeout(() => {
+    if (state.saveSession !== remote || state.saves.loaded) return;
+    state.saveSession = null;
+    state.saves.loading = false;
+    state.saves.loaded = true;
+    state.saves.error = '联机服务器没有响应';
+    try {
+      remote.close();
+    } catch {
+      // ignore
+    }
+    renderSavesList();
+  }, 6500);
+  remote.connect().then(() => {
+    if (state.saveSession !== remote) return;
+    remote.send({ t: 'listSaves', playerKey: key });
+  }).catch((error) => {
+    if (state.saveSession !== remote) return;
+    state.saveSession = null;
+    state.saves.loading = false;
+    state.saves.loaded = true;
+    state.saves.error = error?.message || '无法连接联机服务器';
+    renderSavesList();
+  });
+  // `timer` is intentionally left running; it self-cancels by checking the
+  // current session and loaded flag.
+  void timer;
+}
+
+function closeSavesModal() {
+  closeSaveSession();
+  ui.savesModal?.classList.remove('is-open');
+}
+
+function openSavesModal() {
+  if (!ui.savesModal) return;
+  initAudio();
+  audio.uiClick();
+  refreshSoloSaveMeta();
+  state.saves = { online: [], loaded: false, loading: true, error: null };
+  ui.savesModal.classList.add('is-open');
+  renderSavesList();
+  openSaveSession();
+}
+
+function handleSaveListClick(event) {
+  const button = event.target.closest('button[data-save-action]');
+  if (!button || button.disabled) return;
+  const action = button.dataset.saveAction;
+  if (action === 'resume-online') {
+    const code = button.dataset.code;
+    closeSavesModal();
+    joinRoom(code);
+  } else if (action === 'resume-solo') {
+    closeSavesModal();
+    continueSolo();
+  } else if (action === 'delete-online') {
+    const code = button.dataset.code;
+    if (!state.saveSession) {
+      showToast('联机服务器未连接，无法删除存档', 'warn');
+      return;
+    }
+    if (!window.confirm(`删除房间 ${code} 的自动存档？所有玩家都会失去这个房间的续玩进度。`)) return;
+    button.disabled = true;
+    state.saveSession.send({ t: 'deleteSave', code, playerKey: getOrCreatePlayerKey() });
+  } else if (action === 'delete-solo') {
+    if (!window.confirm('删除当前的单人存档？')) return;
+    clearSoloSave();
+    renderSavesList();
+  }
+}
+
 function startSingle(startLevel = 0) {
   const chosenLevel = Number.isInteger(startLevel)
     ? Math.max(0, Math.min(LEVELS.length - 1, startLevel))
@@ -1029,6 +1305,8 @@ async function joinRoom(codeOverride = null) {
 function leaveRun() {
   initAudio();
   audio.uiClick();
+  if (state.reconnecting) cleanupReconnect();
+  else ui.reconnectOverlay?.classList.remove('is-open');
   if (state.runKind === 'solo') persistSoloSave(true);
   killCam?.stop();
   audio.stopLevelMusic?.();
@@ -1153,9 +1431,210 @@ function resumeFromPause() {
 // Network message handling
 // ---------------------------------------------------------------------------
 
+function cleanupReconnect({ keepOverlay = false } = {}) {
+  state.reconnectRunId += 1;
+  state.reconnecting = false;
+  state.reconnectAttempt = 0;
+  if (state.reconnectTimer) {
+    window.clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = null;
+  }
+  if (state.reconnectResponseTimer) {
+    window.clearTimeout(state.reconnectResponseTimer);
+    state.reconnectResponseTimer = null;
+  }
+  const session = state.reconnectSession;
+  state.reconnectSession = null;
+  if (session) {
+    try {
+      session.close();
+    } catch {
+      // ignore
+    }
+  }
+  if (!keepOverlay) ui.reconnectOverlay?.classList.remove('is-open');
+}
+
+function finishReconnectFailure(reason) {
+  if (!state.reconnecting) return;
+  const code = state.room?.code || getLastOnlineRoom();
+  cleanupReconnect();
+  showToast(
+    `自动重连失败：${reason}。进度仍保存在服务器，刷新页面后可点击“继续联机”${code ? `（房间 ${code}）` : ''}重新进入。`,
+    'danger',
+    9500,
+  );
+  leaveRun();
+}
+
+function handleReconnectAttemptLost(remote) {
+  if (!state.reconnecting || state.reconnectSession !== remote) return;
+  state.reconnectSession = null;
+  if (state.session === remote) state.session = null;
+  if (state.reconnectResponseTimer) {
+    window.clearTimeout(state.reconnectResponseTimer);
+    state.reconnectResponseTimer = null;
+  }
+  if (state.reconnectAttempt >= RECONNECT_MAX_ATTEMPTS) {
+    finishReconnectFailure('无法连接到服务器');
+    return;
+  }
+  const delay = RECONNECT_DELAYS[Math.min(state.reconnectAttempt - 1, RECONNECT_DELAYS.length - 1)];
+  if (ui.reconnectStatus) {
+    ui.reconnectStatus.textContent = `连接中断。进度已自动保存，${(delay / 1000).toFixed(1)} 秒后重试（${state.reconnectAttempt + 1}/${RECONNECT_MAX_ATTEMPTS}）…`;
+  }
+  if (state.reconnectTimer) window.clearTimeout(state.reconnectTimer);
+  state.reconnectTimer = window.setTimeout(() => {
+    state.reconnectTimer = null;
+    startReconnectAttempt();
+  }, delay);
+}
+
+function completeReconnect(remote, runId) {
+  if (!state.reconnecting || runId !== state.reconnectRunId || state.reconnectSession !== remote) return;
+  state.reconnecting = false;
+  state.reconnectAttempt = 0;
+  state.reconnectRunId += 1;
+  state.reconnectSession = null;
+  if (state.reconnectTimer) {
+    window.clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = null;
+  }
+  if (state.reconnectResponseTimer) {
+    window.clearTimeout(state.reconnectResponseTimer);
+    state.reconnectResponseTimer = null;
+  }
+  state.session = remote;
+  state.pingLastAt = performance.now();
+  state.pingMs = null;
+  state.pingPendingAt = 0;
+  ui.reconnectOverlay?.classList.remove('is-open');
+  showToast('已重新连接，正在恢复房间进度', 'good', 3500);
+  refreshNetBadge();
+}
+
+function startReconnectAttempt() {
+  if (!state.reconnecting) return;
+  const runId = state.reconnectRunId;
+  const attempt = state.reconnectAttempt + 1;
+  state.reconnectAttempt = attempt;
+  const code = state.room?.code;
+  if (!code) {
+    finishReconnectFailure('缺少房间码');
+    return;
+  }
+  if (ui.reconnectStatus) {
+    ui.reconnectStatus.textContent = `进度已自动保存，正在尝试重新连接（第 ${attempt}/${RECONNECT_MAX_ATTEMPTS} 次）…`;
+  }
+  const remote = new RemoteSession({
+    onMessage: (message) => {
+      const currentAttempt = state.reconnecting && state.reconnectRunId === runId && state.reconnectSession === remote;
+      const currentSession = state.session === remote;
+      if (!currentAttempt && !currentSession) return;
+      if (currentAttempt && message.t === 'error') {
+        finishReconnectFailure(message.message || '服务器拒绝了恢复请求');
+        return;
+      }
+      if (currentAttempt && message.t === 'level') {
+        completeReconnect(remote, runId);
+      }
+      handleMessage(message);
+    },
+    onClose: () => {
+      if (state.reconnecting && state.reconnectSession === remote && state.reconnectRunId === runId) {
+        handleReconnectAttemptLost(remote);
+      } else if (state.session === remote) {
+        handleRemoteClosed(remote);
+      }
+    },
+  });
+  state.reconnectSession = remote;
+  let connectTimer = null;
+  const connectTimeout = new Promise((_, reject) => {
+    connectTimer = window.setTimeout(() => reject(new Error('连接超时')), 5000);
+  });
+  Promise.race([remote.connect(), connectTimeout]).then(() => {
+    if (connectTimer) window.clearTimeout(connectTimer);
+    if (runId !== state.reconnectRunId || !state.reconnecting || state.reconnectSession !== remote) {
+      try {
+        remote.close();
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    state.session = remote;
+    remote.send({ t: 'join', name: currentName(), code, playerKey: getOrCreatePlayerKey() });
+    state.reconnectResponseTimer = window.setTimeout(() => {
+      if (runId !== state.reconnectRunId || !state.reconnecting || state.reconnectSession !== remote) return;
+      try {
+        remote.close();
+      } catch {
+        // ignore
+      }
+      handleReconnectAttemptLost(remote);
+    }, 5000);
+  }).catch(() => {
+    if (connectTimer) window.clearTimeout(connectTimer);
+    if (runId !== state.reconnectRunId || !state.reconnecting || state.reconnectSession !== remote) return;
+    handleReconnectAttemptLost(remote);
+  });
+}
+
+function beginReconnect() {
+  if (state.reconnecting) return;
+  if (state.runKind !== 'online' || state.screen !== 'playing' || !state.room?.code) {
+    showToast('与服务器的连接已断开', 'danger');
+    leaveRun();
+    return;
+  }
+  state.reconnecting = true;
+  state.reconnectAttempt = 0;
+  state.reconnectRunId += 1;
+  if (state.reconnectTimer) {
+    window.clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = null;
+  }
+  if (state.reconnectResponseTimer) {
+    window.clearTimeout(state.reconnectResponseTimer);
+    state.reconnectResponseTimer = null;
+  }
+  const oldSession = state.session;
+  state.session = null;
+  state.reconnectSession = null;
+  game?.setControlActive(false);
+  killCam?.stop();
+  if (state.puzzleOpen) puzzleUI?.close();
+  if (document.pointerLockElement) game?.exitPointerLock?.();
+  if (oldSession) {
+    try {
+      oldSession.close();
+    } catch {
+      // ignore
+    }
+  }
+  if (ui.reconnectOverlay) {
+    ui.reconnectOverlay.classList.add('is-open');
+    if (ui.reconnectStatus) ui.reconnectStatus.textContent = '进度已自动保存，正在尝试重新连接服务器…';
+  }
+  startReconnectAttempt();
+}
+
+function cancelReconnect() {
+  if (!state.reconnecting) return;
+  cleanupReconnect();
+  showToast('已取消自动重连，房间进度保存在服务器', 'info', 4500);
+  leaveRun();
+}
+
 function handleRemoteClosed(remote) {
   if (state.pendingSession === remote) return; // connect() rejection handles pending attempts
   if (state.session !== remote) return;
+  if (remote.suppressReconnect) return;
+  if (state.runKind === 'online' && state.screen === 'playing' && state.room?.code) {
+    beginReconnect();
+    return;
+  }
   showToast('与服务器的连接已断开', 'danger');
   leaveRun();
 }
@@ -1220,6 +1699,11 @@ function handleMessage(message) {
       break;
     case 'left':
       break;
+    case 'sessionReplaced':
+      if (state.session) state.session.suppressReconnect = true;
+      showToast(message.message || '这个房间已在另一个页面继续；本页面已断开。', 'warn', 5000);
+      leaveRun();
+      break;
     default:
       break;
   }
@@ -1234,6 +1718,7 @@ function handleMessage(message) {
 }
 
 function onRoomMessage(message) {
+  const previousHost = state.hostId;
   state.room = message;
   state.hostId = message.hostId;
   state.phase = message.phase;
@@ -1256,7 +1741,16 @@ function onRoomMessage(message) {
     renderLobby(message);
     return;
   }
-  if (state.screen === 'failed' || state.screen === 'victory') {
+  if (
+    state.runKind === 'online' &&
+    state.screen === 'playing' &&
+    previousHost &&
+    previousHost !== state.selfId &&
+    state.hostId === state.selfId
+  ) {
+    showToast('原房主已离开，你现在是房主', 'info', 4000);
+  }
+  if (state.screen === 'playing' || state.screen === 'dead' || state.screen === 'failed' || state.screen === 'victory') {
     syncHostControls();
   }
 }
@@ -1413,6 +1907,7 @@ function handleEvent(event) {
       showFailure();
       break;
     case 'won':
+      if (state.runKind === 'online') forgetLastOnlineRoom();
       showVictory(event);
       break;
     default:
@@ -1791,6 +2286,10 @@ function onPointerLockChange() {
   const locked = game.isPointerLocked();
   document.body.classList.toggle('pointer-locked', locked);
   if (state.screen !== 'playing') return;
+  if (state.reconnecting) {
+    if (!locked) game.setControlActive(false);
+    return;
+  }
   if (state.touch) return;
   if (game.dragLook && !locked) return;
   if (!locked && state.puzzleOpen) return;
@@ -2152,6 +2651,28 @@ function bindEvents() {
   });
   ui.continueOnlineBtn?.addEventListener('click', continueOnline);
   ui.continueSoloBtn?.addEventListener('click', continueSolo);
+  ui.savesBtn?.addEventListener('click', openSavesModal);
+  ui.savesCloseBtn?.addEventListener('click', closeSavesModal);
+  ui.savesRefreshBtn?.addEventListener('click', () => {
+    initAudio();
+    audio.uiClick();
+    openSaveSession();
+  });
+  ui.savesList?.addEventListener('click', handleSaveListClick);
+  ui.savesModal?.querySelector('.modal-backdrop')?.addEventListener('click', closeSavesModal);
+  ui.reconnectLeaveBtn?.addEventListener('click', cancelReconnect);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      state.pingLastAt = performance.now();
+      refreshNetBadge();
+    }
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && ui.savesModal?.classList.contains('is-open')) {
+      event.preventDefault();
+      closeSavesModal();
+    }
+  });
   ui.joinCode.addEventListener('input', () => {
     const clean = ui.joinCode.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
     if (ui.joinCode.value !== clean) ui.joinCode.value = clean;
@@ -2225,6 +2746,7 @@ function bindEvents() {
   ui.lobbyStartBtn.addEventListener('click', startOnlineGame);
   ui.lobbyLeaveBtn.addEventListener('click', leaveFromLobbyOrRun);
   ui.copyCodeBtn.addEventListener('click', copyRoomCode);
+  ui.copyInviteBtn?.addEventListener('click', copyInviteLink);
   ui.pauseLeaveBtn.addEventListener('click', leaveRun);
   document.getElementById('restart-level-btn')?.addEventListener('click', () => {
     if (!isRunHost() || !state.session) return;
@@ -2292,15 +2814,11 @@ function bindEvents() {
   initTouchControls();
 }
 
-async function copyRoomCode() {
-  const code = state.room?.code;
-  if (!code) return;
-  initAudio();
-  audio.uiClick();
+async function copyText(text) {
   let ok = false;
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(text);
       ok = true;
     }
   } catch {
@@ -2309,7 +2827,7 @@ async function copyRoomCode() {
   if (!ok) {
     try {
       const field = document.createElement('textarea');
-      field.value = code;
+      field.value = text;
       field.setAttribute('readonly', '');
       field.style.position = 'fixed';
       field.style.top = '-1000px';
@@ -2322,7 +2840,67 @@ async function copyRoomCode() {
       ok = false;
     }
   }
+  return ok;
+}
+
+function buildInviteLink() {
+  const code = state.room?.code;
+  if (!code) return '';
+  let url;
+  if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+    url = new URL(window.location.href);
+  } else {
+    const server = getStoredServerUrl();
+    if (!server) return '';
+    url = new URL(server);
+    url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+    url.pathname = url.pathname.replace(/\/ws\/?$/i, '/') || '/';
+    url.search = '';
+    url.hash = '';
+  }
+  url.searchParams.set('room', code);
+  return url.toString();
+}
+
+async function copyRoomCode() {
+  const code = state.room?.code;
+  if (!code) return;
+  initAudio();
+  audio.uiClick();
+  const ok = await copyText(code);
   showToast(ok ? `房间码 ${code} 已复制，发给朋友吧` : '复制失败，请手动记下房间码', ok ? 'good' : 'warn');
+}
+
+async function copyInviteLink() {
+  initAudio();
+  audio.uiClick();
+  const link = buildInviteLink();
+  if (!link) {
+    showToast('当前离线单文件还没设置联机服务器地址，无法生成邀请链接', 'warn', 5000);
+    return;
+  }
+  const ok = await copyText(link);
+  showToast(ok ? '邀请链接已复制，发给朋友即可直接加入当前房间' : '复制失败，请手动复制地址栏里的页面地址', ok ? 'good' : 'warn', 4500);
+}
+
+function autoJoinInvite() {
+  let invited = '';
+  try {
+    const url = new URL(window.location.href);
+    invited = (url.searchParams.get('room') || '').trim().toUpperCase();
+    if (/^[A-Z0-9]{4}$/.test(invited)) {
+      url.searchParams.delete('room');
+      window.history.replaceState(null, '', url.toString());
+    }
+  } catch {
+    invited = '';
+  }
+  if (!/^[A-Z0-9]{4}$/.test(invited)) return;
+  if (ui.joinCode) ui.joinCode.value = invited;
+  showToast(`正在加入邀请房间 ${invited}…`, 'info', 3500);
+  window.setTimeout(() => {
+    if (state.screen === 'landing' && !state.connectBusy && !state.pendingKind) joinRoom(invited);
+  }, 300);
 }
 
 function tick(dt) {
@@ -2441,6 +3019,7 @@ function init() {
   // Keep the landing screen active as the initial state.
   setScreen('landing');
   resetConnectButtons();
+  autoJoinInvite();
 
   window.__backrooms = {
     game,

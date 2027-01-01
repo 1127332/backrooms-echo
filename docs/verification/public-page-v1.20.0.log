@@ -1,0 +1,48 @@
+2027-01-01 v1.20.0 build and live deployment check
+
+Build (npm run build)
+  dist/index.html = 1,129,864 bytes (build-single: 1103.4 kB)
+  play.html / 后室回声_双击即玩.html = 11,826,895 bytes (11549.7 kB)
+  MP3 asset = 8,022,779 bytes, still lazy-loaded
+  dist contains "PROTOTYPE<br />v1.20.0" = true
+
+Tests run for this deployment (targeted, to keep machine load low)
+  unit: 64 / 64
+  scripts/e2e-save.mjs: E2E_SAVE_OK
+  scripts/e2e-multiplayer.mjs: E2E_MULTIPLAYER_OK
+  scripts/e2e-single.mjs: E2E_SINGLE_OK
+  logs: docs/verification/*-v1.20.0.log
+  full long E2E suite and FPS benchmarks were not rerun this time
+    (last complete suite: docs/VERIFICATION_v1.18.0.md)
+
+Live local service restart
+  before restart: /api/health {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":2357}
+  old listener pid 20880 (node.exe server/index.js) stopped
+  scripts/ensure-game-server.ps1 started pid 12732
+  after restart: /api/health {"ok":true,"name":"backrooms-echo","rooms":2,"players":0,"uptimeSeconds":2}
+  rooms=2 are suspended saved rooms loaded from saves/ (0 online players); not active play
+  saves/ already existed with 2 file(s) from earlier sessions; test runs use temp save dirs and did not write into it
+  Tailscale Funnel unchanged: https://desktop-78mme3q.tail8be3c9.ts.net -> 127.0.0.1:8787
+
+Public page
+  GET https://desktop-78mme3q.tail8be3c9.ts.net/
+  HTTP 200
+  Content-Length = 1129864
+  contains "PROTOTYPE<br />v1.20.0" = true
+  contains "saves-btn" = true
+  contains "reconnect-overlay" = true
+  contains "copy-invite-btn" = true
+  public /api/health = {"ok":true,"name":"backrooms-echo","rooms":2,"players":0,"uptimeSeconds":12}
+  (browser caches may keep showing the old page until Ctrl+F5)
+
+What the targeted browser test (scripts/e2e-save.mjs) covered
+  - host creates a room; guest opens the copy-invite link ?room=CODE and auto-joins
+  - autosave file appears; host/guest hp+inventory modified in server state
+  - pages closed, server stopped and restarted on the same port + save dir
+  - host and guest resume by browser-local playerKey with HP/inventory restored
+  - guest continues from the 存档管理 modal (player names / 2 players / 联机 shown)
+  - server restarted under two connected pages -> both auto reconnect, keep hp, ids change
+  - host page closes -> guest becomes host, host toast + 重启本层 button synced
+  - both pages closed -> room suspended; host reopens 存档管理 and deletes it (confirm accepted)
+  - solo save in localStorage survives reload and resumes hp/inventory/position
+  - logs: docs/verification/e2e-save-v1.20.0.log

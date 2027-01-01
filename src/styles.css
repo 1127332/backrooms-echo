@@ -920,6 +920,18 @@ body.is-paused #cinematic-shade {
   color: #e4fff4;
 }
 
+.saves-manager-btn {
+  border-color: rgba(240, 231, 204, 0.26);
+  background: rgba(12, 15, 12, 0.72);
+  color: #e3dac3;
+}
+
+.saves-manager-btn:hover {
+  border-color: var(--accent);
+  background: rgba(28, 29, 21, 0.92);
+  color: var(--accent-bright);
+}
+
 .hero-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1368,6 +1380,13 @@ body.is-paused #cinematic-shade {
   flex-shrink: 0;
   height: 42px;
   font-size: 0.82rem;
+}
+
+.room-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .lobby-players-head {
@@ -2719,6 +2738,60 @@ body.look-fallback.is-dragging-look #game-canvas {
   letter-spacing: 0.04em;
 }
 
+.reconnect-overlay {
+  z-index: 300;
+}
+
+.reconnect-card {
+  width: min(480px, 100%);
+  margin: auto;
+  padding: 32px 34px 28px;
+  border: 1px solid rgba(233, 217, 168, 0.2);
+  border-radius: 6px;
+  background: linear-gradient(155deg, rgba(18, 21, 16, 0.97), rgba(8, 10, 7, 0.97));
+  box-shadow: 0 40px 110px rgba(0, 0, 0, 0.7);
+  text-align: center;
+}
+
+.reconnect-card h2 {
+  margin: 9px 0 0;
+  color: #f5ebd2;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.reconnect-card .pause-desc {
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.reconnect-progress {
+  height: 3px;
+  margin: 22px 0 20px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(240, 231, 204, 0.1);
+}
+
+.reconnect-progress i {
+  display: block;
+  width: 38%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: reconnect-progress 1.2s ease-in-out infinite;
+}
+
+@keyframes reconnect-progress {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
 .pause-desc {
   max-width: 560px;
   margin: 9px 0 0;
@@ -3108,6 +3181,139 @@ body.look-fallback.is-dragging-look #game-canvas {
   margin-top: 21px;
   padding-top: 19px;
   border-top: 1px solid rgba(240, 231, 204, 0.1);
+}
+
+.saves-card {
+  width: min(790px, 100%);
+}
+
+.saves-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(240, 231, 204, 0.1);
+}
+
+.saves-status {
+  margin: 0;
+  color: #b5ad99;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.saves-status.is-error {
+  color: #ff9b8c;
+}
+
+.saves-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.save-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid rgba(233, 217, 168, 0.16);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.save-item.is-solo {
+  border-color: rgba(125, 216, 186, 0.25);
+  background: rgba(20, 48, 38, 0.16);
+}
+
+.save-main {
+  display: flex;
+  flex: 1 1 300px;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.save-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid rgba(240, 204, 102, 0.28);
+  border-radius: 3px;
+  color: #f0cc66;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.save-badge.is-solo {
+  border-color: rgba(125, 216, 186, 0.36);
+  color: #9ee7cf;
+}
+
+.save-badge.is-failed {
+  border-color: rgba(255, 111, 96, 0.36);
+  color: #ff9387;
+}
+
+.save-title {
+  color: #f2ead7;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.save-meta {
+  color: #a59d89;
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.save-players {
+  color: #c8bfa9;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.save-actions .btn {
+  height: 34px;
+}
+
+.save-empty {
+  margin: 14px 0 0;
+  padding: 16px;
+  border: 1px dashed rgba(240, 231, 204, 0.18);
+  border-radius: 5px;
+  color: #a59d89;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.saves-note {
+  margin: 18px 0 0;
+  color: #877e6b;
+  font-size: 0.7rem;
+  line-height: 1.65;
 }
 
 .help-section h3 {

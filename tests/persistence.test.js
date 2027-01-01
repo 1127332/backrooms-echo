@@ -21,14 +21,17 @@ function openClient(url) {
       } catch {
         return;
       }
-      queue.push(message);
+      let delivered = false;
       for (const waiter of [...waiters]) {
         if (waiter.predicate(message)) {
           waiters.splice(waiters.indexOf(waiter), 1);
           clearTimeout(waiter.timer);
           waiter.resolve(message);
+          delivered = true;
+          break;
         }
       }
+      if (!delivered) queue.push(message);
     });
     ws.once('open', () => {
       resolve({
@@ -297,4 +300,139 @@ test('v1.19 a player who was away while the party advanced levels rejoins alive 
   assert.ok(Math.abs(resumed.x - room.map.start.x) < 0.001, 'an old-level position is not reused on the new map');
   assert.ok(Math.abs(resumed.z - room.map.start.z) < 0.001);
   assert.equal(resumed.savedLevel, 1);
+});
+
+test('v1.20 save manager lists only this browser\'s saves and deletes suspended rooms', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'backrooms-save-list-'));
+  let server = null;
+  const clients = [];
+  t.after(async () => {
+    for (const client of clients) {
+      try {
+        client.ws.terminate();
+      } catch {
+        // ignore
+      }
+    }
+    await server?.close().catch(() => {});
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  server = createGameServer({ port: 0, host: '127.0.0.1', persist: true, saveDir: dir, autosaveMs: 5000 });
+  const address = await server.start();
+  const wsUrl = `ws://127.0.0.1:${address.port}/ws`;
+  const host = await openClient(wsUrl);
+  const observer = await openClient(wsUrl);
+  clients.push(host, observer);
+  const key = 'save-list-host-1234';
+  host.send({ t: 'create', name: '房主', playerKey: key });
+  const welcome = await host.waitFor((message) => message.t === 'welcome');
+  const room = await host.waitFor((message) => message.t === 'room');
+  const code = room.code;
+  host.send({ t: 'start' });
+  await host.waitFor((message) => message.t === 'level');
+  observer.send({ t: 'listSaves', playerKey: key });
+  const listed = await observer.waitFor((message) => message.t === 'saves');
+  assert.equal(listed.saves.length, 1);
+  assert.equal(listed.saves[0].code, code);
+  assert.equal(listed.saves[0].level, 0);
+  assert.equal(listed.saves[0].active, true);
+  assert.equal(listed.saves[0].players.length, 1);
+  assert.equal(listed.saves[0].players[0].self, true);
+  assert.equal(listed.saves[0].players[0].name, '房主');
+  observer.send({ t: 'listSaves', playerKey: 'not-this-player-9999' });
+  const hidden = await observer.waitFor((message) => message.t === 'saves');
+  assert.deepEqual(hidden.saves, []);
+
+  observer.send({ t: 'deleteSave', code, playerKey: 'not-this-player-9999' });
+  const forbidden = await observer.waitFor((message) => message.t === 'error');
+  assert.equal(forbidden.code, 'SAVE_NOT_FOUND');
+  observer.send({ t: 'deleteSave', code, playerKey: key });
+  const inUse = await observer.waitFor((message) => message.t === 'error');
+  assert.equal(inUse.code, 'SAVE_IN_USE', 'a live room cannot be deleted from the save manager');
+
+  host.ws.close();
+  assert.equal(await waitFor(() => server.rooms.get(code)?.clients.size === 0), true);
+  assert.equal(server.rooms.get(code).reservedPlayers.size, 1);
+  observer.send({ t: 'listSaves', playerKey: key });
+  const suspended = await observer.waitFor((message) => message.t === 'saves');
+  assert.equal(suspended.saves.length, 1);
+  assert.equal(suspended.saves[0].active, false);
+  assert.equal(suspended.saves[0].players[0].alive, true);
+
+  observer.send({ t: 'deleteSave', code, playerKey: key });
+  const deleted = await observer.waitFor((message) => message.t === 'saves' && message.deleted === code);
+  assert.deepEqual(deleted.saves, []);
+  assert.equal(server.rooms.has(code), false);
+  assert.equal(existsSync(path.join(dir, `${code}.json`)), false);
+  assert.ok(welcome.id);
+});
+
+test('v1.20 an online room where everyone is down auto-restarts the same level', async (t) => {
+  let server = null;
+  const clients = [];
+  t.after(async () => {
+    for (const client of clients) {
+      try {
+        client.ws.terminate();
+      } catch {
+        // ignore
+      }
+    }
+    await server?.close().catch(() => {});
+  });
+  server = createGameServer({ port: 0, host: '127.0.0.1' });
+  const address = await server.start();
+  const host = await openClient(`ws://127.0.0.1:${address.port}/ws`);
+  clients.push(host);
+  host.send({ t: 'create', name: '房主', playerKey: 'auto-restart-1234' });
+  const welcome = await host.waitFor((message) => message.t === 'welcome');
+  const roomInfo = await host.waitFor((message) => message.t === 'room');
+  host.send({ t: 'start' });
+  await host.waitFor((message) => message.t === 'level');
+  const entry = server.rooms.get(roomInfo.code);
+  const room = entry.room;
+  const player = room.players.get(welcome.id);
+  player.alive = false;
+  player.hp = 0;
+  room.phase = 'failed';
+  room.restartTimer = 0.1;
+  assert.equal(await waitFor(() => room.phase === 'playing' && room.players.get(welcome.id)?.alive === true, 2000), true);
+  assert.equal(room.level, 0, 'the same level is restarted');
+});
+
+test('v1.20 continuing the same save from a second page tells the old page and takes over', async (t) => {
+  let server = null;
+  const clients = [];
+  t.after(async () => {
+    for (const client of clients) {
+      try {
+        client.ws.terminate();
+      } catch {
+        // ignore
+      }
+    }
+    await server?.close().catch(() => {});
+  });
+  server = createGameServer({ port: 0, host: '127.0.0.1', persist: true });
+  const address = await server.start();
+  const wsUrl = `ws://127.0.0.1:${address.port}/ws`;
+  const first = await openClient(wsUrl);
+  clients.push(first);
+  const key = 'same-page-key-1234';
+  first.send({ t: 'create', name: '房主', playerKey: key });
+  const firstWelcome = await first.waitFor((message) => message.t === 'welcome');
+  const roomInfo = await first.waitFor((message) => message.t === 'room');
+  first.send({ t: 'start' });
+  await first.waitFor((message) => message.t === 'level');
+
+  const second = await openClient(wsUrl);
+  clients.push(second);
+  second.send({ t: 'join', code: roomInfo.code, name: '房主', playerKey: key });
+  const replaced = await first.waitFor((message) => message.t === 'sessionReplaced');
+  assert.match(replaced.message, /另一个页面/);
+  const welcome = await second.waitFor((message) => message.t === 'welcome');
+  assert.ok(welcome.id);
+  const entry = server.rooms.get(roomInfo.code);
+  assert.equal(await waitFor(() => entry.clients.size === 1 && entry.room.players.has(welcome.id), 2000), true);
+  assert.equal(entry.room.players.has(firstWelcome.id), false, 'the old page player slot is replaced, not duplicated');
 });
