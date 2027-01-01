@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-EXCLUDED_PARTS = {"node_modules", "artifacts", ".git", "logs"}
+EXCLUDED_PARTS = {"node_modules", "artifacts", ".git", "logs", "saves"}
 EXCLUDED_NAMES = {".game-server.pid", "docs/COMMERCIALIZATION.md"}
 EXCLUDED_SUFFIXES = {".zip"}
 

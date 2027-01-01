@@ -906,6 +906,20 @@ body.is-paused #cinematic-shade {
   color: var(--accent-bright);
 }
 
+.continue-btn {
+  height: 40px;
+  margin: 12px 10px 0 0;
+  border-color: rgba(125, 216, 186, 0.45);
+  background: rgba(11, 30, 25, 0.72);
+  color: #c9f4e3;
+}
+
+.continue-btn:hover {
+  border-color: #8de7c7;
+  background: rgba(16, 46, 37, 0.92);
+  color: #e4fff4;
+}
+
 .hero-meta {
   display: flex;
   flex-wrap: wrap;

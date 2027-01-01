@@ -5,10 +5,10 @@ import { createGameServer } from '../server/app.js';
  * restricted ports such as 6665 (ERR_UNSAFE_PORT), so we retry random ports
  * from a safer range. E2E scripts run fully self-contained with this helper.
  */
-export async function startTestServer({ port = null } = {}) {
+export async function startTestServer({ port = null, ...options } = {}) {
   for (let attempt = 0; attempt < 24; attempt += 1) {
     const candidate = port ?? 17000 + Math.floor(Math.random() * 9000);
-    const server = createGameServer({ port: candidate, host: '127.0.0.1' });
+    const server = createGameServer({ port: candidate, host: '127.0.0.1', ...options });
     try {
       const address = await server.start();
       return {

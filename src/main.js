@@ -2,14 +2,18 @@ import './styles.css';
 import { FINAL_MAIN_INDEX, ITEM_CAP, ITEM_INFO, LEVELS, MAIN_LEVELS, MONSTER_INFO, PLAYER, TASK_INFO } from '../shared/config.js';
 import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
-import { LocalSession, RemoteSession, getHttpHealthUrl, getStoredServerUrl, getWebSocketUrl, saveServerUrl } from './net.js';
+import { LocalSession, RemoteSession, getHttpHealthUrl, getOrCreatePlayerKey, getStoredServerUrl, getWebSocketUrl, saveServerUrl } from './net.js';
 import { PuzzleUI } from './puzzle-ui.js';
 import { KillCam } from './kill-cam.js';
 import { makeNoiseDataUrl } from './textures.js';
+import { isRoomSave, serializeRoom } from '../shared/room-save.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const QUALITY_LABELS = { low: '低配', medium: '均衡', high: '清晰' };
+const SOLO_SAVE_KEY = 'backrooms.soloSave.v1';
+const LAST_ONLINE_ROOM_KEY = 'backrooms.lastOnlineRoom.v1';
+const SOLO_SAVE_EVENTS = new Set(['pickup', 'containerOpen', 'task', 'doorOpen', 'sideDoorOpened', 'slide', 'floorFall', 'failed']);
 
 const state = {
   screen: 'landing',
@@ -47,6 +51,10 @@ const state = {
   pingPendingAt: 0,
   pingMs: null,
   pingLastAt: 0,
+  soloDirty: false,
+  soloSaveAt: 0,
+  soloSaveMeta: null,
+  soloSaveWarned: false,
 };
 
 const audio = new AudioEngine();
@@ -84,6 +92,7 @@ function cacheUi() {
     'dead-title', 'dead-desc', 'dead-leave-btn', 'failed-level', 'failed-team', 'retry-btn', 'failed-wait', 'failed-leave-btn',
     'victory-time', 'victory-levels', 'victory-party-count', 'victory-team', 'again-btn', 'victory-wait', 'victory-leave-btn',
     'help-close-btn', 'join-form', 'touch-controls', 'joystick', 'joystick-knob', 'look-pad',
+    'continue-online-btn', 'continue-online-code', 'continue-solo-btn', 'continue-solo-level',
     'touch-e', 'touch-f', 'touch-q', 'touch-r', 'touch-crouch', 'touch-sprint', 'touch-jump', 'touch-pause',
   ];
   for (const id of ids) ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = $(id);
@@ -774,6 +783,146 @@ function updateDevUI() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// v1.19: auto-save (online rooms live on the server; solo lives in localStorage)
+// ---------------------------------------------------------------------------
+
+function getLastOnlineRoom() {
+  try {
+    const code = (window.localStorage.getItem(LAST_ONLINE_ROOM_KEY) || '').trim().toUpperCase();
+    return /^[A-Z0-9]{4}$/.test(code) ? code : '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberLastOnlineRoom(code) {
+  if (!code) return;
+  try {
+    window.localStorage.setItem(LAST_ONLINE_ROOM_KEY, code);
+  } catch {
+    // ignore
+  }
+  updateContinueUi();
+}
+
+function updateContinueUi() {
+  if (!ui.continueOnlineBtn || !ui.continueSoloBtn) return;
+  const code = getLastOnlineRoom();
+  ui.continueOnlineBtn.hidden = !code;
+  if (ui.continueOnlineCode) ui.continueOnlineCode.textContent = code || '----';
+  const meta = state.soloSaveMeta;
+  ui.continueSoloBtn.hidden = !meta;
+  if (meta && ui.continueSoloLevel) {
+    const info = LEVELS[meta.level] ?? LEVELS[0];
+    ui.continueSoloLevel.textContent = `L${meta.level} ${info.name}`;
+  }
+}
+
+function readSoloSave() {
+  try {
+    const raw = window.localStorage.getItem(SOLO_SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return isRoomSave(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function refreshSoloSaveMeta() {
+  const save = readSoloSave();
+  state.soloSaveMeta = save
+    ? { level: save.room.level ?? 0, savedAt: save.savedAt ?? 0, phase: save.room.phase }
+    : null;
+  updateContinueUi();
+}
+
+function clearSoloSave() {
+  try {
+    window.localStorage.removeItem(SOLO_SAVE_KEY);
+  } catch {
+    // ignore
+  }
+  state.soloSaveMeta = null;
+  state.soloDirty = false;
+  updateContinueUi();
+}
+
+function persistSoloSave(force = false) {
+  if (state.runKind !== 'solo' || !state.session?.room) return false;
+  const room = state.session.room;
+  if (room.phase !== 'playing' && room.phase !== 'failed') return false;
+  const now = performance.now();
+  if (!force && now - state.soloSaveAt < 1000) return false;
+  try {
+    const record = serializeRoom(room, { reservedPlayers: [] });
+    window.localStorage.setItem(SOLO_SAVE_KEY, JSON.stringify(record));
+    state.soloSaveAt = now;
+    state.soloDirty = false;
+    state.soloSaveWarned = false;
+    state.soloSaveMeta = { level: room.level, savedAt: record.savedAt, phase: room.phase };
+    return true;
+  } catch (error) {
+    if (!state.soloSaveWarned) {
+      state.soloSaveWarned = true;
+      showToast('单人自动存档失败：浏览器存储空间不足或被禁用', 'warn', 5000);
+      console.warn('[save] solo save failed', error);
+    }
+    return false;
+  }
+}
+
+function continueSolo() {
+  if (state.connectBusy || state.pendingKind) return;
+  const save = readSoloSave();
+  if (!save) {
+    state.soloSaveMeta = null;
+    updateContinueUi();
+    showToast('没有可继续的单人存档', 'warn');
+    return;
+  }
+  initAudio();
+  audio.uiConfirm();
+  closeHelp();
+  disposeSession();
+  resetRunFlags();
+  resetResultButtons();
+  resetFx();
+  state.runKind = 'solo';
+  state.selfId = 'solo';
+  state.hostId = 'solo';
+  state.level = save.room.level ?? 0;
+  state.teamSignature = '';
+  game.setSelfId('solo');
+  game.prepareRun();
+  try {
+    const session = new LocalSession(currentName(), handleMessage, { savedRoom: save });
+    state.session = session;
+    session.flush();
+  } catch (error) {
+    console.error('[solo] failed to restore save', error);
+    disposeSession();
+    resetRunFlags();
+    game.previewLevel(state.previewLevel);
+    setScreen('landing');
+    showToast('无法读取单人存档，已保留原存档', 'danger');
+    return;
+  }
+  state.soloSaveAt = performance.now();
+  state.soloDirty = false;
+  if (!state.touch && state.screen === 'playing') game.requestPointerLock();
+}
+
+function continueOnline() {
+  const code = getLastOnlineRoom();
+  if (!code) {
+    updateContinueUi();
+    return;
+  }
+  joinRoom(code);
+}
+
 function startSingle(startLevel = 0) {
   const chosenLevel = Number.isInteger(startLevel)
     ? Math.max(0, Math.min(LEVELS.length - 1, startLevel))
@@ -806,6 +955,9 @@ function startSingle(startLevel = 0) {
     showToast('无法启动单人探索，请刷新页面重试', 'danger');
     return;
   }
+  state.soloSaveAt = 0;
+  state.soloDirty = false;
+  persistSoloSave(true);
   // Called synchronously inside the click gesture so pointer lock is allowed.
   if (!state.touch && state.screen === 'playing') game.requestPointerLock();
 }
@@ -830,7 +982,7 @@ async function createRoom() {
       remote.close();
       return;
     }
-    const sent = remote.send({ t: 'create', name: currentName() });
+    const sent = remote.send({ t: 'create', name: currentName(), playerKey: getOrCreatePlayerKey() });
     if (!sent) throw new Error('无法向服务器发送创建请求');
   } catch (error) {
     if (state.pendingSession === remote) {
@@ -839,11 +991,11 @@ async function createRoom() {
   }
 }
 
-async function joinRoom() {
+async function joinRoom(codeOverride = null) {
   if (state.connectBusy || state.pendingKind) return;
   initAudio();
   audio.uiClick();
-  const code = (ui.joinCode.value || '').trim().toUpperCase();
+  const code = (typeof codeOverride === 'string' ? codeOverride : ui.joinCode.value || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{4}$/.test(code)) {
     showToast('请输入 4 位房间码，例如 ABCD', 'warn');
     ui.joinCode.focus();
@@ -865,7 +1017,7 @@ async function joinRoom() {
       remote.close();
       return;
     }
-    const sent = remote.send({ t: 'join', name: currentName(), code });
+    const sent = remote.send({ t: 'join', name: currentName(), code, playerKey: getOrCreatePlayerKey() });
     if (!sent) throw new Error('无法向服务器发送加入请求');
   } catch (error) {
     if (state.pendingSession === remote) {
@@ -877,6 +1029,7 @@ async function joinRoom() {
 function leaveRun() {
   initAudio();
   audio.uiClick();
+  if (state.runKind === 'solo') persistSoloSave(true);
   killCam?.stop();
   audio.stopLevelMusic?.();
   setScreen('landing');
@@ -893,6 +1046,7 @@ function leaveRun() {
   resetFx();
   game.previewLevel(state.previewLevel);
   updateDossier(LEVELS[state.previewLevel], false);
+  updateContinueUi();
 }
 
 function leaveFromLobbyOrRun() {
@@ -1069,12 +1223,21 @@ function handleMessage(message) {
     default:
       break;
   }
+  if (state.runKind === 'solo') {
+    if (message.t === 'level') {
+      state.soloDirty = true;
+    } else if (message.t === 'event') {
+      if (message.kind === 'won') clearSoloSave();
+      else if (SOLO_SAVE_EVENTS.has(message.kind)) state.soloDirty = true;
+    }
+  }
 }
 
 function onRoomMessage(message) {
   state.room = message;
   state.hostId = message.hostId;
   state.phase = message.phase;
+  if (message.code) rememberLastOnlineRoom(message.code);
   if (state.screen === 'landing' && state.pendingSession) {
     clearPendingTimer();
     state.session = state.pendingSession;
@@ -1238,10 +1401,12 @@ function handleEvent(event) {
     case 'death':
       if (event.targetId === state.selfId) {
         const killType = event.cause === 'slide' ? 'clump' : (event.cause ?? 'hound');
-        audio.death();
-        audio.killScare(killType);
+        if (!event.resumed) {
+          audio.death();
+          audio.killScare(killType);
+        }
         handleSelfDeath();
-        killCam?.play(killType);
+        if (!event.resumed) killCam?.play(killType);
       }
       break;
     case 'failed':
@@ -1985,6 +2150,8 @@ function bindEvents() {
     event.preventDefault();
     joinRoom();
   });
+  ui.continueOnlineBtn?.addEventListener('click', continueOnline);
+  ui.continueSoloBtn?.addEventListener('click', continueSolo);
   ui.joinCode.addEventListener('input', () => {
     const clean = ui.joinCode.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
     if (ui.joinCode.value !== clean) ui.joinCode.value = clean;
@@ -2114,9 +2281,13 @@ function bindEvents() {
   window.addEventListener('beforeunload', () => {
     try {
       if (state.session && state.runKind === 'online') state.session.send({ t: 'leave' });
+      if (state.session && state.runKind === 'solo') persistSoloSave(true);
     } catch {
       // ignore
     }
+  });
+  window.addEventListener('pagehide', () => {
+    if (state.runKind === 'solo') persistSoloSave(true);
   });
   initTouchControls();
 }
@@ -2164,6 +2335,10 @@ function tick(dt) {
   if (state.session && state.runKind === 'solo') {
     if (state.screen === 'playing' && !state.paused) state.session.pump(dt);
     else state.session.flush?.();
+    if (state.screen === 'playing' || state.screen === 'dead' || state.screen === 'failed') {
+      const due = state.soloDirty ? 650 : 3000;
+      if (performance.now() - state.soloSaveAt >= due) persistSoloSave(true);
+    }
   }
   updateSpectatorState();
   const alarmActive = state.screen === 'playing' && state.level === 7 && !state.paused && state.phase === 'playing';
@@ -2196,6 +2371,7 @@ function showRendererBootError(error) {
 
 function init() {
   cacheUi();
+  refreshSoloSaveMeta();
   puzzleUI = new PuzzleUI(ui.puzzleModal);
   killCam = new KillCam(ui.killCam);
   applyHudMode();

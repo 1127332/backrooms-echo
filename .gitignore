@@ -2,6 +2,7 @@ node_modules/
 dist/
 artifacts/
 logs/
+saves/
 .game-server.pid
 *.log
 .DS_Store

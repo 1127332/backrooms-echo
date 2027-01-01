@@ -185,13 +185,16 @@ export class Room {
     this._broadcast({ t: 'event', ...payload });
   }
 
-  addPlayer(id, name) {
+  addPlayer(id, name, resumeKey = '') {
     if (this.players.has(id)) return this.players.get(id);
     if (this.phase !== 'lobby') return null;
     if (this.players.size >= MAX_PARTY) return null;
     const player = {
       id,
       name: sanitizeName(name),
+      // Browser-local identity used only to reclaim this seat after a
+      // disconnect. It is never included in public snapshots.
+      resumeKey: String(resumeKey ?? ''),
       color: PLAYER_COLORS[this.joinCounter % PLAYER_COLORS.length],
       joinOrder: this.joinCounter,
       x: 0,
@@ -242,6 +245,35 @@ export class Room {
       // spectators should now be able to restart the level.
       this._checkPartyState();
     }
+  }
+
+  /**
+   * v1.19: take a player out of the live simulation but keep the room alive.
+   * Used by the server when a saved online room loses a player: their complete
+   * state is stored as a resume slot, while the rest of the party keeps playing.
+   * Unlike removePlayer() an empty room does not become phase='closed', so the
+   * save can be resumed later.
+   */
+  detachPlayer(id) {
+    const player = this.players.get(id);
+    if (!player) return null;
+    this.players.delete(id);
+    if (this.hostId === id) this.hostId = this.players.keys().next().value ?? null;
+    // Monsters must forget a departed target until that player comes back.
+    for (const monster of this.monsters) {
+      if (monster.targetId !== id) continue;
+      monster.targetId = null;
+      monster.lastSeenX = player.x;
+      monster.lastSeenZ = player.z;
+      monster.path = [];
+      monster.repath = 0;
+    }
+    this._broadcastRoom();
+    if (this.phase === 'playing') {
+      this._sendSnapshots();
+      this._checkPartyState();
+    }
+    return player;
   }
 
   start(playerId, startLevel = 0) {
@@ -381,24 +413,7 @@ export class Room {
       : null;
     this.pendingEntry = null;
 
-    this._broadcast({
-      t: 'level',
-      level: this.level,
-      info: config,
-      seed: map.seed,
-      map,
-      items: this.items.map((item) => this._publicItem(item)),
-      tasks: this.tasks.map((task) => this._publicTask(task)),
-      monsters: this.monsters.map((monster) => this._publicMonster(monster)),
-      objectives: { ...this.objectives },
-      slides: this.slides.map((slide) => ({ ...slide })),
-      slideVotes: { ...this.slideVotes },
-      entry: this.entryInfo,
-      elapsed: 0,
-      spawns: Object.fromEntries(
-        members.map((player) => [player.id, { x: player.x, z: player.z, yaw: player.yaw, pitch: 0 }]),
-      ),
-    });
+    this._broadcast({ t: 'level', ...this._buildLevelMessage() });
     this._broadcastRoom();
     this._sendSnapshots();
     if (config.escapeRun) {
@@ -425,6 +440,34 @@ export class Room {
         'objective',
       );
     });
+  }
+
+  /**
+   * The payload the client needs to (re)build its view of the current level.
+   * _loadLevel() broadcasts it after a transition; the server also sends it to
+   * a single player who reconnects to a saved, in-progress room.
+   */
+  _buildLevelMessage() {
+    const config = LEVELS[this.level] ?? LEVELS[0];
+    const map = this.map;
+    const members = [...this.players.values()];
+    return {
+      level: this.level,
+      info: config,
+      seed: map.seed,
+      map,
+      items: this.items.map((item) => this._publicItem(item)),
+      tasks: this.tasks.map((task) => this._publicTask(task)),
+      monsters: this.monsters.map((monster) => this._publicMonster(monster)),
+      objectives: { ...this.objectives },
+      slides: this.slides.map((slide) => ({ ...slide })),
+      slideVotes: { ...this.slideVotes },
+      entry: this.entryInfo,
+      elapsed: this.elapsed,
+      spawns: Object.fromEntries(
+        members.map((player) => [player.id, { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch ?? 0 }]),
+      ),
+    };
   }
 
   _createMonster(spawn, index) {

@@ -1,5 +1,6 @@
 import { Room } from '../shared/room.js';
 import { randomSeed } from '../shared/mapgen.js';
+import { restoreRoom } from '../shared/room-save.js';
 
 /**
  * Single-player session. It runs the exact same authoritative Room simulation
@@ -12,17 +13,31 @@ export class LocalSession {
     this.closed = false;
     this.flushing = false;
     this.queue = [];
-    this.room = new Room({
-      seed: randomSeed(),
-      code: 'SOLO',
-      transport: {
-        send: (target, message) => {
-          if (!this.closed) this.queue.push([target, message]);
-        },
+    const transport = {
+      send: (target, message) => {
+        if (!this.closed) this.queue.push([target, message]);
       },
-    });
-    this.room.addPlayer(this.selfId, name);
-    this.room.start(this.selfId, options.startLevel ?? 0);
+    };
+    if (options.savedRoom) {
+      this.room = restoreRoom(options.savedRoom, transport);
+      if (!this.room.players.has(this.selfId)) throw new Error('solo save has no solo player');
+      // Rebuild the client view from the saved live state without resetting
+      // the room. This is the same level payload a fresh transition uses.
+      this.room._send(this.selfId, { t: 'level', ...this.room._buildLevelMessage() });
+      this.room._sendSnapshots();
+      if (this.room.phase === 'failed') {
+        this.queue.push([null, {
+          t: 'event',
+          kind: 'failed',
+          level: this.room.level,
+          autoRestartIn: this.room.restartTimer,
+        }]);
+      }
+    } else {
+      this.room = new Room({ seed: randomSeed(), code: 'SOLO', transport });
+      this.room.addPlayer(this.selfId, name);
+      this.room.start(this.selfId, options.startLevel ?? 0);
+    }
   }
 
   send(message) {
@@ -59,6 +74,22 @@ export class LocalSession {
 }
 
 export const SERVER_STORAGE_KEY = 'backrooms.publicServerUrl.v1';
+export const PLAYER_KEY_STORAGE_KEY = 'backrooms.playerKey.v1';
+const FALLBACK_PLAYER_KEY = `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** A stable browser-local identity. The server stores it only to let this
+ *  browser reclaim its own seat when an online room is resumed. */
+export function getOrCreatePlayerKey() {
+  try {
+    const stored = window.localStorage.getItem(PLAYER_KEY_STORAGE_KEY);
+    if (stored && /^[A-Za-z0-9_-]{8,80}$/.test(stored)) return stored;
+    const generated = (globalThis.crypto?.randomUUID?.() ?? FALLBACK_PLAYER_KEY).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
+    window.localStorage.setItem(PLAYER_KEY_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return FALLBACK_PLAYER_KEY;
+  }
+}
 
 /** Accept a public base URL (https://game.example.com), a full ws(s) URL, or
  *  host:port; normalize to the /ws endpoint used by server/app.js. */

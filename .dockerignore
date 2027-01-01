@@ -2,6 +2,7 @@ node_modules
 artifacts
 .git
 logs
+saves
 *.zip
 交付
 .game-server.pid

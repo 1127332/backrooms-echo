@@ -6,6 +6,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { MAX_PARTY } from '../shared/config.js';
 import { randomSeed } from '../shared/mapgen.js';
 import { Room, createRoomCode } from '../shared/room.js';
+import { isRoomSave, remapPlayerId, restoreRoom, serializeRoom } from '../shared/room-save.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,23 +59,205 @@ export function createGameServer({
   port = Number(process.env.PORT) || 8787,
   host = process.env.HOST || '0.0.0.0',
   staticDir = DEFAULT_STATIC_DIR,
+  persist = false,
+  saveDir = path.resolve(__dirname, '..', 'saves'),
+  autosaveMs = 2000,
 } = {}) {
   const rooms = new Map();
   let nextClientId = 1;
+  // A per-process prefix keeps new connection ids from colliding with player
+  // ids inside a room that was saved before a server restart.
+  const instanceTag = Math.random().toString(36).slice(2, 8);
+  const saveRoot = path.resolve(saveDir);
+  const SAVE_EVENTS = new Set(['pickup', 'containerOpen', 'task', 'doorOpen', 'sideDoorOpened', 'slide', 'floorFall', 'failed']);
+
+  function cleanPlayerKey(value) {
+    const text = typeof value === 'string' ? value.trim() : '';
+    return /^[A-Za-z0-9_-]{8,80}$/.test(text) ? text : '';
+  }
+
+  function saveEntry(entry) {
+    if (!persist || !entry?.room) return;
+    const room = entry.room;
+    if (room.phase !== 'playing' && room.phase !== 'failed') {
+      removeSave(room.code);
+      return;
+    }
+    try {
+      fs.mkdirSync(saveRoot, { recursive: true });
+      const record = serializeRoom(room, { reservedPlayers: [...entry.reservedPlayers.values()] });
+      const target = path.join(saveRoot, `${room.code}.json`);
+      const tmp = `${target}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(record), 'utf8');
+      fs.renameSync(tmp, target);
+      entry.lastSavedAt = Date.now();
+    } catch (error) {
+      console.error(`[save] failed to persist room ${room.code}:`, error.message);
+    }
+  }
+
+  function removeSave(code) {
+    if (!persist || !code) return;
+    try {
+      fs.rmSync(path.join(saveRoot, `${code}.json`), { force: true });
+    } catch {
+      // Saving is best-effort; a failed delete must never break the game loop.
+    }
+  }
+
+  function loadSavedRooms() {
+    if (!persist) return;
+    let files;
+    try {
+      fs.mkdirSync(saveRoot, { recursive: true });
+      files = fs.readdirSync(saveRoot).filter((name) => name.endsWith('.json'));
+    } catch (error) {
+      console.error('[save] could not read the save folder:', error.message);
+      return;
+    }
+    for (const file of files) {
+      try {
+        const record = JSON.parse(fs.readFileSync(path.join(saveRoot, file), 'utf8'));
+        if (!isRoomSave(record)) continue;
+        if (record.room.phase !== 'playing' && record.room.phase !== 'failed') continue;
+        const code = String(record.room.code || '').toUpperCase();
+        if (!/^[A-Z0-9]{4}$/.test(code) || rooms.has(code)) continue;
+        const entry = { room: null, clients: new Map(), reservedPlayers: new Map(), lastSavedAt: 0 };
+        entry.room = restoreRoom(record, makeTransport(entry));
+        for (const player of [...entry.room.players.values()]) {
+          if (player?.resumeKey) entry.reservedPlayers.set(player.resumeKey, player);
+        }
+        for (const player of record.reservedPlayers ?? []) {
+          if (player?.resumeKey && !entry.reservedPlayers.has(player.resumeKey)) {
+            entry.reservedPlayers.set(player.resumeKey, player);
+          }
+        }
+        // A loaded room has no live connections. Everyone is a resume slot
+        // until that browser joins with the matching playerKey.
+        entry.room.players.clear();
+        entry.room.hostId = null;
+        rooms.set(code, entry);
+      } catch (error) {
+        console.error(`[save] could not load ${file}:`, error.message);
+      }
+    }
+  }
+
+  function makeTransport(entry) {
+    return {
+      send(targetId, message) {
+        if (targetId === null) {
+          for (const client of entry.clients.values()) sendJson(client, message);
+        } else {
+          sendJson(entry.clients.get(targetId), message);
+        }
+        if (!persist || !entry.room) return;
+        if (message.t === 'level' || (message.t === 'event' && SAVE_EVENTS.has(message.kind))) {
+          saveEntry(entry);
+        } else if (message.t === 'event' && message.kind === 'won') {
+          removeSave(entry.room.code);
+        }
+      },
+    };
+  }
+
+  function findResumePlayer(entry, key) {
+    if (!key) return null;
+    for (const player of entry.room.players.values()) {
+      if (player.resumeKey === key) return { player, live: true };
+    }
+    const player = entry.reservedPlayers.get(key);
+    return player ? { player, live: false } : null;
+  }
+
+  function resumeIntoRoom(ws, entry, match, key) {
+    const room = entry.room;
+    const slot = match.player;
+    // A refreshed tab may briefly overlap its old socket. The new connection
+    // takes over the seat; the old socket is closed without detaching it.
+    if (match.live) {
+      const oldWs = entry.clients.get(slot.id);
+      if (oldWs) {
+        entry.clients.delete(oldWs.id);
+        oldWs.roomEntry = null;
+        try {
+          oldWs.close(4001, 'replaced');
+        } catch {
+          // ignore
+        }
+      }
+    }
+    entry.reservedPlayers.delete(key);
+    ws.roomEntry = entry;
+    entry.clients.set(ws.id, ws);
+    const oldId = slot.id;
+    room.players.delete(oldId);
+    remapPlayerId(room, oldId, ws.id);
+    slot.id = ws.id;
+    slot.resumeKey = key;
+    slot.moving = false;
+    slot.sprinting = false;
+    slot.crouching = false;
+    slot.wantFlash = false;
+    slot.flash = false;
+    room.players.set(ws.id, slot);
+    if (!room.hostId) room.hostId = ws.id;
+    sendJson(ws, { t: 'welcome', id: ws.id, code: room.code, resumed: true });
+    room._broadcastRoom();
+    // Only the returning client gets the level snapshot; the other players
+    // are already in this room and must not be reset.
+    sendJson(ws, { t: 'level', ...room._buildLevelMessage() });
+    room._sendSnapshots();
+    if (room.phase === 'failed') {
+      sendJson(ws, { t: 'event', kind: 'failed', level: room.level, autoRestartIn: room.restartTimer });
+    } else if (!slot.alive) {
+      // Re-entering as a spectator must not replay the original kill cam.
+      sendJson(ws, { t: 'event', kind: 'death', targetId: ws.id, playerName: slot.name, cause: 'resumed', resumed: true });
+    }
+    sendJson(ws, { t: 'toast', text: '已恢复上次保存的进度', tone: 'good' });
+    saveEntry(entry);
+  }
 
   function leaveRoom(ws) {
     const entry = ws.roomEntry;
     if (!entry) return;
     ws.roomEntry = null;
     entry.clients.delete(ws.id);
-    entry.room.removePlayer(ws.id);
-    if (!entry.room.players.size || entry.room.phase === 'closed') {
-      rooms.delete(entry.room.code);
+    const room = entry.room;
+    if (!room) return;
+    const player = room.players.get(ws.id);
+    if (!player) {
+      if (!entry.clients.size && ['lobby', 'won', 'closed'].includes(room.phase)) {
+        rooms.delete(room.code);
+        removeSave(room.code);
+      }
+      return;
+    }
+    const keepForResume = persist && (room.phase === 'playing' || room.phase === 'failed');
+    if (keepForResume) {
+      // The room stays alive without this player. Their full state becomes a
+      // resume slot so the same browser can rejoin later (even after reboot).
+      const saved = room.detachPlayer(ws.id);
+      if (saved?.resumeKey) entry.reservedPlayers.set(saved.resumeKey, saved);
+      saveEntry(entry);
+      if (!entry.clients.size && !entry.reservedPlayers.size) {
+        rooms.delete(room.code);
+        removeSave(room.code);
+      }
+      return;
+    }
+    room.removePlayer(ws.id);
+    if (!entry.clients.size) {
+      if (!room.players.size || room.phase === 'closed' || room.phase === 'lobby' || room.phase === 'won') {
+        rooms.delete(room.code);
+        removeSave(room.code);
+      }
     }
   }
 
-  function enterRoom(ws, name, requestedCode = null) {
+  function enterRoom(ws, name, requestedCode = null, playerKey = '') {
     leaveRoom(ws);
+    const key = cleanPlayerKey(playerKey) || `anon-${ws.id}`;
     let entry;
     if (requestedCode) {
       const code = String(requestedCode).trim().toUpperCase();
@@ -84,7 +267,12 @@ export function createGameServer({
         return;
       }
       if (entry.room.phase !== 'lobby') {
-        sendJson(ws, { t: 'error', code: 'ROOM_IN_PROGRESS', message: '这间房已经开始探索，暂时无法加入' });
+        const match = persist ? findResumePlayer(entry, key) : null;
+        if (!match) {
+          sendJson(ws, { t: 'error', code: 'ROOM_IN_PROGRESS', message: '这间房已经开始探索，暂时无法加入' });
+          return;
+        }
+        resumeIntoRoom(ws, entry, match, key);
         return;
       }
       if (entry.clients.size >= MAX_PARTY) {
@@ -94,33 +282,32 @@ export function createGameServer({
     } else {
       const existingCodes = new Set(rooms.keys());
       const code = createRoomCode(existingCodes);
-      const clients = new Map();
-      entry = { room: null, clients };
-      entry.room = new Room({
-        seed: randomSeed(),
-        code,
-        transport: {
-          send(targetId, message) {
-            if (targetId === null) {
-              for (const client of clients.values()) sendJson(client, message);
-            } else {
-              sendJson(clients.get(targetId), message);
-            }
-          },
-        },
-      });
+      entry = { room: null, clients: new Map(), reservedPlayers: new Map(), lastSavedAt: 0 };
+      entry.room = new Room({ seed: randomSeed(), code, transport: makeTransport(entry) });
       rooms.set(code, entry);
     }
 
     ws.roomEntry = entry;
     entry.clients.set(ws.id, ws);
     sendJson(ws, { t: 'welcome', id: ws.id, code: entry.room.code });
-    const player = entry.room.addPlayer(ws.id, name);
+    const player = entry.room.addPlayer(ws.id, name, key);
     if (!player) {
       entry.clients.delete(ws.id);
       ws.roomEntry = null;
       sendJson(ws, { t: 'error', code: 'JOIN_FAILED', message: '无法加入房间，请稍后再试' });
     }
+  }
+
+  loadSavedRooms();
+  let autoSaveTimer = null;
+  if (persist) {
+    autoSaveTimer = setInterval(() => {
+      for (const entry of rooms.values()) {
+        if (!entry.clients.size) continue;
+        saveEntry(entry);
+      }
+    }, Math.max(250, autosaveMs));
+    autoSaveTimer.unref?.();
   }
 
   async function handleHttp(req, res) {
@@ -246,7 +433,7 @@ export function createGameServer({
   const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 64 * 1024 });
 
   wss.on('connection', (ws) => {
-    ws.id = `p${nextClientId++}`;
+    ws.id = `p${instanceTag}_${nextClientId++}`;
     ws.isAlive = true;
     ws.roomEntry = null;
     ws.on('pong', () => {
@@ -271,11 +458,11 @@ export function createGameServer({
           return;
         }
         if (message.t === 'create') {
-          enterRoom(ws, message.name, null);
+          enterRoom(ws, message.name, null, message.playerKey);
           return;
         }
         if (message.t === 'join') {
-          enterRoom(ws, message.name, message.code);
+          enterRoom(ws, message.name, message.code, message.playerKey);
           return;
         }
         if (message.t === 'leave') {
@@ -307,6 +494,9 @@ export function createGameServer({
     const dt = Math.min(0.1, Math.max(0.001, (now - lastTickAt) / 1000));
     lastTickAt = now;
     for (const entry of rooms.values()) {
+      // Saved rooms with nobody connected are paused; their state must not
+      // advance while the players are away.
+      if (!entry.clients.size) continue;
       if (entry.room.phase === 'playing' || entry.room.phase === 'lobby') {
         try {
           entry.room.update(dt);
@@ -344,6 +534,13 @@ export function createGameServer({
   }
 
   async function close() {
+    if (autoSaveTimer) {
+      clearInterval(autoSaveTimer);
+      autoSaveTimer = null;
+    }
+    if (persist) {
+      for (const entry of rooms.values()) saveEntry(entry);
+    }
     clearInterval(tickTimer);
     clearInterval(heartbeatTimer);
     for (const ws of wss.clients) {

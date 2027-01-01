@@ -107,6 +107,13 @@
                 </div>
               </form>
 
+              <button id="continue-online-btn" class="btn btn-secondary btn-compact continue-btn" type="button" hidden>
+                继续联机 · 房间 <span id="continue-online-code">----</span>
+              </button>
+              <button id="continue-solo-btn" class="btn btn-secondary btn-compact continue-btn" type="button" hidden>
+                继续单人 · <span id="continue-solo-level">L0 大厅</span>
+              </button>
+
               <details id="server-config" class="server-config">
                 <summary>联机服务器 <span id="server-status" class="server-status">默认：本页面 / 本机 8787</span></summary>
                 <label for="server-url">公网服务器地址（房主和好友填同一个）</label>
@@ -134,7 +141,7 @@
                   <span class="eyebrow">FIELD DOSSIER / 生存档案</span>
                   <h2>已知层级</h2>
                 </div>
-                  <span class="dossier-stamp">PROTOTYPE<br />v1.18.0</span>
+                  <span class="dossier-stamp">PROTOTYPE<br />v1.19.0</span>
               </header>
 
               <div id="level-tabs" class="level-tabs" role="tablist" aria-label="选择预览层级">

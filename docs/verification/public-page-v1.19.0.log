@@ -1,0 +1,42 @@
+2027-01-01 v1.19.0 build and live deployment check
+
+Build (npm run build)
+  dist/index.html = 1,111,764 bytes (build-single: 1085.7 kB)
+  play.html / 后室回声_双击即玩.html = 11,808,795 bytes (11532.0 kB)
+  MP3 asset = 8,022,779 bytes, still lazy-loaded
+  dist contains "PROTOTYPE<br />v1.19.0"
+
+Tests run for this deployment (targeted, to keep machine load low)
+  unit: 60 / 60
+  scripts/e2e-save.mjs: E2E_SAVE_OK
+  scripts/e2e-multiplayer.mjs: E2E_MULTIPLAYER_OK
+  logs: docs/verification/*-v1.19.0.log
+  full long E2E suite and FPS benchmarks were not rerun this time
+    (last complete suite: docs/VERIFICATION_v1.18.0.md)
+
+Live local service restart
+  before restart: /api/health {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":2024}
+  old listener pid 4964 (node.exe server/index.js) stopped
+  scripts/ensure-game-server.ps1 started pid 20476
+  after restart: /api/health {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":1}
+  saves/ directory created by loadSavedRooms() at startup = true
+  Tailscale Funnel unchanged: https://desktop-78mme3q.tail8be3c9.ts.net -> 127.0.0.1:8787
+
+Public page
+  GET https://desktop-78mme3q.tail8be3c9.ts.net/
+  HTTP 200
+  Content-Length = 1111764
+  contains "PROTOTYPE<br />v1.19.0" = true
+  contains "continue-online-btn" = true
+  contains "continue-solo-btn" = true (same client bundle)
+
+Verification approach
+  The save/resume code was exercised against isolated test servers with the
+  same createGameServer({ persist: true }) implementation and real browsers:
+    - online autosave file written while players connected
+    - both pages closed -> resume slots reserved
+    - server closed and restarted on the same port + save folder
+    - host and guest resumed by browser-local playerKey with HP/inventory/position
+    - solo save written to localStorage, page reloaded, resumed with HP/inventory/position
+  The live 8787 process was restarted with the same server/index.js
+  (persist: true) entry point; no active room existed at restart time.
