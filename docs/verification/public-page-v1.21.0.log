@@ -1,0 +1,65 @@
+2027-01-01 v1.21.0 build and live deployment check
+
+Build (npm run build)
+  dist/index.html = 1,185,196 bytes (build-single: 1157.4 kB)
+  play.html / 后室回声_双击即玩.html = 11,882,227 bytes (11603.7 kB)
+  JS bundle = 1,045.15 kB (gzip 302.21 kB); CSS = 90.20 kB (gzip 20.23 kB)
+  MP3 asset = 8,022,779 bytes, still lazy-loaded
+  dist contains "PROTOTYPE<br />v1.21.0" = true, "紫晶圣堂" = true, "hunt-layer" = true
+
+Tests run for this deployment (final build)
+  unit: 71 / 71
+  scripts/e2e-v121.mjs: E2E_V121_OK
+  scripts/e2e-multiplayer.mjs: E2E_MULTIPLAYER_OK
+    (includes the v1.21 regression where the host's roster is cleared every 5 ms while dying)
+  scripts/e2e-save.mjs: E2E_SAVE_OK
+  scripts/e2e-single.mjs: E2E_SINGLE_OK (all 18 mainline chapters)
+  logs: docs/verification/*-v1.21.0.log
+  full historical E2E suite and FPS benchmarks were not rerun this time
+    (last complete suite: docs/VERIFICATION_v1.18.0.md)
+
+Live local service restart
+  before restart: /api/health {"ok":true,"name":"backrooms-echo","rooms":3,"players":0,"uptimeSeconds":7780}
+    rooms=3 were suspended saves already loaded from saves/; no player was online
+  old listener pid 12732 (node.exe server/index.js, v1.20.0) stopped
+  scripts/ensure-game-server.ps1 started pid 18816
+  after restart: /api/health {"ok":true,"name":"backrooms-echo","rooms":10,"players":0,"uptimeSeconds":13}
+    rooms=10 are suspended save rooms loaded from saves/ (0 online players)
+  saves/ has 10 files; none were deleted during the restart
+  Tailscale Funnel unchanged: https://desktop-78mme3q.tail8be3c9.ts.net -> 127.0.0.1:8787
+
+Public page
+  GET https://desktop-78mme3q.tail8be3c9.ts.net/
+  HTTP 200
+  Content-Length = 1185196
+  contains "PROTOTYPE<br />v1.21.0" = true
+  contains "紫晶圣堂" = true
+  contains "hunt-layer" = true
+  contains "saves-btn" = true
+  contains "reconnect-overlay" = true
+  public /api/health = {"ok":true,"name":"backrooms-echo","rooms":10,"players":0,"uptimeSeconds":46}
+  (browser caches may keep showing the old page until Ctrl+F5)
+
+Note on the deployment window
+  The final dist (v1.21 client) was produced before the server was restarted. For a short
+  window the old v1.20 server served the new static client; /api/health reported players=0
+  at the restart check, so no active run was interrupted. The server is now v1.21 too.
+
+What the targeted browser tests covered
+  e2e-v121:
+    - Level ! horde group rotation stays 1.570796 (escape direction) while camera yaw moves 1.5708 -> 4.7124
+    - Violet Cathedral: mode/layout/exit, rose window + star points + star-jelly objects, WebGL models
+      for Killjoy and Kitty, task rosewindow -> simon
+    - Ossuary (bone_thief), Party Hall (party_host + jester), Toy Room (kitty),
+      Mirror Circus (jester + killjoy) load and render with their own themes and tasks
+    - Canvas fallback builds and enters the Cathedral theme
+    - no pageerror / console errors
+  e2e-multiplayer:
+    - normal 2-player flow; host death -> third-person spectator even with game.team cleared every 5 ms;
+      host revived in the next level; guest leave handled
+  e2e-save:
+    - invite link auto-join, save manager, server-restart resume, auto reconnect, host migration,
+      delete suspended room, solo save resume (v1.20 features still pass)
+  e2e-single:
+    - 18 mainline chapters (including the five new ones) solved in sequence -> victory overlay ->
+      fresh run -> failure flow

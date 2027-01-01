@@ -487,6 +487,15 @@ try {
 
   // Host is killed by a Hound; guest keeps playing and can carry the run.
   await hostPage.bringToFront();
+  // v1.21 regression: the host's roster can be one snapshot stale/empty at the
+  // exact moment of death. Keep clearing it so handleSelfDeath must trust the
+  // server's othersAlive flag and the remote-mesh fallback instead of the HUD
+  // list; without the fix the host would land on the dead-end overlay.
+  await hostPage.evaluate(() => {
+    window.__teamClear = setInterval(() => {
+      window.__backrooms.game.team = [];
+    }, 5);
+  });
   const hostPlayer = room.players.get(hostId);
   const hound = room.monsters.find((monster) => monster.type === 'hound');
   const size = room.map.size;
@@ -521,6 +530,10 @@ try {
     guestId,
     { timeout: 10000 },
   );
+  await hostPage.evaluate(() => {
+    clearInterval(window.__teamClear);
+    window.__teamClear = null;
+  });
   await hostPage.waitForTimeout(500);
   assert.ok(await hostPage.locator('#spectator-bar').isVisible(), 'fallen host should see the third-person spectator bar');
   assert.match(await hostPage.locator('#spectator-name').textContent(), /观战|桃|阿|队友|[^\s]/);

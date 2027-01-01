@@ -142,7 +142,7 @@
                   <span class="eyebrow">FIELD DOSSIER / 生存档案</span>
                   <h2>已知层级</h2>
                 </div>
-            <span class="dossier-stamp">PROTOTYPE<br />v1.20.0</span>
+            <span class="dossier-stamp">PROTOTYPE<br />v1.21.0</span>
               </header>
 
               <div id="level-tabs" class="level-tabs" role="tablist" aria-label="选择预览层级">
@@ -191,6 +191,21 @@
                 <button class="level-tab" type="button" role="tab" data-level="13" aria-selected="false">
                   <span class="level-tab-num">L13</span><span>医院</span>
                 </button>
+                <button class="level-tab" type="button" role="tab" data-level="15" aria-selected="false">
+                  <span class="level-tab-num">L14</span><span>圣堂</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="16" aria-selected="false">
+                  <span class="level-tab-num">L15</span><span>骨堂</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="17" aria-selected="false">
+                  <span class="level-tab-num">L16</span><span>派对厅</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="18" aria-selected="false">
+                  <span class="level-tab-num">L17</span><span>玩具屋</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="19" aria-selected="false">
+                  <span class="level-tab-num">L18</span><span>马戏团</span>
+                </button>
               </div>
 
               <div id="dossier-body" class="dossier-body">
@@ -199,7 +214,7 @@
                   <div class="dossier-tag-wrap">
                     <span class="dossier-rule"></span>
                     <span id="dossier-tag" class="dossier-tag">THE LOBBY</span>
-                    <span id="dossier-index" class="dossier-index">01 / 14</span>
+                    <span id="dossier-index" class="dossier-index">01 / 20</span>
                   </div>
                 </div>
                 <h3 id="dossier-title">潮湿大厅</h3>
@@ -305,7 +320,7 @@
 
         <header class="hud-top">
           <section class="hud-level-card glass">
-            <div class="hud-level-kicker"><span>LEVEL <b id="hud-level-num">0</b></span><span id="hud-level-total" class="hud-level-sub">/ 13</span></div>
+              <div class="hud-level-kicker"><span>LEVEL <b id="hud-level-num">0</b></span><span id="hud-level-total" class="hud-level-sub">/ 18</span></div>
             <h1 id="hud-level-name">潮湿大厅</h1>
             <p id="objective-main" class="objective-main">调查这一层，让出口门重新通电。</p>
             <div class="objective-chips">
@@ -360,8 +375,13 @@
           <span id="spectator-name" class="spectator-name">等待队友…</span>
           <button id="spectator-switch" class="spectator-switch" type="button">切换视角 <kbd>Tab</kbd></button>
         </div>
-        <div id="hallucination-layer" class="hallucination-layer" aria-hidden="true"></div>
-        <div id="alarm-layer" class="alarm-layer" aria-hidden="true"></div>
+      <div id="hallucination-layer" class="hallucination-layer" aria-hidden="true"></div>
+      <div id="alarm-layer" class="alarm-layer" aria-hidden="true"></div>
+      <div id="hunt-layer" class="hunt-layer" aria-hidden="true"></div>
+      <div id="hunt-banner" class="hunt-banner" role="status" hidden>
+        <i aria-hidden="true"></i>
+        <span id="hunt-banner-text">被追猎 · 快跑</span>
+      </div>
 
         <div id="interact-prompt" class="interact-prompt" aria-live="polite">
           <kbd id="interact-key">E</kbd>
@@ -610,7 +630,7 @@
           <div class="help-grid">
             <section class="help-section">
               <h3><span>01</span> 撤离规则</h3>
-              <p>十四个层级共有十三种原创谜题：大厅 <b>连锁配电盘</b>（翻转相邻电闸）、仓库 <b>盘点密码锁</b>（按条件推算数字）、泳池 <b>错位水泵管路</b>（旋转管件接通入水口和排水口）、方庭 <b>四色花园灯</b>（复现灯序）、乐园 <b>游园翻牌机</b>（配对十二张卡牌）、享乐层 <b>生日蜡烛滑块</b>、办公层 <b>档案排序</b>、商厦 <b>主机颜色推理</b>（位置反馈推四位密码），以及后期五层的专属机关：<b>余温停车场</b>挑选保险丝配平电流、<b>晨雾温室</b>按行列数字浇灌花圃、<b>空港候机厅</b>用等式推四个符号的登机口令、<b>午夜影院</b>在三卷胶片里找出错帧、<b>白夜医院</b>用三只量杯量出准确药液。L7 <b>血红回廊（Level !）</b>没有终端：这是一条约 1160 米长、4 米宽的<b>笔直医院走廊</b>，追逐节拍与 3 分 20 秒的主题曲同步；两侧共八扇侧门，其中一扇画着红叉——推开后里面挤着六只笑魇。十只追击者（派对客 ×6、潜行者 ×2、剥皮者 ×1、肢丛 ×1）加上前方埋伏的一只笑魇组成尸潮，整群追击者以一张整合全部实体的追逐画表现，从走廊起点就紧咬身后。终点是一扇撤离电梯。靠近发光终端按 <kbd>E</kbd> 打开面板，错误可无限重试。低理智不会再直接扣血，而是进入幻觉干扰。</p>
+              <p>主线十八个层级使用十三种原创谜题（后五章为其中五种换上新的主题与副本），分别是：大厅 <b>连锁配电盘</b>（翻转相邻电闸）、仓库 <b>盘点密码锁</b>（按条件推算数字）、泳池 <b>错位水泵管路</b>（旋转管件接通入水口和排水口）、方庭 <b>四色花园灯</b>（复现灯序）、乐园 <b>游园翻牌机</b>（配对十二张卡牌）、享乐层 <b>生日蜡烛滑块</b>、办公层 <b>档案排序</b>、商厦 <b>主机颜色推理</b>（位置反馈推四位密码），以及后期五层的专属机关：<b>余温停车场</b>挑选保险丝配平电流、<b>晨雾温室</b>按行列数字浇灌花圃、<b>空港候机厅</b>用等式推四个符号的登机口令、<b>午夜影院</b>在三卷胶片里找出错帧、<b>白夜医院</b>用三只量杯量出准确药液。新增的五个深层章节：<b>紫晶圣堂</b>（星辉玫瑰窗·灯序）、<b>藏骨堂</b>（骨匣密码锁）、<b>永夜派对厅</b>（不灭的蜡烛滑块）、<b>凯蒂的玩具屋</b>（玩具配对盒）、<b>镜中马戏团</b>（镜厅错帧）。L7 <b>血红回廊（Level !）</b>没有终端：这是一条约 1160 米长、4 米宽的<b>笔直医院走廊</b>，追逐节拍与 3 分 20 秒的主题曲同步；两侧共八扇侧门，其中一扇画着红叉——推开后里面挤着六只笑魇。十只追击者（派对客 ×6、潜行者 ×2、剥皮者 ×1、肢丛 ×1）加上前方埋伏的一只笑魇组成尸潮，整群追击者以一张整合全部实体的追逐画表现，从走廊起点就紧咬身后。终点是一扇撤离电梯。新增五类实体：<b>骨盗</b>会抢走你的一瓶补给再逃进黑暗；<b>派对之主</b>让附近的派对客跑得更快更疯；<b>扫兴客</b>吹熄手电并吸取理智；<b>猫灵 Kitty</b>只在你没有盯着它时移动；<b>小丑</b>会咯咯笑着闪现到你身后。靠近发光终端按 <kbd>E</kbd> 打开面板，错误可无限重试。低理智不会再直接扣血，而是进入幻觉干扰。</p>
               <h3><span>02</span> 基础操作</h3>
               <ul class="key-list">
                 <li><kbd>W A S D</kbd><span>移动</span></li>

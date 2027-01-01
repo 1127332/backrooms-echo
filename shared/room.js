@@ -81,6 +81,12 @@ const MONSTER_PROFILES = {
   scratcher: { kind: 'hunter', sight: 10.5, sightCrouch: 7.5, patrolSpeed: 1.85, chaseSpeed: 5.05, attackRange: 1.45, damage: 26, sanity: 18, alertTime: 6.5, attackCd: 1.1, hears: true, noiseScale: 1.3 },
   deathmoth: { kind: 'hunter', sight: 13.5, sightCrouch: 10.5, patrolSpeed: 1.9, chaseSpeed: 4.45, attackRange: 1.55, damage: 20, sanity: 16, alertTime: 7.5, attackCd: 1.2, hears: true, noiseScale: 0.7 },
   wretch: { kind: 'hunter', sight: 10.8, sightCrouch: 8, patrolSpeed: 1.1, chaseSpeed: 3.9, attackRange: 1.7, damage: 40, sanity: 28, alertTime: 8.5, attackCd: 1.8, hears: true, noiseScale: 1.5 },
+  // v1.21 · video-roster entities.
+  bone_thief: { kind: 'hunter', sight: 9.2, sightCrouch: 6.5, patrolSpeed: 1.4, chaseSpeed: 4.9, attackRange: 1.45, damage: 8, sanity: 18, alertTime: 6.5, attackCd: 1.8, hears: true, noiseScale: 1.1, steals: true },
+  party_host: { kind: 'hunter', sight: 13, sightCrouch: 9.5, patrolSpeed: 1.15, chaseSpeed: 3.55, attackRange: 1.8, damage: 38, sanity: 28, alertTime: 10, attackCd: 1.9, hears: true, noiseScale: 1.5 },
+  killjoy: { kind: 'hunter', sight: 9.8, sightCrouch: 7, patrolSpeed: 1.2, chaseSpeed: 3.75, attackRange: 1.55, damage: 22, sanity: 24, alertTime: 7, attackCd: 1.4, hears: true, noiseScale: 1 },
+  kitty: { kind: 'ambusher', sight: 20, sightCrouch: 16, patrolSpeed: 0, chaseSpeed: 5.25, attackRange: 1.35, damage: 26, sanity: 20, alertTime: 999, attackCd: 1.1, hears: false, noiseScale: 0, relentless: true },
+  jester: { kind: 'hunter', sight: 10.5, sightCrouch: 8, patrolSpeed: 1.35, chaseSpeed: 4.35, attackRange: 1.5, damage: 28, sanity: 22, alertTime: 6.5, attackCd: 1.2, hears: true, noiseScale: 1.1 },
 };
 
 function monsterProfile(type) {
@@ -500,6 +506,14 @@ export class Room {
       retreat: 0,
       lit: false,
       animatedStep: 0,
+      // v1.21 per-entity timers (all serialisable so saves keep working).
+      flee: 0,
+      hostBuff: 0,
+      blinkCd: 3 + (index % 3) * 0.7,
+      kittyNotice: 0,
+      growlCd: 2.6 + (index % 4) * 0.8,
+      surge: 0,
+      surgeCd: 4.5 + (index % 3) * 1.4,
     };
   }
 
@@ -1281,6 +1295,9 @@ export class Room {
     for (const monster of this.monsters) {
       if (monster.type === 'smiler') this._updateSmiler(monster, dt);
       else if (monster.type === 'faceling') this._updateFaceling(monster, dt);
+      else if (monster.type === 'kitty') this._updateKitty(monster, dt);
+      else if (monster.type === 'party_host') this._updatePartyHost(monster, dt);
+      else if (monster.type === 'killjoy') this._updateKilljoy(monster, dt);
       else if (monsterProfile(monster.type)) this._updateHound(monster, dt);
     }
 
@@ -1318,7 +1335,13 @@ export class Room {
     player.wantFlash = false;
     player.moving = false;
     player.sprinting = false;
-    this._event({ kind: 'death', targetId: player.id, playerName: player.name, cause });
+    // Tell the dead client authoritatively whether it still has someone to
+    // spectate. The client's team list comes from the last 20 Hz snapshot and
+    // can be one frame stale (or empty right after a level change/reconnect),
+    // which previously made the host fall into the dead-end overlay while a
+    // guest was still alive.
+    const othersAlive = [...this.players.values()].some((entry) => entry.id !== player.id && entry.alive);
+    this._event({ kind: 'death', targetId: player.id, playerName: player.name, cause, othersAlive });
     const causeTexts = {
       hound: '被潜行者拖入了黑暗',
       smiler: '在笑魇的凝视中失去了意识',
@@ -1330,6 +1353,11 @@ export class Room {
       scratcher: '被抓挠者的长爪撕开',
       deathmoth: '被死亡飞蛾扑住了脸',
       wretch: '被悲尸按倒吞没',
+      bone_thief: '被骨盗掏空了最后一瓶补给',
+      party_host: '被派对之主拉进了永夜的舞池',
+      killjoy: '被扫兴客吹熄了最后一点光',
+      kitty: '被猫灵 Kitty 从背后扑倒',
+      jester: '在镜厅里被小丑逗笑到最后一刻',
       slide: '在滑梯的笑声里被集体吞没',
     };
     const causeText = causeTexts[cause] ?? '因理智崩溃而倒下';
@@ -1435,6 +1463,26 @@ export class Room {
   _updateHound(hound, dt) {
     const profile = monsterProfile(hound.type) ?? MONSTER_PROFILES.hound;
     hound.attackCd = Math.max(0, hound.attackCd - dt);
+    hound.hostBuff = Math.max(0, (hound.hostBuff ?? 0) - dt);
+    hound.growlCd = Math.max(0, (hound.growlCd ?? 3) - dt);
+    hound.surge = Math.max(0, (hound.surge ?? 0) - dt);
+    hound.surgeCd = Math.max(0, (hound.surgeCd ?? 6) - dt);
+    // The bone thief grabs one supply and instantly bolts for the dark instead
+    // of continuing to fight. It cannot be caught while fleeing.
+    if (hound.type === 'bone_thief' && (hound.flee ?? 0) > 0) {
+      hound.flee = Math.max(0, hound.flee - dt);
+      hound.mode = 'flee';
+      hound.targetId = null;
+      hound.alert = 0;
+      this._moveMonsterToward(hound, hound.patrolX, hound.patrolZ, 5.5, dt, 0.35);
+      if (hound.flee <= 0) {
+        hound.mode = 'patrol';
+        hound.path = [];
+        hound.repath = 0;
+        hound.wait = 0.4;
+      }
+      return;
+    }
     let detected = null;
     let bestDistance = Infinity;
     for (const player of this.players.values()) {
@@ -1469,6 +1517,10 @@ export class Room {
     if (detected) {
       if (hound.mode !== 'chase') {
         this._event({ kind: 'roar', monsterId: hound.id, monsterType: hound.type, x: hound.x, z: hound.z });
+        // Pack alert: nearby hunters investigate the same noise. They get a
+        // short alert window (not omniscience) so groups converge and the
+        // corridors feel actively hunted rather than politely patrolled.
+        this._alertPack(hound, detected);
       }
       if (hound.targetId !== detected.id) {
         hound.repath = 0;
@@ -1500,6 +1552,27 @@ export class Room {
         targetX = targetPlayer.x;
         targetZ = targetPlayer.z;
         const distance = Math.hypot(targetX - hound.x, targetZ - hound.z);
+        // The Jester blinks to a non-visible floor position near its target
+        // when it has not landed a hit for a few seconds.
+        if (hound.type === 'jester') {
+          hound.blinkCd = (hound.blinkCd ?? 3) - dt;
+          if (hound.blinkCd <= 0 && distance > 4.2) {
+            const cell = this._findBlinkCell(targetPlayer, 2, 4);
+            if (cell) {
+              const pos = cellToWorld(cell.x, cell.z, this.map.size);
+              hound.x = pos.x;
+              hound.z = pos.z;
+              hound.path = [];
+              hound.repath = 0;
+              hound.goalCellX = -1;
+              hound.goalCellZ = -1;
+              hound.blinkCd = 4.8 + this.aiRand() * 2.4;
+              this._event({ kind: 'blink', monsterId: hound.id, monsterType: 'jester', x: hound.x, z: hound.z });
+              return;
+            }
+            hound.blinkCd = 1.2;
+          }
+        }
         if (distance < profile.attackRange && hound.attackCd <= 0) {
           if (hasLineOfSight(this.map.grid, hound.x, hound.z, targetX, targetZ)) {
             const hit = this._damagePlayer(targetPlayer, profile.damage, profile.sanity, hound.type);
@@ -1514,6 +1587,7 @@ export class Room {
                 x: hound.x,
                 z: hound.z,
               });
+              if (hound.type === 'bone_thief') this._boneTheftEscape(hound, targetPlayer);
             }
           }
           return;
@@ -1525,9 +1599,26 @@ export class Room {
         const distance = Math.hypot(targetX - hound.x, targetZ - hound.z);
         if (distance < profile.attackRange) return;
       }
-      const speed = hound.runChaser
+      const gap = Math.hypot(targetX - hound.x, targetZ - hound.z);
+      // v1.21 pressure: a hunter that stays on the trail for a while gets a
+      // short second wind. A straight-line sprinter can no longer jog away
+      // forever; corners, doors and breaking line of sight remain the answer.
+      if (!hound.runChaser && !hound.horde && hound.growlCd <= 0 && gap > profile.attackRange + 0.5 && gap < 16) {
+        hound.growlCd = 3.4 + this.aiRand() * 2.8;
+        this._event({ kind: 'roar', monsterId: hound.id, monsterType: hound.type, x: hound.x, z: hound.z });
+      }
+      const surgeEligible = !hound.runChaser && !hound.horde && profile.kind === 'hunter' && profile.chaseSpeed >= 4;
+      if (surgeEligible && hound.surgeCd <= 0 && gap > profile.attackRange + 0.6 && gap < 15) {
+        hound.surge = 1.0;
+        hound.surgeCd = 7.5 + this.aiRand() * 3.2;
+        this._event({ kind: 'roar', monsterId: hound.id, monsterType: hound.type, x: hound.x, z: hound.z });
+      }
+      const baseSpeed = hound.runChaser
         ? this._runChaserSpeed(hound, targetX, targetZ)
-        : profile.chaseSpeed;
+        : profile.chaseSpeed * (hound.type === 'partygoer' && hound.hostBuff > 0 ? 1.28 : 1);
+      const speed = !hound.runChaser && hound.surge > 0
+        ? Math.max(baseSpeed, PLAYER.SPRINT_SPEED + 0.45)
+        : baseSpeed;
       this._moveMonsterToward(hound, targetX, targetZ, speed, dt, 0.35);
       return;
     }
@@ -1553,7 +1644,185 @@ export class Room {
       }
       return;
     }
-    this._moveMonsterToward(hound, hound.patrolX, hound.patrolZ, profile.patrolSpeed, dt, 0.7);
+    this._moveMonsterToward(
+      hound,
+      hound.patrolX,
+      hound.patrolZ,
+      profile.patrolSpeed * (hound.type === 'partygoer' && hound.hostBuff > 0 ? 1.2 : 1),
+      dt,
+      0.7,
+    );
+  }
+
+  _alertPack(source, target) {
+    for (const ally of this.monsters) {
+      if (ally === source) continue;
+      const profile = monsterProfile(ally.type);
+      if (!profile) continue;
+      // Smilers, Facelings, the Kitty and disguising ambushers do not join a
+      // pack chase; every ordinary hunter does.
+      if (['smiler', 'faceling', 'kitty', 'skinstealer', 'watcher'].includes(ally.type)) continue;
+      if (ally.runChaser) continue;
+      const distance = Math.hypot(ally.x - source.x, ally.z - source.z);
+      if (distance > 14) continue;
+      if (ally.mode === 'chase') {
+        ally.alert = Math.max(ally.alert, 1.8);
+        continue;
+      }
+      ally.mode = 'chase';
+      ally.targetId = target.id;
+      ally.lastSeenX = source.lastSeenX;
+      ally.lastSeenZ = source.lastSeenZ;
+      ally.alert = Math.min(profile.alertTime ?? 4, 2.4);
+      ally.path = [];
+      ally.repath = 0;
+    }
+  }
+
+  _findBlinkCell(target, minCells = 2, maxCells = 4) {
+    const size = this.map.size;
+    const cell = worldToCell(target.x, target.z, size);
+    const candidates = [];
+    for (const candidate of this.floorCells) {
+      const distance = Math.hypot(candidate.x - cell.x, candidate.z - cell.z);
+      if (distance < minCells || distance > maxCells) continue;
+      const pos = cellToWorld(candidate.x, candidate.z, size);
+      if (hasLineOfSight(this.map.grid, pos.x, pos.z, target.x, target.z)) continue;
+      let crowded = false;
+      for (const player of this.players.values()) {
+        if (!player.alive) continue;
+        if (Math.hypot(player.x - pos.x, player.z - pos.z) < 3.2) {
+          crowded = true;
+          break;
+        }
+      }
+      if (!crowded) candidates.push(pos);
+    }
+    if (!candidates.length) return null;
+    return candidates[Math.floor(this.aiRand() * candidates.length)];
+  }
+
+  _boneTheftEscape(hound, targetPlayer) {
+    if (targetPlayer.alive) {
+      const types = ['almond', 'battery', 'bandage', 'sedative', 'energy']
+        .filter((type) => (targetPlayer.inv?.[type] ?? 0) > 0);
+      if (types.length) {
+        const type = types[Math.floor(this.aiRand() * types.length)];
+        targetPlayer.inv[type] -= 1;
+        const label = ITEM_INFO[type]?.name ?? type;
+        this._toast(targetPlayer.id, `骨盗抢走了你的${label}，抱着它钻进了黑暗`, 'danger');
+        this._event({ kind: 'steal', targetId: targetPlayer.id, itemType: type, x: hound.x, z: hound.z });
+      }
+    }
+    const cell = this._randomFloorCell(Math.floor(this.map.size * 0.6), targetPlayer.x, targetPlayer.z);
+    if (cell) {
+      const pos = cellToWorld(cell.x, cell.z, this.map.size);
+      hound.patrolX = pos.x;
+      hound.patrolZ = pos.z;
+    }
+    hound.flee = 5.5;
+    hound.mode = 'flee';
+    hound.targetId = null;
+    hound.alert = 0;
+    hound.path = [];
+    hound.repath = 0;
+    hound.wait = 0;
+  }
+
+  _updatePartyHost(host, dt) {
+    for (const ally of this.monsters) {
+      if (ally === host || ally.type !== 'partygoer') continue;
+      if (Math.hypot(ally.x - host.x, ally.z - host.z) > 14) continue;
+      ally.hostBuff = Math.max(ally.hostBuff ?? 0, 2.4);
+    }
+    this._updateHound(host, dt);
+  }
+
+  _updateKilljoy(killjoy, dt) {
+    for (const player of this.players.values()) {
+      if (!player.alive) continue;
+      const distance = Math.hypot(player.x - killjoy.x, player.z - killjoy.z);
+      if (distance > 9.5) continue;
+      if (!hasLineOfSight(this.map.grid, killjoy.x, killjoy.z, player.x, player.z)) continue;
+      player._threat = true;
+      player.sanity = Math.max(0, player.sanity - 2.4 * dt);
+      const doused = player.flash;
+      player.flash = false;
+      if (doused && this.elapsed - (player._killjoyToastAt ?? -99) > 6) {
+        player._killjoyToastAt = this.elapsed;
+        this._toast(player.id, '扫兴客吹熄了你的手电 · 离它远一点', 'warn');
+      }
+    }
+    this._updateHound(killjoy, dt);
+  }
+
+  _isKittyObserved(kitty) {
+    for (const player of this.players.values()) {
+      if (!player.alive) continue;
+      const dx = kitty.x - player.x;
+      const dz = kitty.z - player.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > (player.flash ? 20 : 18)) continue;
+      if (!hasLineOfSight(this.map.grid, player.x, player.z, kitty.x, kitty.z)) continue;
+      const dot = (player.lookX * dx + player.lookZ * dz) / Math.max(0.001, distance);
+      if (dot > (player.flash ? 0.15 : 0.45)) return true;
+    }
+    return false;
+  }
+
+  _updateKitty(kitty, dt) {
+    const profile = MONSTER_PROFILES.kitty;
+    kitty.attackCd = Math.max(0, kitty.attackCd - dt);
+    // It only moves while nobody is looking at it. Keep the gaze on it and it
+    // freezes mid-step; look away and it closes the gap in a hurry.
+    if (this._isKittyObserved(kitty)) {
+      kitty.mode = 'frozen';
+      kitty.path = [];
+      return;
+    }
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (const player of this.players.values()) {
+      if (!player.alive || player.spawnProtection > 0) continue;
+      const distance = Math.hypot(player.x - kitty.x, player.z - kitty.z);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = player;
+      }
+    }
+    if (!nearest) return;
+    if (kitty.mode !== 'chase' || kitty.targetId !== nearest.id) {
+      kitty.mode = 'chase';
+      kitty.targetId = nearest.id;
+      kitty.path = [];
+      kitty.repath = 0;
+      kitty.targetId = nearest.id;
+      this._event({ kind: 'roar', monsterId: kitty.id, monsterType: 'kitty', x: kitty.x, z: kitty.z });
+    }
+    kitty.lastSeenX = nearest.x;
+    kitty.lastSeenZ = nearest.z;
+    if (nearestDistance < 12) nearest._threat = true;
+    if (
+      nearestDistance < profile.attackRange &&
+      kitty.attackCd <= 0 &&
+      hasLineOfSight(this.map.grid, kitty.x, kitty.z, nearest.x, nearest.z)
+    ) {
+      const hit = this._damagePlayer(nearest, profile.damage, profile.sanity, 'kitty');
+      if (hit) {
+        kitty.attackCd = profile.attackCd;
+        this._event({
+          kind: 'attack',
+          monsterId: kitty.id,
+          monsterType: 'kitty',
+          targetId: nearest.id,
+          damage: profile.damage,
+          x: kitty.x,
+          z: kitty.z,
+        });
+      }
+      return;
+    }
+    this._moveMonsterToward(kitty, nearest.x, nearest.z, profile.chaseSpeed, dt, 0.35);
   }
 
   _updateFaceling(faceling, dt) {

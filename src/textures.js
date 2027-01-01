@@ -267,6 +267,91 @@ export const THEME_LOOKS = {
     accent: '#bfe7ff',
     openSky: true,
   },
+  cathedral: {
+    fog: [48, 30, 88],
+    ambient: 0.92,
+    fogK: 0.011,
+    floorLum: 0.92,
+    ceilLum: 0.86,
+    flashBoost: 0.55,
+    fillBoost: 0.24,
+    fillK: 0.11,
+    surface: 'carpet',
+    ceilingMod: 3,
+    litBoost: 0.34,
+    lampBoost: 0.42,
+    lampWallBoost: 0.3,
+    lampColor: '#cbb8ff',
+    accent: '#b49cff',
+  },
+  ossuary: {
+    fog: [44, 38, 30],
+    ambient: 0.8,
+    fogK: 0.015,
+    floorLum: 0.84,
+    ceilLum: 0.76,
+    flashBoost: 0.6,
+    fillBoost: 0.18,
+    fillK: 0.07,
+    surface: 'concrete',
+    ceilingMod: 4,
+    litBoost: 0.24,
+    lampBoost: 0.38,
+    lampWallBoost: 0.24,
+    lampColor: '#ffcf8f',
+    accent: '#d8c9a8',
+  },
+  partyhall: {
+    fog: [64, 30, 72],
+    ambient: 0.94,
+    fogK: 0.011,
+    floorLum: 0.96,
+    ceilLum: 0.9,
+    flashBoost: 0.42,
+    fillBoost: 0.24,
+    fillK: 0.09,
+    surface: 'carpet',
+    ceilingMod: 3,
+    litBoost: 0.36,
+    lampBoost: 0.32,
+    lampWallBoost: 0.18,
+    lampColor: '#ff9be2',
+    accent: '#ff8fc7',
+  },
+  toyroom: {
+    fog: [126, 112, 148],
+    ambient: 1.02,
+    fogK: 0.007,
+    floorLum: 1.0,
+    ceilLum: 0.97,
+    flashBoost: 0.3,
+    fillBoost: 0.22,
+    fillK: 0.07,
+    surface: 'carpet',
+    ceilingMod: 4,
+    litBoost: 0.3,
+    lampBoost: 0.24,
+    lampWallBoost: 0.15,
+    lampColor: '#ffe6a8',
+    accent: '#ffc2dd',
+  },
+  circus: {
+    fog: [58, 32, 26],
+    ambient: 0.86,
+    fogK: 0.014,
+    floorLum: 0.88,
+    ceilLum: 0.8,
+    flashBoost: 0.55,
+    fillBoost: 0.2,
+    fillK: 0.08,
+    surface: 'carpet',
+    ceilingMod: 4,
+    litBoost: 0.28,
+    lampBoost: 0.34,
+    lampWallBoost: 0.2,
+    lampColor: '#ffb26b',
+    accent: '#ffb26b',
+  },
 };
 
 const clampByte = (value) => Math.max(0, Math.min(255, Math.round(value)));
@@ -1493,6 +1578,270 @@ function wardCeilingLit(x, y) {
   return [Math.min(255, r + 11), Math.min(255, g + 10), Math.min(255, b + 9)];
 }
 
+// ---------------------------------------------------------- v1.21 themes ---
+// 紫晶圣堂: violet ashlar with pale ribbing, gold tracery and scattered stars.
+function cathedralWall(x, y) {
+  const n = hashNoise(x, y, 421);
+  const rib = x % 6 < 2;
+  const star = hashNoise(x >> 1, y >> 1, 919) > 0.94;
+  let r = 35 + n * 12;
+  let g = 26 + n * 9;
+  let b = 76 + n * 22;
+  if (rib) {
+    r += 20;
+    g += 15;
+    b += 34;
+  }
+  if ((x === 3 || x === 11) && y % 4 !== 0) {
+    r = 104;
+    g = 78;
+    b = 162;
+  }
+  if (star) {
+    r = 186;
+    g = 170;
+    b = 255;
+  }
+  if (y === 0) {
+    r += 22;
+    g += 16;
+    b += 30;
+  }
+  return [r, g, b];
+}
+
+function cathedralWindow(x, y) {
+  const gx = x % 8 - 3.5;
+  const gy = y % 8 - 3.5;
+  const distance = Math.hypot(gx, gy);
+  if (x % 8 === 0 || y % 8 === 0) return [22, 16, 38];
+  if (distance < 1.4) return [214, 194, 255];
+  if (distance < 2.5) return [156, 126, 246];
+  if (distance < 3.6) return [92, 66, 180];
+  return [44, 34 + ((x + y) % 4) * 5, 92];
+}
+
+function cathedralWallGlass(x, y) {
+  const bay = Math.floor(x / 8);
+  const lancet = x % 8;
+  if (bay % 2 === 1 && y > 1 && y < 15) {
+    const taper = y < 4 ? 4 - y : 0;
+    if (lancet >= 2 + taper && lancet <= 5 - taper) return cathedralWindow(x, y);
+  }
+  return cathedralWall(x, y);
+}
+
+function cathedralFloor(x, y) {
+  const tile = (Math.floor(x / 8) + Math.floor(y / 8)) % 2;
+  const n = hashNoise(x, y, 733) * 12;
+  let [r, g, b] = tile ? [38 + n, 28 + n, 74 + n] : [24 + n, 19 + n, 48 + n];
+  if ((x % 8 === 4) !== (y % 8 === 4) && x % 8 > 0 && y % 8 > 0 && x % 8 < 7 && y % 8 < 7) {
+    r += 20;
+    g += 14;
+    b += 40;
+  }
+  if ((x % 8 === 4) && (y % 8 === 4)) {
+    r = 202;
+    g = 186;
+    b = 255;
+  }
+  return [r, g, b];
+}
+
+function cathedralFloorAlt(x, y) {
+  const n = hashNoise(x, y, 811) * 10;
+  const [r, g, b] = cathedralFloor(x, y);
+  const diamond = Math.abs(x % 16 - 8) + Math.abs(y % 16 - 8);
+  if (diamond === 8 || diamond === 7) return [112 + n, 86 + n, 176 + n];
+  return [r + 10, g + 6, b + 16];
+}
+
+function cathedralCeiling(x, y) {
+  const n = hashNoise(x, y, 211) * 10;
+  const star = hashNoise(x, y, 331) > 0.86;
+  let r = 16 + n;
+  let g = 12 + n;
+  let b = 38 + n * 1.4;
+  if (star) {
+    r = 170 + n * 4;
+    g = 150 + n * 4;
+    b = 242;
+  }
+  if ((x % 16 === 8 || y % 16 === 8) && !star) {
+    r += 26;
+    g += 18;
+    b += 56;
+  }
+  return [r, g, b];
+}
+
+function cathedralCeilingLit(x, y) {
+  const [r, g, b] = cathedralCeiling(x, y);
+  const dx = x - 8;
+  const dy = y - 8;
+  const d = Math.hypot(dx, dy);
+  if (d < 5.5) {
+    const k = 1 - d / 5.5;
+    return [Math.min(255, r + 120 * k), Math.min(255, g + 110 * k), Math.min(255, b + 145 * k)];
+  }
+  return [r, g, b];
+}
+
+// 藏骨堂: dark stone wall niches packed with bone and skull shapes.
+function ossuaryWall(x, y) {
+  const grain = hashNoise(x, y, 551) * 18;
+  let r = 39 + grain;
+  let g = 35 + grain * 0.9;
+  let b = 29 + grain * 0.8;
+  const gx = x % 8;
+  const gy = y % 8;
+  if (gx >= 2 && gx <= 5 && gy >= 1 && gy <= 6 && hashNoise(x >> 3, y >> 3, 811) > 0.32) {
+    r = 146 + hashNoise(x, y, 3) * 40;
+    g = 132 + hashNoise(x, y, 4) * 32;
+    b = 106 + hashNoise(x, y, 5) * 24;
+    if (gy === 3 && (gx === 3 || gx === 4)) {
+      r = 42;
+      g = 36;
+      b = 28;
+    }
+    if (gy === 6 && (gx === 3 || gx === 5)) {
+      r = 48;
+      g = 42;
+      b = 33;
+    }
+  }
+  if (x % 8 === 0) {
+    r = 24 + grain * 0.4;
+    g = 22 + grain * 0.35;
+    b = 19 + grain * 0.3;
+  }
+  return [r, g, b];
+}
+
+function ossuaryWallNiche(x, y) {
+  const grain = hashNoise(x, y, 613) * 16;
+  const arch = Math.hypot((x % 16) - 7.5, y - 5) < 6.5;
+  if (arch && y > 1) {
+    const bone = hashNoise(x, y, 223);
+    return [42 + bone * 30, 34 + bone * 24, 28 + bone * 18];
+  }
+  return [62 + grain, 56 + grain, 45 + grain];
+}
+
+function ossuaryFloor(x, y) {
+  const tile = (Math.floor(x / 8) + Math.floor(y / 8)) % 2;
+  const n = hashNoise(x, y, 861) * 20;
+  const dust = hashNoise(x >> 2, y >> 2, 401) > 0.82 ? 22 : 0;
+  return [tile ? 40 + n + dust : 32 + n + dust, tile ? 36 + n + dust * 0.8 : 29 + n + dust * 0.8, tile ? 30 + n + dust * 0.6 : 25 + n + dust * 0.6];
+}
+
+function ossuaryFloorAlt(x, y) {
+  const n = hashNoise(x, y, 921) * 14;
+  return [58 + n, 51 + n, 40 + n];
+}
+
+function ossuaryCeiling(x, y) {
+  const n = hashNoise(x, y, 311) * 12;
+  return [22 + n, 19 + n, 16 + n];
+}
+
+// 凯蒂的玩具屋: pastel blue walls with pink polka dots and little stars.
+function toyWall(x, y) {
+  const gx = x % 8;
+  const gy = y % 8;
+  const dot = Math.hypot(gx - 3.5, gy - 3.5) < 2.2;
+  if (dot) return [246, 178, 208];
+  const band = x % 16 < 8;
+  let [r, g, b] = band ? [132, 190, 226] : [118, 170, 214];
+  if (hashNoise(x, y, 447) > 0.93) [r, g, b] = [255, 232, 158];
+  return [r, g, b];
+}
+
+function toyWallStar(x, y) {
+  const [r, g, b] = toyWall(x, y);
+  const sx = (x % 8) - 3.5;
+  const sy = (y % 8) - 3.5;
+  if (Math.abs(sx) + Math.abs(sy) < 1.7) return [255, 236, 158];
+  return [r, g, b];
+}
+
+function toyFloor(x, y) {
+  const tile = (Math.floor(x / 8) + Math.floor(y / 8)) % 2;
+  const n = hashNoise(x, y, 551) * 8;
+  return tile ? [234 + n, 210 + n, 223 + n] : [174 + n, 208 + n, 236 + n];
+}
+
+function toyFloorAlt(x, y) {
+  const cellX = Math.floor(x / 8);
+  const cellY = Math.floor(y / 8);
+  const n = hashNoise(x, y, 655) * 8;
+  if ((cellX + cellY) % 2 === 0) return [250 + n, 214 + n, 152 + n];
+  return toyFloor(x, y);
+}
+
+function toyCeiling(x, y) {
+  const n = hashNoise(x, y, 751) * 8;
+  const cloud = hashNoise(x >> 1, y >> 1, 852) > 0.86;
+  return cloud ? [255, 250, 238] : [218 + n, 232 + n, 244 + n];
+}
+
+function toyCeilingLit(x, y) {
+  const [r, g, b] = toyCeiling(x, y);
+  if (Math.hypot(x - 8, y - 8) < 4.8) return [252, 246, 225];
+  return [r, g, b];
+}
+
+// 镜中马戏团: red / cream canvas stripes, worn sawdust floor.
+function circusWall(x, y) {
+  const stripe = ((x + Math.floor(y / 6)) % 8) < 4;
+  const n = hashNoise(x, y, 733) * 16;
+  if (stripe) return [128 + n, 36 + n * 0.4, 40 + n * 0.4];
+  return [214 + n * 0.5, 188 + n * 0.5, 142 + n * 0.5];
+}
+
+function circusWallMirror(x, y) {
+  const gx = x % 8 - 3.5;
+  const gy = y % 8 - 3.5;
+  if (Math.abs(gx) < 3 && Math.abs(gy) < 3.2) {
+    const shine = (x + y) % 7;
+    const base = 90 + shine * 10;
+    return [base * 0.82, base * 0.94, base + 34];
+  }
+  return circusWall(x, y);
+}
+
+function circusFloor(x, y) {
+  const n = hashNoise(x, y, 861) * 24;
+  const fleck = hashNoise(x >> 1, y >> 1, 222) > 0.8 ? 18 : 0;
+  return [94 + n + fleck, 74 + n * 0.9 + fleck, 48 + n * 0.7 + fleck * 0.6];
+}
+
+function circusFloorAlt(x, y) {
+  const ring = Math.abs(Math.hypot((x % 16) - 8, (y % 16) - 8) - 6.2) < 1.1;
+  if (ring) return [236, 222, 176];
+  return [70 + hashNoise(x, y, 337) * 18, 34 + hashNoise(x, y, 338) * 12, 38 + hashNoise(x, y, 339) * 12];
+}
+
+function circusCeiling(x, y) {
+  const stripe = ((x + Math.floor(y / 6)) % 10) < 5;
+  if (stripe) return [52, 28, 30];
+  return [92, 66, 44];
+}
+
+function circusCeilingLit(x, y) {
+  const [r, g, b] = circusCeiling(x, y);
+  if (Math.hypot(x - 8, y - 8) < 4.2) return [255, 218, 150];
+  return [r, g, b];
+}
+
+// 藏骨堂 wall wash for the warehouse structure.
+const boneWash = (fn) => (x, y) => {
+  const [r, g, b] = fn(x, y);
+  const lum = r * 0.3 + g * 0.59 + b * 0.11;
+  const grain = hashNoise(x, y, 913) * 14;
+  return [36 + lum * 0.28 + grain, 31 + lum * 0.25 + grain * 0.9, 25 + lum * 0.2 + grain * 0.8];
+};
+
 // v1.13.2 Red Room: warehouse architecture, drowned in dried blood-red paint
 // with damp/mould patches creeping in from the lower corners.
 const redRoomSurface = (fn, mould = 0.22) => (x, y) => {
@@ -1611,6 +1960,55 @@ const surfaceBuilders = {
     ceilingAlt: wardCeiling,
     ceilingLit: wardCeilingLit,
   },
+  cathedral: {
+    walls: [
+      { fn: cathedralWall, weight: 54 },
+      { fn: cathedralWallGlass, weight: 24 },
+      { fn: cathedralWindow, weight: 14 },
+      { fn: cathedralWall, weight: 8 },
+    ],
+    floor: cathedralFloor,
+    floorAlt: cathedralFloorAlt,
+    ceiling: cathedralCeiling,
+    ceilingAlt: cathedralCeiling,
+    ceilingLit: cathedralCeilingLit,
+  },
+  ossuary: {
+    walls: [
+      { fn: ossuaryWall, weight: 62 },
+      { fn: ossuaryWallNiche, weight: 18 },
+      { fn: boneWash(warehouseWallShutter), weight: 12 },
+      { fn: ossuaryWall, weight: 8 },
+    ],
+    floor: ossuaryFloor,
+    floorAlt: ossuaryFloorAlt,
+    ceiling: ossuaryCeiling,
+    ceilingAlt: ossuaryCeiling,
+    ceilingLit: (x, y) => [Math.min(255, 42 + hashNoise(x, y, 7) * 14), 34, 26],
+  },
+  toyroom: {
+    walls: [
+      { fn: toyWall, weight: 70 },
+      { fn: toyWallStar, weight: 30 },
+    ],
+    floor: toyFloor,
+    floorAlt: toyFloorAlt,
+    ceiling: toyCeiling,
+    ceilingAlt: toyCeiling,
+    ceilingLit: toyCeilingLit,
+  },
+  circus: {
+    walls: [
+      { fn: circusWall, weight: 60 },
+      { fn: circusWallMirror, weight: 20 },
+      { fn: circusWall, weight: 20 },
+    ],
+    floor: circusFloor,
+    floorAlt: circusFloorAlt,
+    ceiling: circusCeiling,
+    ceilingAlt: circusCeiling,
+    ceilingLit: circusCeilingLit,
+  },
 };
 
 // The dusk carnival reuses the sunny courtyard's block materials under a
@@ -1620,6 +2018,7 @@ surfaceBuilders.carnival = surfaceBuilders.courtyard;
 surfaceBuilders.mall = surfaceBuilders.pool;
 surfaceBuilders.office = surfaceBuilders.warehouse;
 surfaceBuilders.run = surfaceBuilders.lobby;
+surfaceBuilders.partyhall = surfaceBuilders.fun;
 
 const surfaceCache = new Map();
 
@@ -2127,6 +2526,113 @@ function buildWretchSprite() {
   p.rect(10, 15, 6, 8, 'd');
   p.mirror(2, 13, 5, 13, 'd').mirror(1, 26, 5, 4, 'r').mirror(1, 30, 4, 2, 't');
   p.rect(8, 25, 4, 11, 'k').rect(14, 25, 4, 11, 'k').rect(7, 34, 5, 3, 'd').rect(14, 34, 5, 3, 'd');
+  return p.finish();
+}
+
+// ---------------------------------------------------- v1.21 entity sprites ---
+function buildBoneThiefSprite() {
+  const p = new Pix(24, 36);
+  p.define('k', '#17120d').define('b', '#d8c9a8').define('B', '#f0e4c8').define('d', '#9c8c6c').define('m', '#2a2118').define('w', '#f7f1dd').define('r', '#b33a32');
+  // Hood and skull.
+  p.rect(7, 1, 11, 10, 'k').rect(8, 2, 9, 8, 'd');
+  p.rect(8, 4, 9, 8, 'k').rect(9, 5, 7, 6, 'b'); p.rect(9, 5, 7, 2, 'B');
+  p.rect(10, 7, 2, 2, 'k').rect(13, 7, 2, 2, 'k'); p.rect(11, 9, 3, 1, 'k');
+  // Ribcage.
+  p.rect(8, 13, 9, 10, 'k').rect(9, 13, 7, 9, 'b');
+  for (let y = 14; y < 21; y += 2) p.rect(9, y, 7, 1, 'k');
+  p.rect(11, 13, 2, 10, 'm');
+  // Hunched arms carrying a stolen bottle.
+  p.rect(4, 14, 4, 11, 'k').rect(5, 15, 2, 9, 'b'); p.rect(3, 24, 5, 3, 'B');
+  p.rect(17, 14, 4, 10, 'k').rect(17, 15, 2, 8, 'b'); p.rect(18, 23, 5, 7, 'r'); p.rect(19, 24, 3, 5, 'B'); p.rect(20, 22, 1, 2, 'w');
+  // Long legs.
+  p.rect(8, 23, 4, 11, 'k').rect(9, 24, 2, 9, 'b'); p.rect(14, 23, 4, 11, 'k').rect(14, 24, 2, 9, 'b');
+  p.rect(7, 33, 6, 3, 'B'); p.rect(13, 33, 6, 3, 'B');
+  p.px(11, 6, 'w');
+  return p.finish();
+}
+
+function buildPartyHostSprite() {
+  const p = new Pix(30, 40);
+  p.define('k', '#2a170c').define('y', '#ffd540').define('Y', '#ffe987').define('o', '#cf9b25').define('m', '#2a160c').define('w', '#fff6dd').define('r', '#e8456e').define('t', '#6fe6df').define('p', '#b07cff');
+  // Tall crooked top hat.
+  p.rect(11, 0, 9, 8, 'k').rect(12, 1, 7, 6, 'p'); p.rect(9, 7, 14, 2, 'k'); p.rect(10, 7, 12, 1, 't');
+  // Head with a huge grin.
+  p.rect(8, 9, 15, 11, 'k').rect(9, 10, 13, 9, 'y');
+  p.rect(10, 12, 3, 3, 'm').rect(18, 12, 3, 3, 'm'); p.rect(12, 16, 8, 2, 'm');
+  p.rect(13, 16, 1, 1, 'w').rect(15, 16, 2, 1, 'w').rect(18, 16, 1, 1, 'w');
+  // Broad yellow body with magenta bow tie.
+  p.rect(6, 20, 19, 15, 'k').rect(7, 20, 17, 14, 'y'); p.rect(8, 20, 4, 14, 'Y'); p.rect(20, 20, 4, 14, 'o');
+  p.rect(11, 21, 9, 3, 'r'); p.rect(13, 21, 2, 2, 'w'); p.rect(16, 21, 2, 2, 'w');
+  // Arms, one holding a balloon-staff.
+  p.rect(1, 21, 6, 14, 'k').rect(2, 22, 4, 12, 'y'); p.rect(0, 33, 6, 3, 'o');
+  p.rect(24, 21, 5, 13, 'k').rect(24, 22, 3, 11, 'o'); p.rect(25, 33, 5, 3, 'k');
+  p.rect(27, 17, 1, 18, 'w'); p.rect(23, 8, 9, 10, 'r'); p.rect(25, 7, 6, 11, 'r'); p.rect(26, 8, 3, 4, 'w');
+  // Legs and big shoes.
+  p.rect(8, 34, 6, 5, 'k').rect(17, 34, 6, 5, 'k'); p.rect(6, 37, 8, 3, 'r'); p.rect(17, 37, 9, 3, 'r');
+  return p.finish();
+}
+
+function buildKilljoySprite() {
+  const p = new Pix(24, 38);
+  p.define('k', '#11151d').define('s', '#8fa7c4').define('S', '#b5c6dc').define('d', '#5f748f').define('m', '#1b2028').define('g', '#6f8f68').define('r', '#a8546b').define('w', '#dfe9f5');
+  // Droopy party hat.
+  p.rect(9, 1, 6, 2, 'd').rect(10, 3, 5, 2, 'd').rect(11, 5, 4, 2, 'd');
+  // Long grey-blue face, hollow eyes.
+  p.rect(8, 7, 9, 9, 'k').rect(9, 8, 7, 7, 's').rect(9, 9, 2, 2, 'm').rect(14, 9, 2, 2, 'm');
+  p.rect(11, 13, 4, 1, 'm');
+  // Narrow sloping body.
+  p.rect(8, 16, 9, 15, 'k').rect(9, 17, 7, 13, 's'); p.rect(10, 17, 2, 13, 'S');
+  for (let y = 19; y < 28; y += 3) p.rect(9, y, 7, 1, 'd');
+  // Slumped arms and wilted flower in the lapel.
+  p.rect(3, 18, 5, 15, 'k').rect(4, 19, 3, 13, 'd'); p.rect(2, 31, 5, 3, 'S');
+  p.rect(17, 18, 5, 14, 'k').rect(17, 19, 3, 12, 'd'); p.rect(18, 31, 5, 3, 'S');
+  p.rect(12, 18, 2, 3, 'r'); p.rect(11, 20, 2, 2, 'g'); p.rect(14, 20, 2, 2, 'g');
+  // Thin legs.
+  p.rect(9, 32, 3, 6, 'k').rect(15, 32, 3, 6, 'k'); p.rect(8, 36, 5, 2, 'm'); p.rect(14, 36, 5, 2, 'm');
+  p.rect(5, 11, 1, 4, 'w');
+  return p.finish();
+}
+
+function buildKittySprite() {
+  const p = new Pix(28, 14);
+  p.define('k', '#3a2434').define('w', '#fff5fa').define('W', '#ffd9ea').define('p', '#ffa8c6').define('e', '#5a4566').define('E', '#fff0a8').define('n', '#5d3e52');
+  // Body and tucked paws.
+  p.rect(5, 6, 18, 8, 'k').rect(6, 7, 16, 7, 'w'); p.rect(7, 8, 6, 3, 'W'); p.rect(17, 8, 4, 4, 'W');
+  p.rect(20, 11, 5, 3, 'k').rect(21, 11, 4, 3, 'w');
+  // Head with triangular ears.
+  p.rect(2, 3, 12, 10, 'k').rect(3, 4, 10, 8, 'w');
+  p.rect(3, 1, 3, 4, 'k').rect(4, 2, 2, 3, 'p'); p.rect(10, 1, 3, 4, 'k').rect(10, 2, 2, 3, 'p');
+  // Big heterochromic eyes and tiny nose.
+  p.rect(5, 6, 2, 3, 'e').rect(5, 7, 1, 1, 'E'); p.rect(9, 6, 2, 3, 'e').rect(9, 7, 1, 1, 'E');
+  p.rect(7, 9, 2, 1, 'p'); p.px(6, 10, 'n'); p.px(9, 10, 'n');
+  // Tail curling up.
+  p.rect(23, 4, 2, 5, 'k'); p.rect(25, 2, 2, 4, 'k'); p.rect(24, 6, 2, 4, 'w'); p.rect(25, 3, 1, 4, 'W');
+  // Collar bell.
+  p.rect(4, 12, 9, 1, 'p'); p.px(8, 13, 'E');
+  return p.finish();
+}
+
+function buildJesterSprite() {
+  const p = new Pix(26, 38);
+  p.define('k', '#1d1118').define('r', '#e24a5c').define('R', '#ff8b95').define('b', '#4d8fe6').define('B', '#9ac6ff').define('w', '#fff4dc').define('y', '#ffd75e').define('m', '#2a1017');
+  // Two-pronged cap with bells.
+  p.rect(7, 1, 6, 3, 'r').rect(13, 1, 6, 3, 'b'); p.rect(8, 4, 5, 3, 'r'); p.rect(13, 4, 5, 3, 'b');
+  p.rect(11, 4, 4, 6, 'k'); p.px(6, 1, 'y').px(19, 1, 'y'); p.rect(12, 2, 3, 2, 'y');
+  // White face, red nose and a painted grin.
+  p.rect(7, 7, 12, 10, 'k').rect(8, 8, 10, 8, 'w');
+  p.rect(10, 10, 2, 2, 'k').rect(14, 10, 2, 2, 'k'); p.rect(12, 12, 3, 2, 'r');
+  p.rect(9, 14, 9, 2, 'r'); p.rect(10, 14, 1, 1, 'w'); p.rect(12, 14, 2, 1, 'w'); p.rect(16, 14, 1, 1, 'w');
+  // Diamond-bodied harlequin suit: left red, right blue.
+  p.rect(7, 17, 12, 14, 'k'); p.rect(8, 17, 5, 14, 'r'); p.rect(14, 17, 5, 14, 'b');
+  p.rect(11, 18, 4, 12, 'y'); p.rect(10, 20, 2, 4, 'b'); p.rect(14, 25, 2, 4, 'r');
+  // Frilled collar and cuffs.
+  for (let x = 7; x < 19; x += 2) p.px(x, 17, 'y');
+  // Long arms with floppy cuffs.
+  p.rect(2, 19, 6, 13, 'k').rect(3, 20, 4, 11, 'b'); p.rect(1, 30, 7, 3, 'r');
+  p.rect(18, 19, 6, 13, 'k').rect(19, 20, 4, 11, 'r'); p.rect(18, 30, 7, 3, 'b');
+  // Legs and pointed shoes.
+  p.rect(8, 31, 4, 5, 'k').rect(15, 31, 4, 5, 'k'); p.rect(6, 35, 7, 3, 'r'); p.rect(14, 35, 7, 3, 'b');
+  p.px(4, 19, 'y'); p.px(22, 19, 'y');
   return p.finish();
 }
 
@@ -2729,6 +3235,32 @@ THEME_PROPS.ward = [
   { type: 'medicineCart', height: 1.33, width: 1.0 },
   { type: 'ivStand', height: 1.95, width: 1.0 },
 ];
+THEME_PROPS.cathedral = [
+  { type: 'pew', height: 1.15, width: 1.0 },
+  { type: 'crystalCluster', height: 1.5, width: 0.9 },
+  { type: 'candelabra', height: 1.9, width: 0.8 },
+  { type: 'pew', height: 1.1, width: 1.0 },
+  { type: 'crystalCluster', height: 1.15, width: 0.8 },
+];
+THEME_PROPS.ossuary = [
+  { type: 'bonePile', height: 0.85, width: 1.1 },
+  { type: 'skullStack', height: 1.25, width: 0.9 },
+  { type: 'candelabra', height: 1.65, width: 0.8 },
+  { type: 'bonePile', height: 0.65, width: 0.95 },
+];
+THEME_PROPS.partyhall = THEME_PROPS.fun;
+THEME_PROPS.toyroom = [
+  { type: 'toyBlocks', height: 1.15, width: 1.15 },
+  { type: 'toyBlocks', height: 0.78, width: 1.0 },
+  { type: 'balloon', height: 2.45, width: 1.1 },
+  { type: 'gift', height: 0.95, width: 1.05 },
+];
+THEME_PROPS.circus = [
+  { type: 'mirrorStand', height: 2.0, width: 1.0 },
+  { type: 'circusHoop', height: 1.7, width: 1.0 },
+  { type: 'balloon', height: 2.3, width: 1.05 },
+  { type: 'popcornCart', height: 1.8, width: 1.0 },
+];
 
 function buildTaskSprite(type) {
   // Canvas fallback aliases for the new puzzle terminals: the riddle lockbox
@@ -2923,6 +3455,90 @@ function buildGlow(color) {
 }
 
 const spriteCache = new Map();
+
+// v1.21 Canvas-fallback props for the new themes.
+function buildPew() {
+  const p = new Pix(32, 18);
+  p.define('k', '#1b1320').define('d', '#4a3423').define('c', '#7a5633').define('C', '#a4784a').define('v', '#7a3a6b');
+  p.rect(2, 4, 28, 5, 'k').rect(3, 5, 26, 3, 'v'); p.rect(3, 10, 28, 5, 'k').rect(4, 11, 26, 3, 'c');
+  p.rect(4, 14, 3, 4, 'k').rect(25, 14, 3, 4, 'k'); p.rect(6, 3, 2, 12, 'C').rect(24, 3, 2, 12, 'C');
+  return p.finish();
+}
+
+function buildCrystalCluster() {
+  const p = new Pix(18, 30);
+  p.define('k', '#1a1230').define('d', '#3d2a78').define('m', '#6d52c8').define('l', '#a996ff').define('h', '#efe9ff');
+  p.rect(7, 8, 5, 22, 'k').rect(8, 9, 3, 20, 'm'); p.rect(8, 11, 1, 13, 'l'); p.rect(9, 10, 1, 2, 'h');
+  p.rect(2, 17, 4, 13, 'k').rect(3, 18, 2, 11, 'd'); p.rect(3, 21, 1, 6, 'm');
+  p.rect(12, 14, 4, 16, 'k').rect(13, 15, 2, 14, 'd'); p.rect(13, 18, 1, 7, 'm');
+  p.rect(6, 4, 1, 5, 'l'); p.rect(11, 2, 2, 7, 'l'); p.rect(9, 0, 3, 3, 'h');
+  return p.finish();
+}
+
+function buildCandelabra() {
+  const p = new Pix(16, 32);
+  p.define('k', '#20170e').define('g', '#8f6b32').define('G', '#d8b05c').define('y', '#ffe37a').define('w', '#fff6d4');
+  p.rect(7, 6, 2, 26, 'k'); p.rect(8, 7, 1, 24, 'G'); p.rect(4, 30, 8, 2, 'k'); p.rect(5, 29, 6, 1, 'g');
+  p.rect(2, 10, 12, 2, 'k'); p.rect(3, 10, 10, 1, 'G');
+  for (const x of [2, 7, 12]) { p.rect(x, 6, 2, 5, 'k'); p.rect(x, 7, 1, 3, 'w'); p.rect(x, 4, 2, 3, 'y'); p.px(x + 1, 3, 'w'); }
+  return p.finish();
+}
+
+function buildBonePile() {
+  const p = new Pix(24, 16);
+  p.define('k', '#1d1711').define('b', '#d8c9a8').define('B', '#f1e6ca').define('d', '#8f7e60');
+  p.rect(2, 8, 20, 8, 'k'); p.rect(3, 9, 18, 6, 'b'); p.rect(5, 6, 14, 5, 'k'); p.rect(6, 7, 12, 4, 'B');
+  p.rect(7, 2, 4, 6, 'k'); p.rect(8, 3, 2, 5, 'b'); p.rect(14, 3, 4, 6, 'k'); p.rect(15, 4, 2, 5, 'd');
+  p.rect(5, 5, 1, 2, 'd'); p.rect(12, 4, 1, 2, 'd'); p.rect(21, 11, 1, 4, 'B'); p.rect(4, 12, 4, 1, 'd');
+  return p.finish();
+}
+
+function buildSkullStack() {
+  const p = new Pix(18, 26);
+  p.define('k', '#1d1711').define('b', '#d8c9a8').define('B', '#f1e6ca').define('d', '#8f7e60').define('e', '#1a1410');
+  for (const [y, x] of [[1, 6], [9, 2], [9, 10], [17, 6]]) {
+    p.rect(x, y, 7, 7, 'k'); p.rect(x + 1, y + 1, 5, 5, 'b'); p.rect(x + 2, y + 2, 1, 2, 'e'); p.rect(x + 4, y + 2, 1, 2, 'e');
+    p.rect(x + 2, y + 5, 3, 1, 'd');
+  }
+  return p.finish();
+}
+
+function buildToyBlocks() {
+  const p = new Pix(30, 24);
+  p.define('k', '#2a2030').define('r', '#f07a8e').define('R', '#ffb0bd').define('b', '#6fa8e8').define('B', '#a8ceff').define('y', '#ffd75e').define('Y', '#fff0a8').define('g', '#84d6a0');
+  p.rect(2, 2, 12, 12, 'k'); p.rect(3, 3, 10, 10, 'r'); p.rect(4, 4, 8, 2, 'R'); p.rect(6, 8, 4, 3, 'k'); p.rect(7, 7, 2, 5, 'k');
+  p.rect(10, 11, 12, 12, 'k'); p.rect(11, 12, 10, 10, 'b'); p.rect(12, 13, 8, 2, 'B'); p.rect(13, 16, 6, 2, 'k'); p.rect(15, 15, 2, 4, 'k');
+  p.rect(21, 1, 8, 9, 'k'); p.rect(22, 2, 6, 7, 'y'); p.rect(23, 3, 4, 2, 'Y'); p.rect(24, 6, 2, 2, 'k');
+  p.rect(20, 15, 9, 8, 'k'); p.rect(21, 16, 7, 6, 'g'); p.rect(22, 17, 5, 2, 'k'); p.px(23, 18, 'g'); p.px(26, 18, 'g');
+  return p.finish();
+}
+
+function buildMirrorStand() {
+  const p = new Pix(18, 32);
+  p.define('k', '#1c1012').define('g', '#c99b4e').define('G', '#ffe2a0').define('m', '#7a8fc4').define('M', '#c6d8ff').define('d', '#3a4468');
+  p.rect(4, 5, 10, 20, 'k'); p.rect(5, 6, 8, 18, 'g'); p.rect(6, 7, 6, 16, 'd'); p.rect(7, 8, 4, 14, 'm');
+  p.rect(8, 10, 2, 10, 'M'); p.px(10, 12, 'M'); p.px(11, 14, 'M');
+  p.rect(5, 0, 8, 5, 'k'); p.rect(6, 1, 6, 3, 'g'); p.px(8, 2, 'G'); p.px(10, 2, 'G');
+  p.rect(3, 25, 12, 2, 'k'); p.rect(4, 25, 10, 1, 'g'); p.rect(7, 27, 4, 4, 'k'); p.rect(5, 30, 8, 2, 'g');
+  return p.finish();
+}
+
+function buildCircusHoop() {
+  const p = new Pix(28, 28);
+  p.define('k', '#241314').define('r', '#e24a5c').define('w', '#fff0d0').define('y', '#ffd75e').define('b', '#5a9fe8');
+  for (let y = 0; y < 28; y += 1) {
+    for (let x = 0; x < 28; x += 1) {
+      const d = Math.hypot(x - 13.5, y - 13.5);
+      if (d < 8.6 || d > 12) continue;
+      const band = Math.floor((Math.atan2(y - 13.5, x - 13.5) + Math.PI) / (Math.PI / 6)) % 2;
+      p.px(x, y, band ? 'r' : 'w');
+      if (d > 11.2 || d < 9.4) p.px(x, y, 'k');
+    }
+  }
+  p.rect(13, 1, 3, 3, 'y'); p.rect(2, 13, 3, 2, 'b'); p.rect(24, 13, 2, 2, 'b'); p.rect(12, 24, 5, 2, 'y');
+  return p.finish();
+}
+
 const PROP_BUILDERS = {
   boxes: buildBoxes,
   wetfloor: buildWetFloor,
@@ -2941,6 +3557,14 @@ const PROP_BUILDERS = {
   mushroomCluster: buildTree,
   moldColony: buildHaybale,
   darkroomLamp: buildBin,
+  pew: buildPew,
+  crystalCluster: buildCrystalCluster,
+  candelabra: buildCandelabra,
+  bonePile: buildBonePile,
+  skullStack: buildSkullStack,
+  toyBlocks: buildToyBlocks,
+  mirrorStand: buildMirrorStand,
+  circusHoop: buildCircusHoop,
 };
 
 export function getSpriteTexture(kind, options = {}) {
@@ -3001,6 +3625,21 @@ export function getSpriteTexture(kind, options = {}) {
       break;
     case 'wretch':
       texture = buildWretchSprite();
+      break;
+    case 'bone_thief':
+      texture = buildBoneThiefSprite();
+      break;
+    case 'party_host':
+      texture = buildPartyHostSprite();
+      break;
+    case 'killjoy':
+      texture = buildKilljoySprite();
+      break;
+    case 'kitty':
+      texture = buildKittySprite();
+      break;
+    case 'jester':
+      texture = buildJesterSprite();
       break;
     case 'horde':
       texture = buildHordeSprite();

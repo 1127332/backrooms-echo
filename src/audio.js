@@ -493,6 +493,14 @@ export class AudioEngine {
     this._noiseBurst({ duration: 0.6, gain: 0.032, type: 'bandpass', freq: 780, endFreq: 420, q: 2.2, attack: 0.14 });
   }
 
+  // v1.21: one-shot surge when a living hunter first locks onto the player.
+  // Layered under the heartbeat so pursuit has a clear audible start.
+  chaseSting() {
+    this._tone({ freq: 74, endFreq: 42, type: 'sawtooth', duration: 0.7, gain: 0.085, attack: 0.012 });
+    this._tone({ freq: 148, endFreq: 96, type: 'triangle', duration: 0.55, gain: 0.04, delay: 0.04, attack: 0.02 });
+    this._noiseBurst({ duration: 0.55, gain: 0.048, type: 'bandpass', freq: 520, endFreq: 2200, q: 1.3, attack: 0.08 });
+  }
+
   entityCue(type = 'hound', intensity = 1) {
     const gain = clamp(intensity, 0, 1);
     this.cueCounts ??= {};
@@ -545,6 +553,37 @@ export class AudioEngine {
       this._tone({ freq: 76, endFreq: 44, type: 'sawtooth', duration: 0.9, gain: 0.095 * gain, attack: 0.15 });
       this._noiseBurst({ duration: 0.95, gain: 0.07 * gain, type: 'lowpass', freq: 520, endFreq: 150, q: 2.1, attack: 0.1 });
       this._tone({ freq: 118, endFreq: 140, type: 'triangle', duration: 0.55, gain: 0.03 * gain, delay: 0.18, attack: 0.05 });
+    } else if (type === 'bone_thief') {
+      // Dry knuckles clicking as the thief scuttles away with your supplies.
+      for (let i = 0; i < 6; i += 1) {
+        this._noiseBurst({ duration: 0.06, gain: 0.06 * gain, type: 'bandpass', freq: 2400 - i * 120, endFreq: 1200, q: 4, delay: i * 0.075, attack: 0.004 });
+        this._tone({ freq: 720 - i * 40, endFreq: 380, type: 'square', duration: 0.05, gain: 0.018 * gain, delay: i * 0.075 });
+      }
+      this._noiseBurst({ duration: 0.5, gain: 0.035 * gain, type: 'highpass', freq: 3200, endFreq: 1500, q: 1.5, delay: 0.2, attack: 0.05 });
+    } else if (type === 'party_host') {
+      // A wheezing, detuned party-organ chord with a low stamp underneath.
+      this._tone({ freq: 196, endFreq: 190, type: 'square', duration: 1.1, gain: 0.045 * gain, attack: 0.08 });
+      this._tone({ freq: 247, endFreq: 240, type: 'triangle', duration: 1.1, gain: 0.05 * gain, attack: 0.08 });
+      this._tone({ freq: 311, endFreq: 300, type: 'sawtooth', duration: 0.95, gain: 0.032 * gain, delay: 0.06, attack: 0.1 });
+      this._tone({ freq: 62, endFreq: 48, type: 'sine', duration: 0.55, gain: 0.09 * gain, delay: 0.3 });
+    } else if (type === 'killjoy') {
+      // A long, disappointed exhale that swallows the room tone.
+      this._noiseBurst({ duration: 1.6, gain: 0.05 * gain, type: 'lowpass', freq: 900, endFreq: 240, q: 2.4, attack: 0.2 });
+      this._tone({ freq: 246, endFreq: 164, type: 'sine', duration: 1.25, gain: 0.04 * gain, attack: 0.25 });
+      this._tone({ freq: 123, endFreq: 92, type: 'triangle', duration: 1.1, gain: 0.03 * gain, delay: 0.12, attack: 0.2 });
+    } else if (type === 'kitty') {
+      // A small, sweet, slightly wrong meow.
+      this._tone({ freq: 640, endFreq: 880, type: 'sine', duration: 0.18, gain: 0.055 * gain, attack: 0.02 });
+      this._tone({ freq: 880, endFreq: 540, type: 'sine', duration: 0.28, gain: 0.05 * gain, delay: 0.17, attack: 0.04 });
+      this._noiseBurst({ duration: 0.3, gain: 0.018 * gain, type: 'bandpass', freq: 1500, endFreq: 900, q: 3, delay: 0.1, attack: 0.03 });
+    } else if (type === 'jester') {
+      // A four-note carnival giggle and the jingle of a cap bell.
+      for (let i = 0; i < 4; i += 1) {
+        this._tone({ freq: 520 + (i % 2) * 140 - i * 24, endFreq: 680 - i * 30, type: 'triangle', duration: 0.11, gain: 0.055 * gain, delay: i * 0.12, attack: 0.01 });
+      }
+      for (let i = 0; i < 3; i += 1) {
+        this._tone({ freq: 1480 + i * 120, endFreq: 1200, type: 'sine', duration: 0.2, gain: 0.02 * gain, delay: 0.36 + i * 0.1, attack: 0.004 });
+      }
     } else if (type === 'smiler') {
       this.smilerWake(gain * 0.8);
     } else {

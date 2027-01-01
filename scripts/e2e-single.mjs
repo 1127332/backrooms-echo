@@ -558,18 +558,21 @@ try {
   console.log('entered warehouse level');
 
   // Continue through every remaining level: warehouse, poolrooms, courtyard,
-  // dusk carnival and endless mall.
-  // v1.13.2: Level ! (7) and the Red Room (14) are special detours; the
-  // mainline has 13 chapters and skips index 7 entirely.
-  const mainIndices = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13];
+  // dusk carnival and endless mall, then the five v1.21 late chapters.
+  // Level ! (7) and the Red Room (14) are special detours; the mainline now
+  // has 18 chapters and skips indices 7 and 14 entirely.
+  const mainIndices = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19];
   const levelNames = {
     0: '潮湿大厅', 1: '废弃仓库', 2: '静谧泳池', 3: '青草方庭', 4: '余晖乐园', 5: '享乐层',
     6: '静默办公层', 8: '无尽商厦', 9: '余温停车场', 10: '晨雾温室', 11: '空港候机厅', 12: '午夜影院', 13: '白夜医院',
+    15: '紫晶圣堂', 16: '藏骨堂', 17: '永夜派对厅', 18: '凯蒂的玩具屋', 19: '镜中马戏团',
   };
   const puzzleShots = {
     0: 'puzzle-lightsout', 1: 'puzzle-keypad', 2: 'puzzle-pipes', 3: 'puzzle-simon', 4: 'puzzle-pairs',
     5: 'puzzle-sliding', 6: 'puzzle-ordering', 8: 'puzzle-mastermind', 9: 'puzzle-fuses',
     10: 'puzzle-garden', 11: 'puzzle-cipher', 12: 'puzzle-frames', 13: 'puzzle-pouring',
+    15: 'puzzle-simon-cathedral', 16: 'puzzle-keypad-ossuary', 17: 'puzzle-sliding-partyhall',
+    18: 'puzzle-pairs-toyroom', 19: 'puzzle-frames-circus',
   };
   for (let step = 1; step < mainIndices.length; step += 1) {
     const levelIndex = mainIndices[step];

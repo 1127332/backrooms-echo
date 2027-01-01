@@ -182,6 +182,67 @@ function carveOpenHall(size) {
   return grid;
 }
 
+// v1.21 · 紫晶圣堂: a violet Gothic basilica. A 12 m nave runs north from a
+// side entrance, flanked by colonnaded aisles, with a transept crossing and a
+// narrow chancel ending at the rose window / exit. The spawn corridor enters
+// from the west so the first view is down the full length of the nave.
+function carveCathedral(size) {
+  const grid = walledGrid(size);
+  const cx = Math.floor(size / 2);
+  const mid = Math.floor(size / 2);
+  // Entry passage from the canonical spawn cell (1,1).
+  for (let x = 1; x <= cx; x += 1) grid[1][x] = 0;
+  for (let z = 1; z <= 5; z += 1) grid[z][cx] = 0;
+  // Narthex / west porch.
+  clearRect(grid, cx - 3, 5, 7, 3);
+  // Nave (three cells = 12 m wide).
+  clearRect(grid, cx - 1, 7, 3, size - 13);
+  // Side aisles.
+  clearRect(grid, cx - 4, 9, 3, size - 18);
+  clearRect(grid, cx + 2, 9, 3, size - 18);
+  // Transept crossing.
+  clearRect(grid, 6, mid - 2, size - 12, 5);
+  // Arcade columns between the nave and the aisles, with openings every third
+  // bay so the side aisles remain reachable and the nave reads as colonnades.
+  for (let z = 9; z <= size - 10; z += 1) {
+    if (Math.abs(z - mid) <= 2) continue;
+    if (z % 3 !== 0) {
+      grid[z][cx - 2] = 1;
+      grid[z][cx + 2] = 1;
+    }
+  }
+  // Chancel: narrow east end, farthest from the spawn — the exit door mounts
+  // on its north wall and the WebGL rose window hangs directly above it.
+  clearRect(grid, cx, size - 7, 1, 3);
+  return grid;
+}
+
+// v1.21 · 永夜派对厅: a grand open ballroom with evenly spaced pillars and a
+// few kiosk-sized islands. Long sightlines make the pack feel like it is
+// converging from every table at once.
+function carvePartyHall(size, rand) {
+  const grid = carveOpenHall(size);
+  for (let bz = 5; bz <= size - 6; bz += 6) {
+    for (let bx = 5; bx <= size - 6; bx += 7) {
+      if ((bx + bz) % 2 === 0) {
+        grid[bz][bx] = 1;
+        if (rand() < 0.55) grid[bz + 1][bx] = 1;
+      }
+    }
+  }
+  for (let i = 0; i < 4; i += 1) {
+    const w = 2 + Math.floor(rand() * 2);
+    const h = 2 + Math.floor(rand() * 2);
+    const x = 5 + Math.floor(rand() * (size - 12));
+    const z = 5 + Math.floor(rand() * (size - 12));
+    clearRect(grid, x - 1, z - 1, w + 2, h + 2);
+    for (let cz = z; cz < z + h; cz += 1) {
+      for (let cx = x; cx < x + w; cx += 1) grid[cz][cx] = 1;
+    }
+  }
+  return grid;
+}
+
 // L9 · parking garage: a big asphalt floor with wide driving aisles between
 // solid parking islands / pillars. No dead-end honeycomb.
 function carveParking(size, rand) {
@@ -391,6 +452,10 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     grid = carveCinema(size);
   } else if (config.layout === 'ward') {
     grid = carveWard(size);
+  } else if (config.layout === 'cathedral') {
+    grid = carveCathedral(size);
+  } else if (config.layout === 'partyhall') {
+    grid = carvePartyHall(size, rand);
   } else if (config.openYard) {
     // An open, sunlit yard: a sealed wall around a mostly empty lawn with a
     // handful of solid block buildings as landmarks and cover.
@@ -494,6 +559,11 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     cinema: 'cabinet',
     ward: 'medcabinet',
     redroom: 'crate',
+    cathedral: 'cabinet',
+    ossuary: 'crate',
+    partyhall: 'cabinet',
+    toyroom: 'drawer',
+    circus: 'cabinet',
   };
   const containerDepths = { drawer: 0.62, locker: 0.56, cabinet: 0.58, medcabinet: 0.3, crate: 0.66 };
   function addItem(type, minDist, spacing, preferDeadEnd = false) {
@@ -562,6 +632,11 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     ...Array(config.scratchers ?? 0).fill('scratcher'),
     ...Array(config.deathmoths ?? 0).fill('deathmoth'),
     ...Array(config.wretches ?? 0).fill('wretch'),
+    ...Array(config.bone_thieves ?? 0).fill('bone_thief'),
+    ...Array(config.party_hosts ?? 0).fill('party_host'),
+    ...Array(config.killjoys ?? 0).fill('killjoy'),
+    ...Array(config.kitties ?? 0).fill('kitty'),
+    ...Array(config.jesters ?? 0).fill('jester'),
   ];
   for (const type of monsterTypes) {
     const minDist = config.escapeRun ? 1 : Math.floor(size * 0.45);

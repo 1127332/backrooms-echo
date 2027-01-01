@@ -65,6 +65,7 @@ const state = {
   reconnectTimer: null,
   reconnectResponseTimer: null,
   reconnectRunId: 0,
+  wasHunted: false,
 };
 
 const audio = new AudioEngine();
@@ -105,6 +106,7 @@ function cacheUi() {
     'continue-online-btn', 'continue-online-code', 'continue-solo-btn', 'continue-solo-level',
     'saves-btn', 'saves-modal', 'saves-close-btn', 'saves-refresh-btn', 'saves-status', 'saves-list',
     'reconnect-overlay', 'reconnect-status', 'reconnect-leave-btn',
+    'hunt-banner', 'hunt-banner-text',
     'touch-e', 'touch-f', 'touch-q', 'touch-r', 'touch-crouch', 'touch-sprint', 'touch-jump', 'touch-pause',
   ];
   for (const id of ids) ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = $(id);
@@ -258,6 +260,11 @@ function fillDossier(info) {
     scratcher: config.scratchers ?? 0,
     deathmoth: config.deathmoths ?? 0,
     wretch: config.wretches ?? 0,
+    bone_thief: config.bone_thieves ?? 0,
+    party_host: config.party_hosts ?? 0,
+    killjoy: config.killjoys ?? 0,
+    kitty: config.kitties ?? 0,
+    jester: config.jesters ?? 0,
   };
   const threats = [];
   for (const [type, count] of Object.entries(entityCounts)) {
@@ -363,6 +370,9 @@ function setScreen(screen) {
   document.body.dataset.screen = screen;
   if (screen !== 'playing') {
     document.body.classList.remove('is-spectating');
+    document.body.classList.remove('is-hunted');
+    if (ui.huntBanner) ui.huntBanner.hidden = true;
+    state.wasHunted = false;
     const spectatorBar = document.getElementById('spectator-bar');
     if (spectatorBar) spectatorBar.hidden = true;
   }
@@ -1899,7 +1909,7 @@ function handleEvent(event) {
           audio.death();
           audio.killScare(killType);
         }
-        handleSelfDeath();
+        handleSelfDeath(event);
         if (!event.resumed) killCam?.play(killType);
       }
       break;
@@ -1915,12 +1925,18 @@ function handleEvent(event) {
   }
 }
 
-function handleSelfDeath() {
+function handleSelfDeath(event = null) {
   game.markSelfDead();
   game.setControlActive(false);
   clearHallucinationVisuals();
   const hud = game.getHudState();
-  const aliveOthers = (hud.team || []).filter((member) => !member.isSelf && member.alive).length;
+  const teamAliveOthers = (hud.team || []).filter((member) => !member.isSelf && member.alive).length;
+  // The server's death event is authoritative. The local roster can lag one
+  // snapshot behind (especially for the host at a level change or reconnect),
+  // and relying on it alone could hide the spectator camera exactly when a
+  // living teammate is still carrying the run.
+  const aliveOthers =
+    event && typeof event.othersAlive === 'boolean' ? (event.othersAlive ? 1 : 0) : teamAliveOthers;
   if (state.runKind === 'online' && aliveOthers > 0) {
     // v1.13: instead of a dead-end overlay, stay in the run as a third-person
     // observer of a living teammate. Tab (or the on-screen button) cycles.
@@ -1938,7 +1954,21 @@ function handleSelfDeath() {
 
 function aliveTeammates() {
   const team = state.lastHud?.team || game?.getHudState?.().team || [];
-  return team.filter((member) => member.alive && !member.isSelf);
+  const fromTeam = team.filter((member) => member.alive && !member.isSelf);
+  if (fromTeam.length) return fromTeam;
+  // Fallback to the interpolated remote avatars when the HUD roster has not
+  // arrived yet. This keeps the spectator camera available even in the small
+  // window between a death event and the next snapshot.
+  const remotes = game?.remoteMeshes ? [...game.remoteMeshes.entries()] : [];
+  return remotes
+    .filter(([, remote]) => remote?.target?.alive)
+    .map(([id, remote]) => ({
+      id,
+      name: remote.target.name || '队友',
+      color: remote.target.color || '#f2c14e',
+      alive: true,
+      isSelf: false,
+    }));
 }
 
 function cycleSpectator() {
@@ -1991,7 +2021,7 @@ function updateSpectatorState() {
   const nameEl = document.getElementById('spectator-name');
   document.body.classList.toggle('is-spectating', selfDead);
   if (bar) bar.hidden = false;
-  if (nameEl) nameEl.textContent = `${member?.name ?? '队友'}${cutIn ? ' · 切入点' : ''}`;
+  if (nameEl) nameEl.textContent = `${member?.name ?? remote?.name ?? '队友'}${cutIn ? ' · 切入点' : ''}`;
 }
 
 let hallucinationTimer = null;
@@ -2220,6 +2250,18 @@ function updateHud(force = false) {
   ui.vitalsPanel.classList.toggle('is-hp-low', hud.hp < 35);
   ui.vitalsPanel.classList.toggle('is-battery-low', hud.battery < 18);
   ui.vitalsPanel.classList.toggle('is-chased', Boolean(hud.staminaInfinite));
+  const hunted = state.screen === 'playing' && Boolean(hud.staminaInfinite) && !hud.spectating;
+  document.body.classList.toggle('is-hunted', hunted);
+  if (ui.huntBanner) {
+    ui.huntBanner.hidden = !hunted;
+    if (hunted && ui.huntBannerText) {
+      ui.huntBannerText.textContent = hud.huntCount > 0
+        ? `被追猎 · ${hud.huntCount} 个实体正在靠近`
+        : '被追猎 · 快跑';
+    }
+  }
+  if (hunted && !state.wasHunted) audio.chaseSting?.();
+  state.wasHunted = hunted;
   ui.vitalsPanel.classList.toggle('is-stamina-empty', hud.exhausted);
 
   const almonds = hud.inv.almond ?? 0;

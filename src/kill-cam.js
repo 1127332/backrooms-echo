@@ -18,7 +18,16 @@ export const KILL_CAM_TYPES = [
   'wretch',
 ];
 
-const TYPE_ALIASES = { slide: 'clump' };
+const TYPE_ALIASES = {
+  slide: 'clump',
+  // v1.21 entities reuse the closest hand-drawn kill-cam until they get their
+  // own dedicated scenes; the alias still plays their unique audio cue.
+  bone_thief: 'scratcher',
+  party_host: 'partygoer',
+  killjoy: 'faceling',
+  kitty: 'watcher',
+  jester: 'partygoer',
+};
 
 const PALETTES = {
   hound: ['#24170e', '#0a0705'],

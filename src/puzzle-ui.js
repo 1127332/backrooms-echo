@@ -9,6 +9,7 @@ import {
   pourTransition,
   rotatePipeMask,
 } from '../shared/puzzles.js';
+import { TASK_INFO } from '../shared/config.js';
 
 const META = {
   lightsout: {
@@ -131,7 +132,10 @@ export class PuzzleUI {
     this.modal.dataset.type = this.puzzle.type;
     this.modal.dataset.solved = 'false';
     this.modal.setAttribute('aria-hidden', 'false');
-    const meta = META[this.puzzle.type] ?? { kicker: 'PUZZLE', title: '解开谜题', intro: '' };
+    const meta =
+      TASK_INFO[this.task?.type]?.puzzleCopy ??
+      META[this.puzzle.type] ??
+      { kicker: 'PUZZLE', title: '解开谜题', intro: '' };
     this.kicker.textContent = meta.kicker;
     this.title.textContent = meta.title;
     this.intro.textContent = meta.intro;

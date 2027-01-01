@@ -291,7 +291,15 @@ export function createGameServer({
       sendJson(ws, { t: 'event', kind: 'failed', level: room.level, autoRestartIn: room.restartTimer });
     } else if (!slot.alive) {
       // Re-entering as a spectator must not replay the original kill cam.
-      sendJson(ws, { t: 'event', kind: 'death', targetId: ws.id, playerName: slot.name, cause: 'resumed', resumed: true });
+      sendJson(ws, {
+        t: 'event',
+        kind: 'death',
+        targetId: ws.id,
+        playerName: slot.name,
+        cause: 'resumed',
+        resumed: true,
+        othersAlive: [...room.players.values()].some((entry) => entry.id !== ws.id && entry.alive),
+      });
     }
     sendJson(ws, { t: 'toast', text: '已恢复上次保存的进度', tone: 'good' });
     saveEntry(entry);

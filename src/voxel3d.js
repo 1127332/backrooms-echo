@@ -246,6 +246,76 @@ const LOOKS = {
     fov: 76,
     litMod: 3,
   },
+  cathedral: {
+    fog: 0x2c1854,
+    fogDensity: 0.0096,
+    hemiSky: 0xd8c6ff,
+    hemiGround: 0x2a1a4a,
+    hemiIntensity: 1.55,
+    lightColor: 0xd9c4ff,
+    lightIntensity: 32,
+    flashIntensity: 40,
+    wallHeight: 6,
+    exposure: 1.06,
+    fov: 78,
+    litMod: 3,
+  },
+  ossuary: {
+    fog: 0x2c241c,
+    fogDensity: 0.017,
+    hemiSky: 0xd8c9a8,
+    hemiGround: 0x1c1712,
+    hemiIntensity: 1.15,
+    lightColor: 0xffcf8f,
+    lightIntensity: 24,
+    flashIntensity: 36,
+    wallHeight: 4,
+    exposure: 1.0,
+    fov: 77,
+    litMod: 4,
+  },
+  partyhall: {
+    fog: 0x3e1a48,
+    fogDensity: 0.012,
+    hemiSky: 0xffb3e6,
+    hemiGround: 0x2a1838,
+    hemiIntensity: 1.35,
+    lightColor: 0xff8fd8,
+    lightIntensity: 28,
+    flashIntensity: 36,
+    wallHeight: 4,
+    exposure: 1.04,
+    fov: 77,
+    litMod: 3,
+  },
+  toyroom: {
+    fog: 0x9a8fb5,
+    fogDensity: 0.008,
+    hemiSky: 0xffe9f4,
+    hemiGround: 0x7a6a8f,
+    hemiIntensity: 1.7,
+    lightColor: 0xffe6a8,
+    lightIntensity: 22,
+    flashIntensity: 22,
+    wallHeight: 3,
+    exposure: 1.08,
+    fov: 78,
+    litMod: 4,
+  },
+  circus: {
+    fog: 0x2f1a16,
+    fogDensity: 0.015,
+    hemiSky: 0xffcf9a,
+    hemiGround: 0x241310,
+    hemiIntensity: 1.2,
+    lightColor: 0xffb26b,
+    lightIntensity: 26,
+    flashIntensity: 38,
+    wallHeight: 5,
+    exposure: 1.02,
+    fov: 78,
+    litMod: 4,
+  },
 };
 
 const PROP_BUILDERS = {
@@ -290,6 +360,14 @@ const PROP_BUILDERS = {
   mushroomCluster: buildMushroomClusterModel,
   moldColony: buildMoldColonyModel,
   darkroomLamp: buildDarkroomLampModel,
+  pew: buildPewModel,
+  crystalCluster: buildCrystalClusterModel,
+  candelabra: buildCandelabraModel,
+  bonePile: buildBonePileModel,
+  skullStack: buildSkullStackModel,
+  toyBlocks: buildToyBlocksModel,
+  mirrorStand: buildMirrorStandModel,
+  circusHoop: buildCircusHoopModel,
 };
 
 // Level ! replaces the pursuers with ONE picture of the whole pack. It is
@@ -400,6 +478,90 @@ function getGlowTexture() {
   glowTexture = new THREE.CanvasTexture(canvas);
   glowTexture.colorSpace = THREE.SRGBColorSpace;
   return glowTexture;
+}
+
+let roseWindowTexture = null;
+// A procedural mandala rose window: concentric glowing rings, radial petals
+// and a bright star core. Cached and shared by every cathedral build.
+function getRoseWindowTexture() {
+  if (roseWindowTexture) return roseWindowTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 512, 512);
+  ctx.save();
+  ctx.translate(256, 256);
+  const bg = ctx.createRadialGradient(0, 0, 20, 0, 0, 252);
+  bg.addColorStop(0, 'rgba(238,228,255,0.98)');
+  bg.addColorStop(0.16, 'rgba(188,164,255,0.92)');
+  bg.addColorStop(0.42, 'rgba(92,64,192,0.58)');
+  bg.addColorStop(0.82, 'rgba(44,28,102,0.32)');
+  bg.addColorStop(1, 'rgba(20,12,48,0)');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(0, 0, 252, 0, TAU);
+  ctx.fill();
+  // Petal rings.
+  for (let ring = 0; ring < 4; ring += 1) {
+    const petals = 8 + ring * 8;
+    const inner = 26 + ring * 44;
+    const outer = 108 + ring * 38;
+    for (let i = 0; i < petals; i += 1) {
+      const angle = (i / petals) * TAU + ring * 0.2;
+      ctx.save();
+      ctx.rotate(angle);
+      const petal = ctx.createLinearGradient(inner, 0, outer, 0);
+      petal.addColorStop(0, ring % 2 ? 'rgba(180,246,255,0.85)' : 'rgba(255,246,220,0.9)');
+      petal.addColorStop(0.55, ring % 2 ? 'rgba(128,180,255,0.55)' : 'rgba(190,150,255,0.55)');
+      petal.addColorStop(1, 'rgba(80,50,160,0)');
+      ctx.fillStyle = petal;
+      ctx.beginPath();
+      ctx.moveTo(inner, -((outer - inner) * 0.08));
+      ctx.quadraticCurveTo((inner + outer) * 0.5, -(outer - inner) * 0.36, outer, 0);
+      ctx.quadraticCurveTo((inner + outer) * 0.5, (outer - inner) * 0.36, inner, (outer - inner) * 0.08);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.strokeStyle = ring % 2 ? 'rgba(194,236,255,0.8)' : 'rgba(240,226,190,0.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 30 + ring * 50, 0, TAU);
+    ctx.stroke();
+  }
+  // Central star.
+  ctx.fillStyle = 'rgba(255,252,246,0.98)';
+  for (let i = 0; i < 8; i += 1) {
+    ctx.save();
+    ctx.rotate((i / 8) * TAU);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(60 + (i % 2) * 26, 0);
+    ctx.lineTo(0, -12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.98)';
+  ctx.fill();
+  // Outer tracery dots.
+  for (let i = 0; i < 32; i += 1) {
+    ctx.save();
+    ctx.rotate((i / 32) * TAU);
+    ctx.beginPath();
+    ctx.arc(0, 234, 5.2, 0, TAU);
+    ctx.fillStyle = 'rgba(232,216,255,0.9)';
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+  roseWindowTexture = new THREE.CanvasTexture(canvas);
+  roseWindowTexture.colorSpace = THREE.SRGBColorSpace;
+  roseWindowTexture.anisotropy = 4;
+  return roseWindowTexture;
 }
 
 function makeSpriteTextureFromPix(pix) {
@@ -872,6 +1034,7 @@ export class VoxelDreamRenderer {
 
   _buildWorld(game) {
     this._disposeWorld();
+    this.cathedralFx = null;
     const map = game.map;
     const size = map.size;
     const theme = game.levelInfo.theme;
@@ -1000,6 +1163,7 @@ export class VoxelDreamRenderer {
       else this._addCourtyardExtras(game, world);
     }
     this._addDecor(game, world);
+    if (game.levelInfo?.theme === 'cathedral') this._addCathedralExtras(game, world);
     this._buildSideDoors(game, world);
     this._buildSlides(game.slides || []);
     this._buildEscapeDressing(game, world);
@@ -1257,6 +1421,166 @@ export class VoxelDreamRenderer {
       });
       world.add(model);
     }
+  }
+
+  // v1.21 紫晶圣堂 set dressing: ribbed pointed arches down the nave, a giant
+  // slowly rotating rose window above the exit, drifting star points and a
+  // translucent star-jelly (the creature in the reference image) gliding near
+  // the chancel. Everything is procedural and only built for this theme.
+  _addCathedralExtras(game, world) {
+    const map = game.map;
+    if (!map) return;
+    const size = map.size;
+    const cx = Math.floor(size / 2);
+    const centerX = (cx + 0.5 - size / 2) * CELL;
+    const halfSpan = 5.9;
+    const columnTop = 4.55;
+    const apexY = 5.82;
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xa78fff, toneMapped: false });
+    const cyanMat = new THREE.MeshBasicMaterial({ color: 0x8fe8ff, toneMapped: false, transparent: true, opacity: 0.82 });
+    const stoneMat = organicMat(0x46347a, { roughness: 0.5, emissive: 0x160d38, emissiveIntensity: 0.7 });
+    for (let cz = Math.ceil(size * 0.27); cz <= size - 8; cz += 4) {
+      if (Math.abs(cz - Math.floor(size / 2)) <= 2) continue;
+      const z = (cz + 0.5 - size / 2) * CELL;
+      for (const sx of [-1, 1]) {
+        const column = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, columnTop, 7), stoneMat);
+        column.position.set(centerX + sx * halfSpan, columnTop / 2, z);
+        world.add(column);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.055, columnTop * 0.78, 0.055), sx < 0 ? cyanMat : beamMat);
+        strip.position.set(centerX + sx * (halfSpan + 0.25), columnTop * 0.5, z);
+        world.add(strip);
+        const beamLength = Math.hypot(halfSpan, apexY - columnTop);
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(beamLength, 0.22, 0.26), sx < 0 ? beamMat : cyanMat);
+        beam.position.set(centerX + (sx * halfSpan) / 2, (columnTop + apexY) / 2, z);
+        beam.rotation.z = -sx * Math.atan2(apexY - columnTop, halfSpan);
+        world.add(beam);
+      }
+      const star = addSprite(world, 0xd9c8ff, 2.6, 0.42);
+      star.position.set(centerX, apexY - 0.45, z);
+      // Two drifting star-lanterns under each arch to give the nave a strong
+      // line of lights receding toward the rose window.
+      for (const offset of [-2.6, 2.6]) {
+        const lantern = addSprite(world, offset < 0 ? 0xb7e9ff : 0xe2c9ff, 1.35, 0.38);
+        lantern.position.set(centerX + offset, 4.15 + Math.sin((cz + offset) * 0.7) * 0.25, z);
+      }
+    }
+    const exit = map.exit;
+    const roseMaterial = new THREE.MeshBasicMaterial({
+      map: getRoseWindowTexture(),
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    });
+    const rose = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4), roseMaterial);
+    rose.position.set(
+      exit.x + exit.doorWallX * (CELL / 2 - 0.08),
+      4.15,
+      exit.z + exit.doorWallZ * (CELL / 2 - 0.08),
+    );
+    rose.rotation.y = Math.atan2(-exit.doorWallX, -exit.doorWallZ);
+    world.add(rose);
+    const halo = addSprite(world, 0x9d86ff, 9.5, 0.26);
+    halo.position.set(rose.position.x - exit.doorWallX * 0.3, rose.position.y, rose.position.z - exit.doorWallZ * 0.3);
+    // Drifting star points throughout the nave.
+    let seed = (map.seed >>> 0) || 12345;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const count = 140;
+    const positions = new Float32Array(count * 3);
+    const zMin = (8.5 - size / 2) * CELL;
+    const zMax = (size - 8.5 - size / 2) * CELL;
+    for (let i = 0; i < count; i += 1) {
+      positions[i * 3] = centerX + (rand() - 0.5) * 25;
+      positions[i * 3 + 1] = 1.8 + rand() * 3.9;
+      positions[i * 3 + 2] = zMin + rand() * (zMax - zMin);
+    }
+    const starGeometry = new THREE.BufferGeometry();
+    starGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const stars = new THREE.Points(
+      starGeometry,
+      new THREE.PointsMaterial({
+        color: 0xd9c8ff,
+        size: 0.16,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        toneMapped: false,
+        sizeAttenuation: true,
+      }),
+    );
+    world.add(stars);
+    // The star-jelly: the crystalline, holographic sea-creature from the
+    // reference picture, rendered as a soft translucent wanderer.
+    const jelly = new THREE.Group();
+    const bodyMat = new THREE.MeshBasicMaterial({
+      color: 0x8f7dff,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    });
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: 0x9ff3ff,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1.3, 16, 11), bodyMat);
+    body.scale.set(0.82, 0.6, 1.55);
+    jelly.add(body);
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 9), innerMat);
+    inner.scale.set(0.8, 0.6, 1.4);
+    inner.position.z = 0.18;
+    jelly.add(inner);
+    for (const sx of [-1, 1]) {
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.8, 5), bodyMat);
+      fin.position.set(sx * 1.05, -0.05, -0.3);
+      fin.rotation.z = sx * -0.9;
+      fin.rotation.x = 0.2;
+      jelly.add(fin);
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 2.5 + i * 0.25, 5), bodyMat);
+      tail.position.set((i - 2) * 0.35, -0.2, -2.2 - (i % 2) * 0.4);
+      tail.rotation.x = -Math.PI / 2 - 0.25;
+      tail.rotation.z = (i - 2) * 0.08;
+      jelly.add(tail);
+    }
+    const core = addSprite(jelly, 0xa8f4ff, 3.1, 0.55);
+    core.position.set(0, 0.15, 0.5);
+    const tentacles = new THREE.Group();
+    for (let i = 0; i < 6; i += 1) {
+      const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.012, 2.3 + (i % 3) * 0.5, 4), cyanMat);
+      strand.position.set((i - 2.5) * 0.2, -1.25 - (i % 2) * 0.2, 0.7 + (i % 2) * 0.35);
+      strand.rotation.x = 0.3 + (i % 3) * 0.18;
+      tentacles.add(strand);
+    }
+    jelly.add(tentacles);
+    jelly.position.set(centerX, 3.55, exit.z - 22);
+    jelly.userData = { baseX: centerX, baseY: 3.55, baseZ: exit.z - 22, phase: rand() * TAU, tentacles };
+    world.add(jelly);
+    this.cathedralFx = { jelly, stars, rose };
+  }
+
+  _animateCathedral(time) {
+    const fx = this.cathedralFx;
+    if (!fx) return;
+    const jelly = fx.jelly;
+    const data = jelly.userData;
+    jelly.position.x = data.baseX + Math.sin(time * 0.14) * 2.8;
+    jelly.position.y = data.baseY + Math.sin(time * 0.52) * 0.35;
+    jelly.position.z = data.baseZ + Math.sin(time * 0.19) * 9.5;
+    jelly.rotation.y = Math.sin(time * 0.17) * 0.35;
+    jelly.rotation.z = Math.sin(time * 0.3) * 0.08;
+    if (data.tentacles) data.tentacles.rotation.x = Math.sin(time * 0.6) * 0.12;
+    if (fx.rose) fx.rose.rotation.z = time * 0.035;
+    if (fx.stars) fx.stars.rotation.z = Math.sin(time * 0.08) * 0.015;
   }
 
   _buildSideDoors(game, world) {
@@ -1679,7 +2003,13 @@ export class VoxelDreamRenderer {
       const z = hordeZ / hordeCount;
       group.userData.baseY = y;
       group.position.set(x, y, z);
-      group.rotation.y = Math.atan2(game.view.x - x, game.view.z - z);
+      // v1.21: the Level ! horde is a corridor runner, NOT a camera-facing
+      // billboard. Facing the camera made the whole pack swivel around like a
+      // cardboard cutout whenever the player looked back. Keep it locked to
+      // the corridor's escape direction (the run is a single straight +X
+      // corridor; escapeSpawn.yaw = π/2) so the pack always runs "forward"
+      // down the hall and only its position/roll changes.
+      group.rotation.y = game.map?.escapeSpawn?.yaw ?? Math.PI / 2;
       animateHordeBillboard(group, time, 0.7, hordeChasing);
     } else if (this.hordeGroup) {
       this.hordeGroup.parent?.remove(this.hordeGroup);
@@ -1864,7 +2194,14 @@ export class VoxelDreamRenderer {
     const look = this.look;
     this.hemi.color.setHex(look.hemiSky);
     this.hemi.groundColor.setHex(look.hemiGround);
-    this.hemi.intensity = look.hemiIntensity;
+    // v1.21: while a hunter is actively on the player the ambient light
+    // stutters and the fog tightens — the room itself feels the pursuit.
+    const hunt = Math.max(0, Math.min(1, Number(game.huntLevel) || 0));
+    const huntFlicker = hunt > 0.02 ? Math.sin(time * 31) * 0.035 * hunt + Math.sin(time * 17.3) * 0.02 * hunt : 0;
+    this.hemi.intensity = look.hemiIntensity * (1 - 0.18 * hunt) + huntFlicker;
+    if (this.scene.fog && Number.isFinite(look.fogDensity)) {
+      this.scene.fog.density = look.fogDensity * (1 + 0.34 * hunt) + (hunt > 0.02 ? Math.sin(time * 27) * 0.03 * hunt : 0);
+    }
 
     this._updateLights(game);
     this._updateArm(game, time);
@@ -1875,6 +2212,7 @@ export class VoxelDreamRenderer {
     this._syncMonsters(game, time);
     this._syncPlayers(game, time);
     this._syncParticles(game, time);
+    this._animateCathedral(time);
 
     this.renderer.render(this.scene, this.camera);
   }
@@ -3644,6 +3982,16 @@ function buildMonsterModel(type) {
       return buildDeathmothModel();
     case 'wretch':
       return buildWretchModel();
+    case 'bone_thief':
+      return buildBoneThiefModel();
+    case 'party_host':
+      return buildPartyHostModel();
+    case 'killjoy':
+      return buildKilljoyModel();
+    case 'kitty':
+      return buildKittyModel();
+    case 'jester':
+      return buildJesterModel();
     default:
       return buildHoundOrganicModel();
   }
@@ -4272,6 +4620,19 @@ function animateMonster(group, type, time, phase, chasing, lit) {
         puff.material.opacity = 0.24 + Math.sin(time * 0.9 + i + phase) * 0.05;
       });
     }
+    } else if (family === 'kitty') {
+      const step = time * (chasing ? 10 : 2.2) + phase;
+      group.position.y = Math.abs(Math.sin(step)) * (chasing ? 0.045 : 0.01);
+      if (data.tail) {
+        data.tail.rotation.y = Math.sin(time * (chasing ? 9 : 2.4) + phase) * (chasing ? 0.7 : 0.35);
+        data.tail.rotation.x = (chasing ? -0.3 : -0.15) + Math.sin(step * 0.7) * 0.08;
+      }
+      if (data.head) data.head.rotation.z = Math.sin(time * 1.4 + phase) * 0.12;
+      if (data.ears) {
+        data.ears.forEach((ear, i) => {
+          ear.rotation.x = (ear.userData.baseX ?? 0) + Math.sin(time * 2.1 + phase + i) * 0.06;
+        });
+      }
     } else if (family === 'crawler') {
       const step = time * (chasing ? 16 : 6) + phase;
       group.position.y = Math.abs(Math.sin(step)) * (chasing ? 0.055 : 0.022);
@@ -4393,4 +4754,517 @@ function buildDarkroomLampModel() {
   glow.position.set(0, 1.62, 0);
   g.userData.height = 1.7;
   return g;
+}
+
+// ---------------------------------------------------------------------------
+// v1.21 · theme props for the Violet Cathedral and the four late chapters.
+// ---------------------------------------------------------------------------
+function buildPewModel() {
+  const g = new THREE.Group();
+  const dark = organicMat(0x2c1c12, { roughness: 0.9 });
+  const wood = organicMat(0x5c3d28, { roughness: 0.82 });
+  const cloth = organicMat(0x7a3a6b, { roughness: 0.95, emissive: 0x1b0a1a, emissiveIntensity: 0.4 });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.62), wood);
+  seat.position.set(0, 0.52, 0);
+  g.add(seat);
+  const cushion = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.07, 0.5), cloth);
+  cushion.position.set(0, 0.63, 0);
+  g.add(cushion);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.86, 0.12), wood);
+  back.position.set(0, 0.98, -0.28);
+  g.add(back);
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.09, 0.16), dark);
+  rail.position.set(0, 1.43, -0.28);
+  g.add(rail);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.52, 0.12), dark);
+      leg.position.set(sx * 0.92, 0.26, sz * 0.24);
+      g.add(leg);
+    }
+  }
+  return finishModel(g, 1.5);
+}
+
+function buildCrystalClusterModel() {
+  const g = new THREE.Group();
+  const crystal = organicMat(0x8a6cff, { roughness: 0.24, emissive: 0x4528c4, emissiveIntensity: 1.4, flatShading: true });
+  const crystalDark = organicMat(0x4d3aa0, { roughness: 0.3, emissive: 0x24135e, emissiveIntensity: 1.1, flatShading: true });
+  const specs = [
+    [0, 0, 1.25, 0.22, 0, 0],
+    [-0.28, 0.1, 0.8, 0.16, 0.18, 0.16],
+    [0.3, -0.08, 0.95, 0.17, -0.15, -0.2],
+    [0.08, 0.32, 0.6, 0.13, 0.28, 0.05],
+    [-0.12, -0.3, 0.55, 0.12, -0.3, -0.08],
+  ];
+  for (const [x, z, h, r, rx, rz] of specs) {
+    const shard = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), r > 0.14 ? crystal : crystalDark);
+    shard.position.set(x, h / 2, z);
+    shard.rotation.x = rx;
+    shard.rotation.z = rz;
+    g.add(shard);
+  }
+  const glow = addSprite(g, 0x9d7bff, 2.3, 0.32);
+  glow.position.set(0, 0.7, 0);
+  return finishModel(g, 1.5);
+}
+
+function buildCandelabraModel() {
+  const g = new THREE.Group();
+  const iron = organicMat(0x3d2a18, { roughness: 0.45 });
+  const gold = organicMat(0xc9a35c, { roughness: 0.35, emissive: 0x3a2a0c, emissiveIntensity: 0.5 });
+  const wax = organicMat(0xf5e7c4, { roughness: 0.6, emissive: 0x4a3a1a, emissiveIntensity: 0.4 });
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 1.45, 7), iron);
+  stand.position.set(0, 0.76, 0);
+  g.add(stand);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.08, 10), gold);
+  base.position.set(0, 0.05, 0);
+  g.add(base);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.07), gold);
+  arm.position.set(0, 1.38, 0);
+  g.add(arm);
+  for (const x of [-0.42, 0, 0.42]) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.07, 0.07, 8), gold);
+    cup.position.set(x, 1.44, 0);
+    g.add(cup);
+    const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.34, 7), wax);
+    candle.position.set(x, 1.64, 0);
+    g.add(candle);
+    const flame = addSprite(g, 0xffe08a, 0.75, 0.7);
+    flame.position.set(x, 1.87, 0);
+  }
+  const halo = addSprite(g, 0xffd27a, 3.0, 0.22);
+  halo.position.set(0, 1.7, 0);
+  return finishModel(g, 2.0);
+}
+
+function buildBonePileModel() {
+  const g = new THREE.Group();
+  const bone = organicMat(0xd8c9a8, { roughness: 0.8 });
+  const boneDark = organicMat(0x9c8c6c, { roughness: 0.85 });
+  const cloth = organicMat(0x3a2f24, { roughness: 0.95 });
+  addEllipsoid(g, 0, 0.14, 0, 0.55, 0.16, 0.4, cloth);
+  for (let i = 0; i < 8; i += 1) {
+    const angle = i * 1.9;
+    const x = Math.cos(angle) * 0.34 * (0.4 + (i % 3) * 0.2);
+    const z = Math.sin(angle) * 0.26;
+    const y = 0.18 + (i % 3) * 0.11;
+    const boneMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.42 + (i % 2) * 0.2, 5), i % 2 ? bone : boneDark);
+    boneMesh.position.set(x, y, z);
+    boneMesh.rotation.set(Math.sin(angle) * 1.1, angle, Math.cos(angle) * 0.9);
+    g.add(boneMesh);
+  }
+  for (const [x, y, z] of [[-0.16, 0.36, 0.1], [0.2, 0.3, -0.05]]) {
+    addEllipsoid(g, x, y, z, 0.14, 0.15, 0.13, bone);
+    for (const sx of [-1, 1]) addEllipsoid(g, x + sx * 0.05, y + 0.02, z + 0.11, 0.025, 0.03, 0.02, getBasic(0x1a1410));
+  }
+  return finishModel(g, 0.75);
+}
+
+function buildSkullStackModel() {
+  const g = new THREE.Group();
+  const bone = organicMat(0xd8c9a8, { roughness: 0.8 });
+  const boneDark = organicMat(0x9c8c6c, { roughness: 0.85 });
+  const sockets = getBasic(0x17120d);
+  const rows = [[0, 0.2], [-0.2, 0.48], [0.2, 0.48], [0, 0.76], [-0.16, 1.02]];
+  rows.forEach(([x, y], index) => {
+    const z = (index % 2) * 0.06 - 0.03;
+    addEllipsoid(g, x, y, z, 0.18, 0.19, 0.17, index % 2 ? boneDark : bone);
+    for (const sx of [-1, 1]) addEllipsoid(g, x + sx * 0.065, y + 0.025, z + 0.15, 0.035, 0.045, 0.025, sockets);
+    addBox(g, 0.11, 0.035, 0.03, 0x2a2018, x, y - 0.1, z + 0.16);
+  });
+  return finishModel(g, 1.25);
+}
+
+function buildToyBlocksModel() {
+  const g = new THREE.Group();
+  const colors = [0xf07a8e, 0x6fa8e8, 0xffd75e, 0x84d6a0, 0xc79bff];
+  const positions = [
+    [0, 0.18, 0, 0.46],
+    [0.44, 0.16, 0.08, 0.4],
+    [-0.16, 0.52, 0.02, 0.38],
+    [0.26, 0.5, -0.06, 0.34],
+    [-0.05, 0.84, 0.04, 0.3],
+  ];
+  positions.forEach(([x, y, z, s], index) => {
+    const block = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), organicMat(colors[index % colors.length], { roughness: 0.55 }));
+    block.position.set(x, y, z);
+    block.rotation.y = index * 0.37;
+    g.add(block);
+    const carve = new THREE.Mesh(new THREE.BoxGeometry(s * 0.5, s * 0.12, 0.02), getBasic(index % 2 ? 0x2a2030 : 0xfff4dc));
+    carve.position.set(x, y + 0.02, z + s * 0.51);
+    carve.rotation.y = index * 0.37;
+    g.add(carve);
+  });
+  return finishModel(g, 1.15);
+}
+
+function buildMirrorStandModel() {
+  const g = new THREE.Group();
+  const frame = organicMat(0xc99b4e, { roughness: 0.35, emissive: 0x2a1c08, emissiveIntensity: 0.4 });
+  const backing = organicMat(0x2a2438, { roughness: 0.6 });
+  const glass = new THREE.MeshBasicMaterial({ color: 0x9fb8ff, transparent: true, opacity: 0.65, side: THREE.DoubleSide, toneMapped: false });
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.85, 0.16), backing);
+  back.position.set(0, 1.28, 0);
+  g.add(back);
+  const mirror = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 1.6), glass);
+  mirror.position.set(0, 1.28, 0.09);
+  g.add(mirror);
+  for (const sx of [-1, 1]) {
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.95, 0.22), frame);
+    side.position.set(sx * 0.56, 1.28, 0);
+    g.add(side);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.3), frame);
+    leg.position.set(sx * 0.5, 0.18, 0);
+    g.add(leg);
+  }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 0.26), frame);
+  top.position.set(0, 2.26, 0);
+  g.add(top);
+  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.35, 4), frame);
+  crown.position.set(0, 2.5, 0);
+  g.add(crown);
+  const shine = addSprite(g, 0xb7ccff, 2.4, 0.28);
+  shine.position.set(0, 1.35, 0.2);
+  return finishModel(g, 2.4);
+}
+
+function buildCircusHoopModel() {
+  const g = new THREE.Group();
+  const red = organicMat(0xe24a5c, { roughness: 0.45, emissive: 0x3a0c10, emissiveIntensity: 0.4 });
+  const cream = organicMat(0xfff0d0, { roughness: 0.4 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.11, 8, 28), red);
+  ring.position.set(0, 1.25, 0);
+  g.add(ring);
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (i / 8) * Math.PI * 2;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.13, 7, 5), cream);
+    dot.position.set(Math.cos(angle) * 1.05, 1.25 + Math.sin(angle) * 1.05, 0.02);
+    g.add(dot);
+  }
+  for (const sx of [-1, 1]) {
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.22, 7), red);
+    foot.position.set(sx * 0.78, 0.11, 0);
+    g.add(foot);
+  }
+  const bell = addSprite(g, 0xffd75e, 0.9, 0.55);
+  bell.position.set(0, 2.35, 0);
+  return finishModel(g, 2.3);
+}
+
+// ---------------------------------------------------------------------------
+// v1.21 · five entities adapted from the user's reference compilation, built
+// entirely from original low-poly shapes: Bone Thief, Party Host, Killjoy,
+// Kitty and the Jester.
+// ---------------------------------------------------------------------------
+function buildBoneThiefModel() {
+  const g = new THREE.Group();
+  const bone = organicMat(0xd8c9a8, { roughness: 0.7 });
+  const boneDark = organicMat(0x9c8c6c, { roughness: 0.78 });
+  const cloth = organicMat(0x241c15, { roughness: 0.95 });
+  addEllipsoid(g, 0, 1.22, 0, 0.28, 0.34, 0.2, cloth);
+  for (let i = 0; i < 4; i += 1) {
+    addEllipsoid(g, 0, 1.02 + i * 0.1, 0.1, 0.26 - i * 0.025, 0.035, 0.16, bone);
+  }
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.56, 5), boneDark);
+  spine.position.set(0, 1.2, -0.06);
+  g.add(spine);
+  const hood = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.5, 10), cloth);
+  hood.position.set(0, 1.95, -0.1);
+  hood.rotation.x = -0.25;
+  g.add(hood);
+  const head = new THREE.Group();
+  addEllipsoid(head, 0, 0, 0, 0.18, 0.2, 0.18, bone);
+  for (const sx of [-1, 1]) addEllipsoid(head, sx * 0.07, 0.03, 0.155, 0.037, 0.045, 0.03, getBasic(0x17120d));
+  addBox(head, 0.12, 0.035, 0.03, 0x2a2018, 0, -0.09, 0.16);
+  head.position.set(0, 1.78, 0.07);
+  g.add(head);
+  const arms = [];
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group();
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.038, 0.5, 5), boneDark);
+    upper.position.set(0, -0.25, 0);
+    arm.add(upper);
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.032, 0.44, 5), bone);
+    fore.position.set(0, -0.7, 0.03);
+    arm.add(fore);
+    addEllipsoid(arm, 0, -0.94, 0.06, 0.075, 0.06, 0.09, bone);
+    if (sx > 0) {
+      const bottle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 0.16), organicMat(0xb33a32, { roughness: 0.4, emissive: 0x2a0808, emissiveIntensity: 0.4 }));
+      bottle.position.set(0, -1.08, 0.13);
+      arm.add(bottle);
+    }
+    arm.position.set(sx * 0.33, 1.48, 0);
+    arm.userData.baseX = 0.03;
+    arm.userData.baseZ = sx * 0.14;
+    g.add(arm);
+    arms.push(arm);
+    const leg = new THREE.Group();
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.045, 0.55, 5), boneDark);
+    thigh.position.set(0, -0.275, 0);
+    leg.add(thigh);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.034, 0.42, 5), bone);
+    shin.position.set(0, -0.73, 0.01);
+    leg.add(shin);
+    addEllipsoid(leg, 0, -0.97, 0.06, 0.085, 0.05, 0.15, boneDark);
+    leg.position.set(sx * 0.14, 0.98, 0);
+    g.add(leg);
+    legs.push(leg);
+  }
+  const gleam = addSprite(g, 0xf0e4c8, 1.6, 0.16);
+  gleam.position.set(0, 1.5, 0.1);
+  g.userData = { family: 'humanoid', arms, legs, head };
+  return finishModel(g, 2.05);
+}
+
+function buildPartyHostModel() {
+  const g = new THREE.Group();
+  const yellow = organicMat(0xffd540, { roughness: 0.55, emissive: 0x3a2a08, emissiveIntensity: 0.35 });
+  const yellowDark = organicMat(0xd6a228, { roughness: 0.62 });
+  const purple = organicMat(0x8f5be0, { roughness: 0.45, emissive: 0x241046, emissiveIntensity: 0.5 });
+  const ink = getBasic(0x1d120a);
+  const rose = organicMat(0xe8456e, { roughness: 0.4, emissive: 0x3a0a16, emissiveIntensity: 0.4 });
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.26, 0.62, 10), purple);
+  hat.position.set(0.05, 2.78, 0);
+  hat.rotation.z = 0.14;
+  g.add(hat);
+  addBox(g, 0.72, 0.08, 0.44, 0, 0.08, 2.48, 0);
+  const headGroup = new THREE.Group();
+  addEllipsoid(headGroup, 0, 0, 0, 0.24, 0.27, 0.22, yellow);
+  for (const sx of [-1, 1]) addEllipsoid(headGroup, sx * 0.09, 0.06, 0.2, 0.045, 0.055, 0.04, ink);
+  addBox(headGroup, 0.28, 0.075, 0.05, 0x2a160c, 0, -0.12, 0.21);
+  for (const x of [-0.07, 0, 0.07]) addBox(headGroup, 0.045, 0.06, 0.05, 0xfff6dd, x, -0.12, 0.235, true);
+  headGroup.position.set(0, 2.04, 0);
+  g.add(headGroup);
+  addEllipsoid(g, 0, 1.45, 0, 0.36, 0.5, 0.27, yellow);
+  addEllipsoid(g, 0, 1.3, 0.08, 0.28, 0.4, 0.22, yellowDark);
+  addBox(g, 0.36, 0.13, 0.07, 0, 0, 1.72, 0.26, rose);
+  addBox(g, 0.11, 0.11, 0.08, 0xfff6dd, -0.08, 1.72, 0.27, true);
+  addBox(g, 0.11, 0.11, 0.08, 0xfff6dd, 0.08, 1.72, 0.27, true);
+  const arms = [];
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group();
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.08, 0.62, 8), yellow);
+    upper.position.set(0, -0.3, 0);
+    arm.add(upper);
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.52, 8), yellowDark);
+    fore.position.set(0, -0.82, 0.02);
+    arm.add(fore);
+    addEllipsoid(arm, 0, -1.1, 0.04, 0.1, 0.09, 0.12, yellow);
+    arm.position.set(sx * 0.45, 1.62, 0);
+    arm.userData.baseX = 0.02;
+    arm.userData.baseZ = sx * 0.18;
+    g.add(arm);
+    arms.push(arm);
+    const leg = new THREE.Group();
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.62, 8), yellowDark);
+    thigh.position.set(0, -0.31, 0);
+    leg.add(thigh);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.48, 8), yellow);
+    shin.position.set(0, -0.82, 0);
+    leg.add(shin);
+    addEllipsoid(leg, 0, -1.08, 0.12, 0.14, 0.08, 0.24, rose);
+    leg.position.set(sx * 0.19, 1.06, 0);
+    g.add(leg);
+    legs.push(leg);
+  }
+  const string = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.6, 4), getBasic(0xfff6dd));
+  string.position.set(0.62, 2.0, -0.18);
+  string.rotation.z = -0.14;
+  g.add(string);
+  const balloon = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), rose);
+  balloon.position.set(0.82, 2.94, -0.18);
+  balloon.scale.y = 1.2;
+  g.add(balloon);
+  const glow = addSprite(g, 0xffc24a, 3.4, 0.24);
+  glow.position.set(0, 1.5, 0.02);
+  g.userData = { family: 'humanoid', arms, legs, head: headGroup };
+  return finishModel(g, 3.05);
+}
+
+function buildKilljoyModel() {
+  const g = new THREE.Group();
+  const grey = organicMat(0x8fa7c4, { roughness: 0.72 });
+  const greyDark = organicMat(0x5f748f, { roughness: 0.8 });
+  const ink = getBasic(0x141922);
+  const white = organicMat(0xdfe9f5, { roughness: 0.7 });
+  const flower = organicMat(0xa8546b, { roughness: 0.75 });
+  const leaf = organicMat(0x6f8f98, { roughness: 0.8 });
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.5, 8), greyDark);
+  hat.position.set(-0.13, 2.12, 0);
+  hat.rotation.z = 0.55;
+  g.add(hat);
+  const head = new THREE.Group();
+  addEllipsoid(head, 0, 0, 0, 0.18, 0.24, 0.16, grey);
+  for (const sx of [-1, 1]) addEllipsoid(head, sx * 0.06, 0.03, 0.145, 0.035, 0.055, 0.025, ink);
+  addBox(head, 0.1, 0.025, 0.03, 0x1b2028, 0, -0.12, 0.145);
+  head.position.set(0, 1.94, 0.02);
+  g.add(head);
+  addEllipsoid(g, 0, 1.35, 0, 0.27, 0.48, 0.18, grey);
+  addEllipsoid(g, 0, 0.95, 0, 0.22, 0.22, 0.16, greyDark);
+  for (let i = 0; i < 3; i += 1) addBox(g, 0.34 - i * 0.03, 0.018, 0.04, 0x4f637c, 0, 1.15 + i * 0.16, 0.16);
+  addBox(g, 0.16, 0.07, 0.05, 0, 0.13, 1.63, 0.16, flower);
+  addEllipsoid(g, 0.12, 1.54, 0.17, 0.06, 0.09, 0.03, leaf);
+  const arms = [];
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group();
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.56, 6), greyDark);
+    upper.position.set(0, -0.28, 0);
+    arm.add(upper);
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.034, 0.5, 6), grey);
+    fore.position.set(0, -0.78, 0.02);
+    arm.add(fore);
+    addEllipsoid(arm, 0, -1.05, 0.04, 0.065, 0.08, 0.075, white);
+    arm.position.set(sx * 0.31, 1.62, 0);
+    arm.userData.baseX = 0.02;
+    arm.userData.baseZ = sx * 0.14;
+    g.add(arm);
+    arms.push(arm);
+    const leg = new THREE.Group();
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.55, 6), greyDark);
+    thigh.position.set(0, -0.275, 0);
+    leg.add(thigh);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.44, 6), grey);
+    shin.position.set(0, -0.76, 0.01);
+    leg.add(shin);
+    addEllipsoid(leg, 0, -0.99, 0.06, 0.075, 0.05, 0.14, greyDark);
+    leg.position.set(sx * 0.14, 0.96, 0);
+    g.add(leg);
+    legs.push(leg);
+  }
+  const cold = addSprite(g, 0x6f86c9, 2.2, 0.16);
+  cold.position.set(0, 1.4, 0);
+  g.userData = { family: 'humanoid', arms, legs, head };
+  return finishModel(g, 2.25);
+}
+
+function buildKittyModel() {
+  const g = new THREE.Group();
+  const fur = organicMat(0xfff5fa, { roughness: 0.86 });
+  const pink = organicMat(0xffa8c6, { roughness: 0.8 });
+  const eye = getBasic(0xfff0a8);
+  const dark = getBasic(0x2a1c2e);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.33, 10, 8), fur);
+  body.position.set(0, 0.48, -0.05);
+  body.scale.set(0.9, 0.72, 1.3);
+  g.add(body);
+  const head = new THREE.Group();
+  addEllipsoid(head, 0, 0, 0, 0.25, 0.23, 0.23, fur);
+  const ears = [];
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Group();
+    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 4), fur);
+    outer.position.set(0, 0.1, 0);
+    ear.add(outer);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.15, 4), pink);
+    inner.position.set(0, 0.085, 0.03);
+    ear.add(inner);
+    ear.position.set(sx * 0.15, 0.18, 0);
+    ear.rotation.z = sx * -0.18;
+    ear.userData.baseX = -0.1;
+    head.add(ear);
+    ears.push(ear);
+  }
+  for (const sx of [-1, 1]) {
+    addEllipsoid(head, sx * 0.09, 0.02, 0.2, 0.055, 0.07, 0.03, eye);
+    addEllipsoid(head, sx * 0.09, 0.02, 0.228, 0.02, 0.055, 0.012, dark);
+  }
+  addEllipsoid(head, 0, -0.06, 0.235, 0.035, 0.028, 0.025, pink);
+  addEllipsoid(head, 0, -0.22, 0.13, 0.05, 0.055, 0.05, getBasic(0xfff0a8));
+  head.position.set(0, 0.74, 0.3);
+  g.add(head);
+  for (const [x, z] of [[-0.22, 0.25], [0.22, 0.25], [-0.22, -0.35], [0.22, -0.35]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 0.34, 7), fur);
+    leg.position.set(x, 0.17, z);
+    g.add(leg);
+  }
+  const tail = new THREE.Group();
+  for (let i = 0; i < 4; i += 1) {
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.045 - i * 0.006, 0.05, 0.26, 6), fur);
+    seg.position.set(0, 0.52 + i * 0.19, -0.58 - i * 0.06);
+    seg.rotation.x = 0.3 + i * 0.12;
+    tail.add(seg);
+  }
+  g.add(tail);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 14), pink);
+  collar.position.set(0, 0.58, 0.3);
+  collar.rotation.x = Math.PI / 2 - 0.2;
+  g.add(collar);
+  const halo = addSprite(g, 0xffd6e6, 1.8, 0.2);
+  halo.position.set(0, 0.7, 0);
+  g.userData = { family: 'kitty', head, tail, ears };
+  return finishModel(g, 1.0);
+}
+
+function buildJesterModel() {
+  const g = new THREE.Group();
+  const red = organicMat(0xe24a5c, { roughness: 0.52, emissive: 0x3a0a10, emissiveIntensity: 0.38 });
+  const blue = organicMat(0x4d8fe6, { roughness: 0.52, emissive: 0x0a1a3a, emissiveIntensity: 0.38 });
+  const white = organicMat(0xfff4dc, { roughness: 0.6 });
+  const ink = getBasic(0x2a1017);
+  const gold = getBasic(0xffd75e);
+  addEllipsoid(g, 0, 1.32, 0, 0.3, 0.44, 0.24, red);
+  addEllipsoid(g, 0.12, 1.36, 0.05, 0.2, 0.36, 0.2, blue);
+  for (let i = 0; i < 3; i += 1) {
+    const diamond = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.2, 0.06), i % 2 ? gold : ink);
+    diamond.position.set((i % 2) * 0.12 - 0.06, 1.7 - i * 0.28, 0.22);
+    diamond.rotation.z = Math.PI / 4;
+    g.add(diamond);
+  }
+  const head = new THREE.Group();
+  addEllipsoid(head, 0, 0, 0, 0.22, 0.24, 0.2, white);
+  for (const sx of [-1, 1]) addEllipsoid(head, sx * 0.08, 0.03, 0.17, 0.04, 0.055, 0.03, ink);
+  addEllipsoid(head, 0, 0.0, 0.22, 0.06, 0.06, 0.055, getBasic(0xd9304b));
+  for (const x of [-0.1, -0.04, 0.02, 0.08, 0.13]) addBox(head, 0.035, 0.06, 0.03, 0x2a1017, x, -0.11, 0.18);
+  head.position.set(0, 1.95, 0);
+  g.add(head);
+  for (const sx of [-1, 1]) {
+    const horn = new THREE.Group();
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.5, 8), sx < 0 ? red : blue);
+    cone.position.set(sx * 0.17, 0.25, 0);
+    cone.rotation.z = sx * 0.62;
+    horn.add(cone);
+    addEllipsoid(horn, sx * 0.37, 0.1, 0.02, 0.07, 0.07, 0.07, gold);
+    horn.position.set(0, 2.18, 0);
+    g.add(horn);
+  }
+  for (let i = 0; i < 9; i += 1) {
+    const angle = -1.2 + i * 0.3;
+    addEllipsoid(g, Math.sin(angle) * 0.28, 1.74, Math.cos(angle) * 0.2, 0.055, 0.055, 0.055, i % 2 ? gold : white);
+  }
+  const arms = [];
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group();
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.56, 6), sx < 0 ? blue : red);
+    upper.position.set(0, -0.28, 0);
+    arm.add(upper);
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.5, 6), sx < 0 ? red : blue);
+    fore.position.set(0, -0.78, 0.02);
+    arm.add(fore);
+    addEllipsoid(arm, 0, -1.06, 0.04, 0.075, 0.075, 0.08, white);
+    arm.position.set(sx * 0.34, 1.62, 0);
+    arm.userData.baseX = 0.03;
+    arm.userData.baseZ = sx * 0.24;
+    g.add(arm);
+    arms.push(arm);
+    const leg = new THREE.Group();
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.055, 0.55, 6), sx < 0 ? red : blue);
+    thigh.position.set(0, -0.275, 0);
+    leg.add(thigh);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.45, 6), sx < 0 ? blue : red);
+    shin.position.set(0, -0.77, 0.01);
+    leg.add(shin);
+    addEllipsoid(leg, 0, -1.02, 0.1, 0.1, 0.06, 0.2, gold);
+    leg.position.set(sx * 0.15, 0.97, 0);
+    g.add(leg);
+    legs.push(leg);
+  }
+  const glow = addSprite(g, 0xff8a7a, 2.1, 0.14);
+  glow.position.set(0, 1.4, 0);
+  g.userData = { family: 'humanoid', arms, legs, head };
+  return finishModel(g, 2.4);
 }

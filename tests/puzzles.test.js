@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, MAIN_LEVELS } from '../shared/config.js';
+import { LEVELS, MAIN_LEVELS, TASK_INFO } from '../shared/config.js';
 import {
   PUZZLE_TYPES,
   applyLightClick,
@@ -82,8 +82,9 @@ test('fourteen levels use thirteen mechanics, one escape run and five advanced w
   assert.deepEqual(LEVELS.map((level) => level.puzzle), [
     'lightsout', 'keypad', 'pipes', 'simon', 'pairs', 'sliding', 'ordering', null, 'mastermind',
     'fuses', 'garden', 'cipher', 'frames', 'pouring', null,
+    'simon', 'keypad', 'sliding', 'pairs', 'frames',
   ]);
-  assert.equal(LEVELS.length, 15);
+  assert.equal(LEVELS.length, 20);
   assert.equal(LEVELS[7].escapeRun, true);
   assert.equal(LEVELS[7].special, true);
   assert.equal(LEVELS.slice(9, 14).every((level) => Boolean(level.puzzle) && !level.escapeRun), true);
@@ -95,13 +96,39 @@ test('fourteen levels use thirteen mechanics, one escape run and five advanced w
   assert.equal(LEVELS[14].noEscape, true);
   assert.equal(LEVELS[14].theme, 'redroom');
   assert.equal(LEVELS[14].tasks.length, 0);
-  assert.equal(MAIN_LEVELS.length, 13);
+  assert.equal(MAIN_LEVELS.length, 18);
   assert.equal(MAIN_LEVELS.some((level) => level.index === 7 || level.index === 14), false);
+  // v1.21: five late chapters with new themes, entities and re-skinned puzzles.
+  assert.deepEqual(LEVELS.slice(15).map((level) => level.name), ['紫晶圣堂', '藏骨堂', '永夜派对厅', '凯蒂的玩具屋', '镜中马戏团']);
+  assert.deepEqual(LEVELS.slice(15).map((level) => level.theme), ['cathedral', 'ossuary', 'partyhall', 'toyroom', 'circus']);
   for (const level of LEVELS) {
-    for (const type of ['facelings', 'partygoers', 'skinstealers', 'bacterias', 'clumps', 'watchers', 'scratchers', 'deathmoths', 'wretches']) {
+    for (const type of [
+      'facelings', 'partygoers', 'skinstealers', 'bacterias', 'clumps',
+      'watchers', 'scratchers', 'deathmoths', 'wretches',
+      'bone_thieves', 'party_hosts', 'killjoys', 'kitties', 'jesters',
+    ]) {
       assert.ok(Number.isFinite(level[type]), `${level.name} should declare ${type}`);
     }
   }
+});
+
+test('v1.21 the five re-skinned chapter consoles keep the old puzzle mechanics but get their own copy', () => {
+  const expected = {
+    rosewindow: 'simon',
+    bonelock: 'keypad',
+    eternalcake: 'sliding',
+    toypairs: 'pairs',
+    mirrorframes: 'frames',
+  };
+  for (const [type, puzzle] of Object.entries(expected)) {
+    const info = TASK_INFO[type];
+    assert.ok(info, `missing TASK_INFO.${type}`);
+    assert.equal(info.puzzle, puzzle);
+    assert.ok(info.name && info.action && info.verb && info.detail);
+    assert.ok(info.puzzleCopy?.kicker && info.puzzleCopy?.title && info.puzzleCopy?.intro, `${type} needs custom puzzle copy`);
+    assert.notEqual(info.puzzleCopy.title, info.name);
+  }
+  assert.equal(new Set(Object.values(expected)).size, 5);
 });
 
 test('late-wing mechanics enforce nonogram, fuse, cipher, frame and pouring rules', () => {

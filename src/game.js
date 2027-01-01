@@ -133,6 +133,8 @@ export class Game {
     this.door = null;
     this.itemMeshes = new Map();
     this.monsterMeshes = new Map();
+    this.huntLevel = 0;
+    this.huntCount = 0;
     this.remoteMeshes = new Map();
     this.explored = new Uint8Array(0);
     this.minimapTimer = 0;
@@ -581,10 +583,19 @@ export class Game {
     // The Red Room's whole character is damp corners: put its mushroom
     // clusters, mould colonies and darkroom lamps in dead ends first.
     if (this.theme === 'redroom') floorCells.sort((a, b) => b.walls.length - a.walls.length);
-    const count = Math.min(
-      floorCells.length,
-      this.theme === 'redroom' ? 18 : this.theme === 'lobby' ? 5 : this.theme === 'warehouse' ? 5 : this.theme === 'pool' ? 4 : this.theme === 'courtyard' ? 7 : 5,
-    );
+    const decorCounts = {
+      redroom: 18,
+      lobby: 5,
+      warehouse: 5,
+      pool: 4,
+      courtyard: 7,
+      cathedral: 10,
+      ossuary: 9,
+      partyhall: 7,
+      toyroom: 9,
+      circus: 7,
+    };
+    const count = Math.min(floorCells.length, decorCounts[this.theme] ?? 5);
     const used = new Set();
     for (let i = 0; i < floorCells.length && this.decor.length < count; i += 1) {
       const cell = floorCells[i];
@@ -1423,6 +1434,8 @@ export class Game {
       relativeAngle,
       team: this.team,
       hostId: this.hostId,
+      huntLevel: this.huntLevel,
+      huntCount: this.huntCount,
       exhausted: this.local.exhausted,
       spectating: Boolean(this.spectateTarget) && (!this.self.alive || this.dead),
       sanityLow: !this.spectateTarget && this.self.sanity < 35,
@@ -1733,15 +1746,23 @@ export class Game {
 
   _updateThreat(dt) {
     let threat = 0;
+    let huntLevel = 0;
+    let huntCount = 0;
     for (const monster of this.monsterMeshes.values()) {
       if (monster.hidden) continue;
       const distance = Math.hypot(monster.target.x - this.local.x, monster.target.z - this.local.z);
-      if (monster.mode === 'chase') threat = Math.max(threat, clamp(1 - distance / 22, 0, 1) * 0.92);
+      if (monster.mode === 'chase') {
+        threat = Math.max(threat, clamp(1 - distance / 22, 0, 1) * 0.92);
+        huntCount += 1;
+        huntLevel = Math.max(huntLevel, clamp(1 - distance / 30, 0.12, 1));
+      }
       else if (distance < 10) threat = Math.max(threat, clamp(1 - distance / 14, 0, 1) * 0.28);
     }
     const healthFear = clamp(1 - (this.self.hp + this.self.sanity * 0.4) / 100, 0, 1) * 0.5;
     threat = Math.max(threat, healthFear);
     const observing = Boolean(this.spectateTarget) || this.dead || !this.self.alive;
+    this.huntLevel = observing ? 0 : huntLevel;
+    this.huntCount = observing ? 0 : huntCount;
     this.audio.update(dt, {
       threat: !observing ? threat : 0,
       // Never pass a dead observer's 0 sanity into the fear/heartbeat mix: it

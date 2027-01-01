@@ -997,7 +997,7 @@ test('v1.13.2 mainline skips Level ! and Red Room; dev can still start them', ()
   assert.equal(room.level, 8, 'L6 exit jumps over the now-special Level ! to the mall');
   assert.equal(room.tasks[0].puzzle.type, 'mastermind');
 
-  room.level = 13;
+  room.level = MAIN_LEVEL_INDICES.at(-1);
   room._loadLevel(false);
   completeObjectives(room, 'p1');
   p1.x = room.map.exit.x;
@@ -1204,4 +1204,223 @@ test('v1.16 new entities spawn in their levels and follow their ambush / hunter 
   watcher.z = player.z;
   pool._updateHound(watcher, 0.1);
   assert.equal(watcher.mode, 'chase', 'a Watcher should ambush a nearby player');
+});
+
+test('v1.21 the five new chapters use the new themes and spawn their video-roster entities', () => {
+  const expectations = [
+    [15, 'cathedral', { killjoys: 1, kitties: 1 }],
+    [16, 'ossuary', { bone_thieves: 2 }],
+    [17, 'partyhall', { party_hosts: 1, jesters: 1 }],
+    [18, 'toyroom', { kitties: 2 }],
+    [19, 'circus', { jesters: 2, killjoys: 1 }],
+  ];
+  const typeOf = {
+    bone_thieves: 'bone_thief',
+    party_hosts: 'party_host',
+    killjoys: 'killjoy',
+    kitties: 'kitty',
+    jesters: 'jester',
+  };
+  for (const [levelIndex, theme, counts] of expectations) {
+    const config = LEVELS[levelIndex];
+    assert.equal(config.theme, theme);
+    const { room } = makeRoom(0x2100 + levelIndex * 13);
+    room.addPlayer('p1', '测试员');
+    room.start('p1', levelIndex);
+    for (const [key, count] of Object.entries(counts)) {
+      assert.equal(
+        room.monsters.filter((monster) => monster.type === typeOf[key]).length,
+        count,
+        `LEVEL ${levelIndex} ${key}`,
+      );
+    }
+  }
+  // The Violet Cathedral is a real basilica layout: narthex, nave, aisles,
+  // transept crossing and a narrow chancel whose north wall holds the exit.
+  const { room: cathedral } = makeRoom(0x12121);
+  cathedral.addPlayer('p1', '测试员');
+  cathedral.start('p1', 15);
+  const map = cathedral.map;
+  const size = map.size;
+  const cx = Math.floor(size / 2);
+  assert.equal(size, 39);
+  assert.equal(map.grid[1][1], 0);
+  assert.equal(map.grid[6][cx - 3], 0, 'narthex opens west of the nave');
+  assert.equal(map.grid[19][cx], 0, 'nave center floor');
+  assert.equal(map.grid[19][cx - 4], 0, 'west side aisle');
+  assert.equal(map.grid[19][6], 0, 'transept crossing');
+  assert.equal(map.exit.cellX, cx, 'exit is centered in the chancel');
+  assert.equal(map.exit.cellZ, size - 5, 'exit sits at the far chancel cell');
+  assert.equal(map.grid[map.exit.cellZ][map.exit.cellX], 0);
+  // The party hall is mostly open, with pillar/kiosk islands instead of maze walls.
+  const { room: hall } = makeRoom(0x12122);
+  hall.addPlayer('p1', '测试员');
+  hall.start('p1', 17);
+  let walkable = 0;
+  for (const row of hall.map.grid) for (const cell of row) if (cell === 0) walkable += 1;
+  const ratio = walkable / (hall.map.size * hall.map.size);
+  assert.ok(ratio > 0.55 && ratio < 0.95, `party hall should be broadly open (got ${ratio.toFixed(2)})`);
+});
+
+test('v1.21 Kitty freezes while watched and advances when the player looks away', () => {
+  const { room } = makeRoom(0x12123);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 18);
+  room.monsters = room.monsters.filter((monster) => monster.type === 'kitty');
+  assert.equal(room.monsters.length, 2);
+  const player = room.players.get('p1');
+  const kitty = room.monsters[0];
+  player.spawnProtection = 0;
+  player.hp = 100;
+  kitty.attackCd = 99;
+  const size = room.map.size;
+  let pair = null;
+  for (let z = 2; z < size - 2 && !pair; z += 1) {
+    for (let x = 2; x < size - 3; x += 1) {
+      if (room.map.grid[z][x] === 0 && room.map.grid[z][x + 1] === 0) {
+        pair = { x, z };
+        break;
+      }
+    }
+  }
+  assert.ok(pair, 'map needs a two-cell open corridor');
+  const a = cellToWorld(pair.x, pair.z, size);
+  const b = cellToWorld(pair.x + 1, pair.z, size);
+  player.x = a.x;
+  player.z = a.z;
+  player.lookX = 1;
+  player.lookZ = 0;
+  kitty.x = b.x;
+  kitty.z = b.z;
+  kitty.mode = 'patrol';
+  kitty.targetId = null;
+  room.update(0.05);
+  assert.equal(kitty.mode, 'frozen', "a Kitty in the player's view must freeze");
+  const frozenX = kitty.x;
+  player.lookX = -1;
+  player.lookZ = 0;
+  room.update(0.05);
+  assert.equal(kitty.mode, 'chase', 'looking away lets the Kitty move again');
+  assert.ok(kitty.x < frozenX - 0.05, 'the Kitty should close the gap while unobserved');
+});
+
+test('v1.21 Bone Thief steals one supply and flees; Killjoy douses the torch', () => {
+  const { room: crypt, sent: cryptSent } = makeRoom(0x12124);
+  crypt.addPlayer('p1', '测试员');
+  crypt.start('p1', 16);
+  crypt.monsters = crypt.monsters.filter((monster) => monster.type === 'bone_thief');
+  const thief = crypt.monsters[0];
+  const prey = crypt.players.get('p1');
+  prey.spawnProtection = 0;
+  prey.hp = 100;
+  prey.inv.almond = 2;
+  prey.inv.battery = 0;
+  prey.inv.bandage = 0;
+  prey.inv.sedative = 0;
+  prey.inv.energy = 0;
+  thief.x = prey.x + 1;
+  thief.z = prey.z;
+  thief.mode = 'chase';
+  thief.targetId = prey.id;
+  thief.attackCd = 0;
+  thief.flee = 0;
+  crypt._updateHound(thief, 0.016);
+  assert.equal(prey.inv.almond, 1, 'the thief should take one supply');
+  assert.equal(thief.mode, 'flee');
+  assert.ok(thief.flee > 5, 'the thief should run for several seconds');
+  const steal = messagesOfType(cryptSent, 'event').find((entry) => entry.message.kind === 'steal');
+  assert.ok(steal, 'a steal event should inform the party');
+
+  const { room: circus } = makeRoom(0x12125);
+  circus.addPlayer('p1', '测试员');
+  circus.start('p1', 19);
+  circus.monsters = circus.monsters.filter((monster) => monster.type === 'killjoy');
+  const killjoy = circus.monsters[0];
+  const victim = circus.players.get('p1');
+  victim.spawnProtection = 0;
+  victim.hp = 100;
+  victim.sanity = 100;
+  victim.wantFlash = true;
+  victim.flash = true;
+  killjoy.x = victim.x + 1;
+  killjoy.z = victim.z;
+  circus._updateKilljoy(killjoy, 0.2);
+  assert.equal(victim.flash, false, 'the Killjoy snuffs the active flashlight');
+  assert.ok(victim.sanity < 100, 'the Killjoy drains sanity at close range');
+});
+
+test('v1.21 Party Host buffs nearby Partygoers and hunters alert their pack', () => {
+  const { room } = makeRoom(0x12126);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 17);
+  const partygoer = room.monsters.find((monster) => monster.type === 'partygoer');
+  const host = room.monsters.find((monster) => monster.type === 'party_host');
+  const ally = room.monsters.find((monster) => monster.type === 'jester');
+  assert.ok(partygoer && host);
+  partygoer.x = host.x + 2;
+  partygoer.z = host.z;
+  partygoer.hostBuff = 0;
+  room._updatePartyHost(host, 0.016);
+  assert.ok(partygoer.hostBuff > 0, 'Party Host aura should mark nearby Partygoers');
+  if (ally) {
+    const player = room.players.get('p1');
+    ally.mode = 'patrol';
+    ally.x = host.x + 3;
+    ally.z = host.z;
+    host.mode = 'chase';
+    const allyDistance = Math.hypot(ally.x - host.x, ally.z - host.z);
+    assert.ok(allyDistance < 14);
+    room._alertPack(host, player);
+    assert.equal(ally.mode, 'chase', 'a pack hunter within earshot should join the chase');
+    assert.equal(ally.targetId, player.id);
+    assert.ok(ally.alert > 0 && ally.alert <= 2.4, 'pack alert should be a short investigation window');
+  }
+});
+
+test('v1.21 a hunter that keeps a chase gets a short surge instead of being outrun forever', () => {
+  const { room, sent } = makeRoom(0x12128);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 0);
+  room.monsters = room.monsters.filter((monster) => monster.type === 'hound');
+  const hound = room.monsters[0];
+  const player = room.players.get('p1');
+  player.spawnProtection = 0;
+  hound.x = player.x + 6;
+  hound.z = player.z;
+  hound.mode = 'chase';
+  hound.targetId = player.id;
+  hound.alert = 5;
+  hound.lastSeenX = player.x;
+  hound.lastSeenZ = player.z;
+  hound.attackCd = 99;
+  hound.surgeCd = 0;
+  hound.growlCd = 99;
+  hound.surge = 0;
+  room._updateHound(hound, 0.016);
+  assert.ok(hound.surge > 0, 'a sustained chase should trigger a surge window');
+  assert.ok(hound.surgeCd > 5, 'the next surge is gated by a cooldown');
+  assert.ok(
+    messagesOfType(sent, 'event').some((entry) => entry.message.kind === 'roar' && entry.message.monsterId === hound.id),
+    'the surge should announce itself with a roar/cue event',
+  );
+});
+
+test('v1.21 the death event tells a dead host whether a living teammate remains', () => {
+  const { room, sent } = makeRoom(0x12127);
+  room.addPlayer('p1', '房主');
+  room.addPlayer('p2', '客人');
+  room.start('p1', 0);
+  const host = room.players.get('p1');
+  const guest = room.players.get('p2');
+  host.spawnProtection = 0;
+  guest.spawnProtection = 0;
+  host.hp = 1;
+  room._damagePlayer(host, 50, 0, 'hound');
+  const firstDeath = messagesOfType(sent, 'event').find((entry) => entry.message.kind === 'death' && entry.message.targetId === 'p1');
+  assert.equal(firstDeath.message.othersAlive, true, 'the host can still spectate a living guest');
+  guest.hp = 1;
+  room._damagePlayer(guest, 50, 0, 'hound');
+  const secondDeath = messagesOfType(sent, 'event').find((entry) => entry.message.kind === 'death' && entry.message.targetId === 'p2');
+  assert.equal(secondDeath.message.othersAlive, false, 'the last survivor has nobody to spectate');
+  assert.equal(room.phase, 'failed');
 });

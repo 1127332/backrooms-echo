@@ -1,6 +1,6 @@
 {
   "name": "backrooms-echo",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "private": true,
   "type": "module",
   "description": "后室：回声 — 支持单人 / 联机的第一人称后室生存网页游戏原型",
@@ -22,11 +22,12 @@
     "test:e2e:escape": "node scripts/e2e-escape-run.mjs",
     "test:e2e:v118": "node scripts/e2e-v118.mjs",
     "test:e2e:save": "node scripts/e2e-save.mjs",
+    "test:e2e:v121": "node scripts/e2e-v121.mjs",
     "test:e2e:entities-canvas": "node scripts/e2e-entities-canvas.mjs",
     "test:e2e:standalone": "node scripts/e2e-standalone.mjs",
     "test:e2e:webgl": "node scripts/e2e-webgl.mjs",
     "test:e2e:public-url": "node scripts/e2e-public-url.mjs",
-    "test:e2e": "npm run build && npm run test:e2e:webgl && npm run test:e2e:standalone && npm run test:e2e:single && npm run test:e2e:multiplayer && npm run test:e2e:guest-entry && npm run test:e2e:killcams && npm run test:e2e:lowspec && npm run test:e2e:escape && npm run test:e2e:v118 && npm run test:e2e:save && npm run test:e2e:entities-canvas && npm run test:e2e:touch && npm run test:e2e:public-url"
+    "test:e2e": "npm run build && npm run test:e2e:webgl && npm run test:e2e:standalone && npm run test:e2e:single && npm run test:e2e:multiplayer && npm run test:e2e:guest-entry && npm run test:e2e:killcams && npm run test:e2e:lowspec && npm run test:e2e:escape && npm run test:e2e:v118 && npm run test:e2e:save && npm run test:e2e:entities-canvas && npm run test:e2e:touch && npm run test:e2e:public-url && npm run test:e2e:v121"
   },
   "engines": {
     "node": ">=20"
