@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, MAIN_LEVEL_INDICES, PLAYER, TASK_INFO, levelSeed } from '../shared/config.js';
-import { generateMap, worldToCell } from '../shared/mapgen.js';
+import { CELL, LEVELS, MAIN_LEVEL_INDICES, PLAYER, TASK_INFO, levelSeed } from '../shared/config.js';
+import { cellToWorld, generateMap, worldToCell } from '../shared/mapgen.js';
 import { Room, createRoomCode } from '../shared/room.js';
 import { expectedAnswer } from '../shared/puzzles.js';
 
@@ -47,6 +47,9 @@ function completeObjectives(room, playerId) {
     if (item.type === 'keycard' && !room.objectives.needKeycard) continue;
     player.x = item.x;
     player.z = item.z;
+    if (item.container && !item.container.opened) {
+      room.handle(playerId, { t: 'openContainer', itemId: item.id });
+    }
     room.handle(playerId, { t: 'pickup', itemId: item.id });
   }
   completeTasks(room, playerId);
@@ -87,7 +90,7 @@ test('co-op run completes all fourteen levels, shares objectives, and wins', () 
   assert.equal(room.phase, 'playing');
   assert.equal(room.level, 0);
   let levelMessage = messagesOfType(sent, 'level').at(-1).message;
-  assert.equal(levelMessage.map.size, 25);
+  assert.equal(levelMessage.map.size, 35);
   assert.ok(levelMessage.spawns.host && levelMessage.spawns.guest);
   assert.equal(levelMessage.items.filter((item) => item.type === 'fuse').length, 0);
   assert.equal(levelMessage.items.some((item) => item.type === 'keycard'), false);
@@ -133,7 +136,7 @@ test('co-op run completes all fourteen levels, shares objectives, and wins', () 
   assert.equal(room.level, 1);
   assert.equal(room.phase, 'playing');
   levelMessage = messagesOfType(sent, 'level').at(-1).message;
-  assert.equal(levelMessage.map.size, 27);
+  assert.equal(levelMessage.map.size, 37);
   assert.equal(levelMessage.items.filter((item) => item.type === 'keycard').length, 0);
   assert.equal(levelMessage.items.filter((item) => item.type === 'fuse').length, 0);
   assert.equal(levelMessage.tasks.length, 1);
@@ -195,11 +198,21 @@ test('consumables, inventory cap, locked door feedback and invalid pickups', () 
   player.z = almond.z;
   player.inv.almond = 2;
   room.handle('p1', { t: 'pickup', itemId: almond.id });
+  assert.equal(almond.taken, false, 'a closed drawer/cabinet cannot be looted directly');
+  assert.ok(messagesOfType(sent, 'toast', 'p1').at(-1).message.text.includes('先拉开抽屉'));
+  room.handle('p1', { t: 'openContainer', itemId: almond.id });
+  assert.equal(almond.container.opened, true);
+  assert.ok(
+    messagesOfType(sent, 'event').some((entry) => entry.message.kind === 'containerOpen' && entry.message.itemId === almond.id),
+    'opening furniture should broadcast a containerOpen event',
+  );
+  room.handle('p1', { t: 'pickup', itemId: almond.id });
   assert.equal(player.inv.almond, 3);
   const secondAlmond = room.items.find((item) => item.type === 'almond' && !item.taken);
   if (secondAlmond) {
     player.x = secondAlmond.x;
     player.z = secondAlmond.z;
+    room.handle('p1', { t: 'openContainer', itemId: secondAlmond.id });
     room.handle('p1', { t: 'pickup', itemId: secondAlmond.id });
     assert.equal(player.inv.almond, 3);
     assert.equal(secondAlmond.taken, false);
@@ -238,13 +251,43 @@ test('consumables, inventory cap, locked door feedback and invalid pickups', () 
     'energy drink use should broadcast a use event for the client stamina boost',
   );
 
-  const farItem = room.items.find((item) => item.type === 'almond' && !item.taken);
+  const farItem = room.items.find((item) => !item.taken && !item.container.opened);
   assert.ok(farItem);
   player.x = farItem.x + 20;
   player.z = farItem.z;
+  room.handle('p1', { t: 'openContainer', itemId: farItem.id });
+  assert.equal(farItem.container.opened, false, 'opening furniture must also be proximity checked');
   room.handle('p1', { t: 'pickup', itemId: farItem.id });
   assert.equal(farItem.taken, false);
   assert.equal(room.objectives.fuses, 0);
+});
+
+test('items live in searchable furniture: open first, then collect, with a synced container state', () => {
+  const { room, sent } = makeRoom(0xc017a1);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 0);
+  const player = room.players.get('p1');
+  const item = room.items.find((entry) => entry.type === 'almond');
+  assert.ok(item);
+  assert.equal(item.container.opened, false);
+  assert.equal(item.x, item.container.x);
+  assert.equal(item.z, item.container.z);
+  player.x = item.x + 12;
+  player.z = item.z;
+  room.handle('p1', { t: 'openContainer', itemId: item.id });
+  assert.equal(item.container.opened, false, 'a remote observer cannot open a container');
+  player.x = item.x;
+  player.z = item.z;
+  room.handle('p1', { t: 'openContainer', itemId: item.id });
+  assert.equal(item.container.opened, true);
+  const snap = messagesOfType(sent, 'snap').at(-1).message;
+  assert.equal(snap.items.find((entry) => entry.id === item.id).container.opened, true);
+  room.handle('p1', { t: 'pickup', itemId: item.id });
+  assert.equal(item.taken, true);
+  assert.equal(player.inv.almond, 1);
+  const finalSnap = messagesOfType(sent, 'snap').at(-1).message;
+  assert.equal(finalSnap.items.find((entry) => entry.id === item.id).taken, true);
+  assert.equal(finalSnap.items.find((entry) => entry.id === item.id).container.opened, true);
 });
 
 test('state validation blocks teleporting and out-of-level messages; flashlight drains and switches off', () => {
@@ -591,13 +634,13 @@ test('task terminal prompts do not repeat the terminal name', () => {
   }
 });
 
-test('v1.13 Level ! is a straight corridor with four side doors; the marked door releases six Smilers', () => {
+test('v1.17 Level ! is a 1.16 km straight corridor with eight side doors; the marked door releases six Smilers', () => {
   const { room, sent } = makeRoom(0x13007);
   room.addPlayer('p1', '测试员');
   room.start('p1', 7);
   const map = room.map;
-  assert.equal(map.size, 37);
-  assert.equal(map.sideDoors.length, 4);
+  assert.equal(map.size, 300);
+  assert.equal(map.sideDoors.length, 8);
   assert.equal(map.sideDoors.filter((door) => door.marked).length, 1);
   // True single-cell-wide corridor: at a plain column only the center row is walkable.
   const center = Math.floor(map.size / 2);
@@ -605,7 +648,7 @@ test('v1.13 Level ! is a straight corridor with four side doors; the marked door
   assert.equal(map.grid[center][map.size - 2], 0);
   assert.equal(map.grid[center - 1][13], 1, 'the corridor must be one cell wide, not a three-lane hall');
   assert.equal(map.grid[center + 1][13], 1);
-  assert.ok(map.escapeObstacles.length >= 6, 'hospital beds/gurneys/carts must litter the straight corridor');
+  assert.ok(map.escapeObstacles.length >= 50, 'hospital beds/gurneys/carts must repeat along the whole corridor');
   const marked = map.sideDoors.find((door) => door.marked);
   const normal = map.sideDoors.find((door) => !door.marked);
   const player = room.players.get('p1');
@@ -624,6 +667,80 @@ test('v1.13 Level ! is a straight corridor with four side doors; the marked door
   room.handle('p1', { t: 'interact' });
   assert.equal(normal.opened, true);
   assert.equal(room.monsters.length, beforeNormal, 'only the red-X door hides a Smiler nest');
+});
+
+test('Level ! corridor length is matched to the embedded 200.5-second Level! track', () => {
+  const level = LEVELS[7];
+  const map = generateMap(424242, 7);
+  assert.equal(level.music, 'level-bang');
+  assert.ok(Math.abs(level.musicDuration - 200.517) < 0.01);
+  const runDistance = Math.hypot(map.exit.x - map.escapeSpawn.x, map.exit.z - map.escapeSpawn.z);
+  const sprintSeconds = runDistance / PLAYER.SPRINT_SPEED;
+  assert.ok(runDistance > 1150 && runDistance < 1175, `corridor run should be about 1.16 km, got ${runDistance}`);
+  assert.ok(
+    Math.abs(sprintSeconds - level.musicDuration) < 1.5,
+    `sprint time ${sprintSeconds.toFixed(2)} s should match the ${level.musicDuration} s track`,
+  );
+  assert.equal(map.escapeSpawn.x, cellToWorld(7, Math.floor(map.size / 2), map.size).x);
+  assert.match(level.description, /3 分 20 秒/);
+  assert.match(level.description, /1160 米/);
+});
+
+test('v1.17 a full 3.3-minute sprint past every obstacle reaches the Level ! elevator alive', () => {
+  const { room } = makeRoom(0x0e5ca9e);
+  room.addPlayer('runner', '测试员');
+  room.start('runner', 7);
+  const map = room.map;
+  const runner = room.players.get('runner');
+  const center = Math.floor(map.size / 2);
+  const centerZ = (center + 0.5 - map.size / 2) * CELL;
+  // Follow the same waypoint strategy as the browser sprint regression: center
+  // the lane in front of and behind each half-lane obstacle, and use the free
+  // lane while passing it.
+  const waypoints = [];
+  for (const obstacle of [...map.escapeObstacles].sort((a, b) => a.x - b.x)) {
+    if (obstacle.x <= runner.x + 1) continue;
+    waypoints.push(
+      { x: obstacle.x - obstacle.w / 2 - 0.95, z: centerZ },
+      { x: obstacle.x, z: centerZ - obstacle.side * 1.32 },
+      { x: obstacle.x + obstacle.w / 2 + 0.95, z: centerZ },
+    );
+  }
+  waypoints.push({ x: map.exit.x, z: centerZ });
+  const dt = 1 / 30;
+  let waypoint = 0;
+  let seconds = 0;
+  while (runner.alive && room.level === 7 && seconds < 225) {
+    const target = waypoints[Math.min(waypoint, waypoints.length - 1)];
+    const dx = target.x - runner.x;
+    const dz = target.z - runner.z;
+    const distance = Math.hypot(dx, dz);
+    if (waypoint < waypoints.length - 1 && distance < 0.35) {
+      waypoint += 1;
+      continue;
+    }
+    const step = Math.min(distance, PLAYER.SPRINT_SPEED * dt);
+    runner.x += (dx / Math.max(distance, 1e-9)) * step;
+    runner.z += (dz / Math.max(distance, 1e-9)) * step;
+    const yaw = Math.atan2(dx, dz);
+    room.handle('runner', {
+      t: 'state', level: 7, x: runner.x, z: runner.z, yaw, pitch: 0,
+      lookX: Math.sin(yaw), lookZ: Math.cos(yaw), moving: true, sprinting: true, crouching: false, flash: false,
+    });
+    room.update(dt);
+    seconds += dt;
+    if (room.level !== 7) break;
+    if (Math.hypot(runner.x - map.exit.x, runner.z - map.exit.z) < 1.2) {
+      runner.x = map.exit.x;
+      runner.z = map.exit.z;
+      room.handle('runner', { t: 'interact' });
+      break;
+    }
+  }
+  assert.equal(runner.alive, true, 'the runner must survive the whole horde chase');
+  assert.notEqual(room.level, 7, 'the runner must reach the elevator at the far end');
+  assert.equal(room.phase, 'playing');
+  assert.ok(seconds > 200 && seconds < 215, `full sprint should take about the 200.5 s song length, got ${seconds.toFixed(1)} s`);
 });
 
 test('v1.13 sanity collapse causes hallucinations but never hidden HP drain', () => {

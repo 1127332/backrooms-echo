@@ -152,7 +152,7 @@ try {
     app.game.forceState();
     return fuse.id;
   });
-  await page.waitForFunction(() => window.__backrooms.game.getHudState().hint?.name === '杏仁水');
+  await page.waitForFunction(() => window.__backrooms.game.getHudState().hint?.verb === '拉开抽屉');
   await page.keyboard.press('e');
   await page.waitForFunction((id) => window.__backrooms.state.session.room.items.find((entry) => entry.id === id)?.taken === true, item);
   console.log('pickup under throttle works');

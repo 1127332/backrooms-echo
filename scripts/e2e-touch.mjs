@@ -126,7 +126,7 @@ try {
     game.forceState();
     return { id: fuse.id };
   });
-  await page.waitForFunction(() => window.__backrooms.game.getHudState().hint?.name === '杏仁水');
+  await page.waitForFunction(() => window.__backrooms.game.getHudState().hint?.verb === '拉开抽屉');
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'artifacts/game-mobile-item.png' });
   await page.locator('#touch-e').tap();

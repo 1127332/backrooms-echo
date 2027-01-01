@@ -2261,6 +2261,81 @@ function buildShelf() {
   return p.finish();
 }
 
+// v1.17: searchable item containers for the Canvas fallback. The pixel sprites
+// are deliberately different heights so a drawer cabinet, a tall metal locker,
+// a wooden cabinet, a wall medicine cabinet and a crate all read at a glance.
+function buildContainerSprite(style, open = false) {
+  if (style === 'drawer') {
+    const p = new Pix(24, 36);
+    p.define('k', '#15130e').define('d', '#4d4433').define('D', '#76694c').define('l', '#a6976e').define('o', '#231f18').define('h', '#e8c76d').define('g', '#6a7b68');
+    p.rect(3, 34, 3, 2, 'k'); p.rect(18, 34, 3, 2, 'k');
+    p.rect(2, 15, 20, 20, 'k'); p.rect(3, 16, 18, 18, 'd'); p.rect(3, 16, 18, 1, 'l'); p.rect(3, 33, 18, 1, 'o'); p.rect(3, 16, 1, 18, 'D');
+    if (open) {
+      p.rect(4, 18, 16, 5, 'o'); p.rect(5, 19, 14, 3, 'g');
+      p.rect(3, 24, 18, 8, 'k'); p.rect(4, 25, 16, 6, 'D'); p.rect(4, 25, 16, 1, 'l'); p.rect(4, 30, 16, 1, 'd');
+      p.rect(10, 27, 4, 1, 'h'); p.px(5, 26, 'k');
+    } else {
+      p.rect(5, 19, 14, 5, 'k'); p.rect(6, 20, 12, 3, 'D'); p.rect(6, 20, 12, 1, 'l'); p.rect(10, 22, 4, 1, 'h');
+      p.rect(5, 26, 14, 5, 'k'); p.rect(6, 27, 12, 3, 'D'); p.rect(6, 27, 12, 1, 'l'); p.rect(10, 29, 4, 1, 'h');
+    }
+    return p.finish();
+  }
+  if (style === 'locker') {
+    const p = new Pix(24, 36);
+    p.define('k', '#0d1213').define('d', '#4d5c5d').define('D', '#78898a').define('i', '#101a1b').define('o', '#283233').define('h', '#d9c789').define('y', '#e4c65d').define('g', '#7c9ca0');
+    p.rect(3, 2, 18, 32, 'k'); p.rect(4, 33, 3, 2, 'k'); p.rect(18, 33, 3, 2, 'k');
+    if (open) {
+      p.rect(4, 3, 16, 30, 'i'); p.rect(5, 4, 14, 28, 'o'); p.rect(5, 12, 14, 1, 'D'); p.rect(5, 23, 14, 1, 'D'); p.rect(5, 4, 1, 28, 'd');
+      p.rect(1, 4, 4, 28, 'k'); p.rect(2, 5, 2, 26, 'd'); p.rect(3, 17, 1, 4, 'h');
+    } else {
+      p.rect(5, 4, 14, 28, 'k'); p.rect(6, 5, 12, 26, 'd'); p.rect(6, 5, 12, 1, 'D'); p.rect(6, 30, 12, 1, 'o');
+      for (let y = 8; y <= 14; y += 3) p.rect(8, y, 8, 1, 'i');
+      p.rect(9, 20, 6, 4, 'y'); p.rect(10, 21, 4, 2, 'k'); p.rect(16, 17, 2, 5, 'k'); p.rect(16, 18, 1, 3, 'h');
+      p.px(7, 7, 'g'); p.px(16, 28, 'g');
+    }
+    return p.finish();
+  }
+  if (style === 'medcabinet') {
+    const p = new Pix(24, 36);
+    p.define('k', '#17211f').define('d', '#93aaa4').define('D', '#c8dbd5').define('l', '#effaf6').define('i', '#182a2b').define('o', '#314c4d').define('r', '#d94a42').define('g', '#7dc8a0');
+    p.rect(2, 8, 20, 24, 'k'); p.rect(3, 9, 18, 22, 'd'); p.rect(3, 9, 18, 1, 'l'); p.rect(3, 30, 18, 1, 'o');
+    if (open) {
+      p.rect(5, 10, 14, 20, 'i'); p.rect(6, 11, 12, 18, 'o'); p.rect(6, 19, 12, 1, 'D'); p.rect(16, 22, 1, 3, 'h');
+      p.rect(1, 10, 3, 20, 'd'); p.rect(2, 11, 1, 18, 'D'); p.rect(20, 10, 3, 20, 'd');
+      p.rect(9, 2, 6, 2, 'D'); p.rect(11, 0, 2, 6, 'D');
+    } else {
+      p.rect(5, 11, 14, 18, 'l'); p.rect(6, 12, 12, 16, 'D'); p.rect(11, 14, 2, 10, 'r'); p.rect(8, 18, 8, 2, 'r'); p.rect(17, 20, 1, 4, 'k'); p.rect(17, 20, 1, 1, 'h');
+      p.rect(17, 3, 5, 3, 'k'); p.rect(18, 4, 3, 1, 'g');
+    }
+    return p.finish();
+  }
+  if (style === 'crate') {
+    const p = new Pix(24, 36);
+    p.define('k', '#1e150c').define('c', '#866236').define('C', '#b08a53').define('d', '#5c4225').define('i', '#2a1d0f').define('g', '#8d7c55').define('h', '#d9c27c');
+    p.rect(2, 17, 20, 16, 'k'); p.rect(3, 18, 18, 14, 'c'); p.rect(3, 30, 18, 2, 'd');
+    if (open) {
+      p.rect(4, 15, 16, 10, 'k'); p.rect(5, 16, 14, 8, 'i'); p.rect(5, 22, 14, 1, 'd'); p.rect(2, 13, 20, 3, 'k'); p.rect(3, 14, 18, 2, 'C');
+      p.rect(3, 18, 2, 14, 'C'); p.rect(19, 18, 2, 14, 'd'); p.rect(10, 17, 4, 6, 'g');
+    } else {
+      p.rect(2, 11, 20, 7, 'k'); p.rect(3, 12, 18, 5, 'c'); p.rect(3, 12, 18, 1, 'C'); p.rect(3, 16, 18, 1, 'd');
+      p.rect(3, 18, 2, 14, 'C'); p.rect(19, 18,2,14,'d'); p.rect(10, 12, 4, 15, 'd'); p.rect(11, 24, 2, 3, 'h');
+    }
+    return p.finish();
+  }
+  // Wooden double-door storage cabinet.
+  const p = new Pix(24, 36);
+  p.define('k', '#1a110b').define('c', '#6d4a2d').define('C', '#9b6d43').define('d', '#492f1c').define('i', '#180f0a').define('h', '#e2c377').define('g', '#d6b27b');
+  p.rect(2, 7, 20, 28, 'k'); p.rect(3, 8, 18, 26, 'c'); p.rect(3, 8, 18, 1, 'C'); p.rect(3, 32, 18, 2, 'd'); p.rect(2, 34, 3, 2, 'k'); p.rect(19, 34, 3, 2, 'k');
+  if (open) {
+    p.rect(5, 10, 14, 21, 'i'); p.rect(6, 11, 12, 19, 'c'); p.rect(6, 19, 12, 1, 'C'); p.rect(6, 26, 12, 1, 'd');
+    p.rect(1, 9, 4, 23, 'k'); p.rect(2, 10, 2, 21, 'C'); p.rect(19, 9, 4, 23, 'k'); p.rect(20, 10, 2, 21, 'd');
+  } else {
+    p.rect(5, 10, 13, 22, 'd'); p.rect(6, 11, 5, 20, 'c'); p.rect(13, 11, 5, 20, 'c'); p.rect(12, 11, 1, 20, 'k');
+    p.rect(10, 19, 1, 3, 'h'); p.rect(14, 19, 1, 3, 'h'); p.rect(6, 12, 4, 1, 'g'); p.rect(14, 12, 4, 1, 'g');
+  }
+  return p.finish();
+}
+
 function buildFloat() {
   const p = new Pix(22, 12);
   p.define('k', '#3e2330').define('m', '#e07f9d').define('M', '#f6b7ca').define('w', '#f6f0e3');
@@ -2768,7 +2843,9 @@ export function getSpriteTexture(kind, options = {}) {
       texture = buildGlow(options.color || '#ffe29a');
       break;
     default:
-      if (kind.startsWith('task:')) {
+      if (kind.startsWith('container:')) {
+        texture = buildContainerSprite(kind.slice('container:'.length), Boolean(options.open));
+      } else if (kind.startsWith('task:')) {
         texture = buildTaskSprite(kind.slice(5));
       } else if (kind.startsWith('prop:')) {
         const builder = PROP_BUILDERS[kind.slice(5)] ?? buildCrate;

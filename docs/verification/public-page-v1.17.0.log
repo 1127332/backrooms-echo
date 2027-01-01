@@ -1,0 +1,41 @@
+2027-01-01 public page check after the v1.17.0 split web/offline build and game-server restart
+
+GET https://desktop-78mme3q.tail8be3c9.ts.net/
+  HTTP 200
+  Content-Length = 1153716 after the final help-text rebuild (1,153,381 before that text-only rebuild; about 1.15 MB; pre-split single-file page was about 11.85 MB)
+  download time = 2.26 s, 2.82 s, and 2.49 s after the final rebuild (pre-split 11.8 MB page: 26.71 s)
+  final rebuild contains updated help text "打开抽屉柜子取补给" = true
+  contains "PROTOTYPE<br />v1.17.0" = true
+  contains "data:audio/mpeg;base64" = false
+  references ./assets/level-bang-DLwsuGgZ.mp3 via new URL(..., import.meta.url)
+
+GET/HEAD https://desktop-78mme3q.tail8be3c9.ts.net/assets/level-bang-DLwsuGgZ.mp3
+  HTTP 200, Content-Length = 8022779, Content-Type = audio/mpeg, Accept-Ranges = bytes
+  Cache-Control = public, max-age=31536000, immutable
+
+GET with Range: bytes=0-99 on local and public
+  HTTP 206 Partial Content
+  Content-Range = bytes 0-99/8022779
+  Content-Length = 100
+  Content-Type = audio/mpeg
+  Accept-Ranges = bytes
+  Cache-Control = public, max-age=31536000, immutable
+
+GET with Range: bytes=999999999- on local and public
+  HTTP 416
+
+Local game server
+  /api/health = {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,...}
+  restarted via scripts/ensure-game-server.ps1; new listener pid 19572
+  no room was active at restart (rooms=0, players=0)
+
+Public live two-client smoke (after restart)
+  public health: {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":359}
+  public room joined: {"code":"LEBJ","players":2}
+  public game started with both clients in L0
+  E2E_PUBLIC_LIVE_OK
+
+Offline single-file build check
+  play.html and 后室回声_双击即玩.html = 11,850,412 bytes (11,572.7 kB), contains embedded data:audio/mpeg;base64
+  dist/index.html = 1,153,381 bytes (1,126.3 kB), no base64 audio, one lazy hashed MP3 asset
+  E2E_STANDALONE_OK

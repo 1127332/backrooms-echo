@@ -1,5 +1,5 @@
 import './styles.css';
-import { FINAL_MAIN_INDEX, ITEM_CAP, ITEM_INFO, LEVELS, MAIN_LEVELS, MONSTER_INFO, TASK_INFO } from '../shared/config.js';
+import { FINAL_MAIN_INDEX, ITEM_CAP, ITEM_INFO, LEVELS, MAIN_LEVELS, MONSTER_INFO, PLAYER, TASK_INFO } from '../shared/config.js';
 import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 import { LocalSession, RemoteSession, getHttpHealthUrl, getStoredServerUrl, getWebSocketUrl, saveServerUrl } from './net.js';
@@ -190,6 +190,7 @@ function resetFx() {
   const style = document.documentElement.style;
   style.setProperty('--fear', '0');
   style.setProperty('--pain', '0');
+  clearHallucinationVisuals();
 }
 
 // ---------------------------------------------------------------------------
@@ -877,6 +878,7 @@ function leaveRun() {
   initAudio();
   audio.uiClick();
   killCam?.stop();
+  audio.stopLevelMusic?.();
   setScreen('landing');
   game.setControlActive(false);
   game.exitPointerLock();
@@ -1101,6 +1103,7 @@ function enterPlaying(message) {
   resetConnectButtons();
   resetLobbyStartButton();
   killCam?.stop();
+  clearHallucinationVisuals();
   hidePauseOverlay();
   closeHelp();
   state.level = message.level;
@@ -1119,6 +1122,7 @@ function enterPlaying(message) {
   if (ui.levelIntro) ui.levelIntro.classList.remove('is-visible');
   if (ui.toasts) ui.toasts.replaceChildren();
   game.loadLevel(message);
+  audio.enterLevelMusic(message.level === 7 || message.info?.music === 'level-bang');
   updateHud(true);
   showLevelIntro(message);
   if (state.touch) {
@@ -1213,8 +1217,17 @@ function handleEvent(event) {
       game.spawnBurst?.(event.x ?? game.local.x, event.z ?? game.local.z, event.marked ? '#ff6b6b' : '#d9d2ad', event.marked ? 26 : 12);
       break;
     }
+    case 'containerOpen': {
+      game.openContainer(event.itemId);
+      const proximity = game.distanceFactor(event.x, event.z, 18);
+      if (event.playerId === state.selfId || proximity > 0.04) {
+        audio.containerOpen?.(event.container, event.playerId === state.selfId ? 1 : 0.3 + proximity * 0.7);
+      }
+      if (event.playerId === state.selfId) scheduleContainerPickup(event.itemId);
+      break;
+    }
     case 'hallucination':
-      if (event.playerId === state.selfId) {
+      if (event.playerId === state.selfId && game.self.alive && !game.dead && state.screen === 'playing') {
         audio.hallucination?.();
         triggerHallucination(event.variant ?? 0);
       }
@@ -1245,6 +1258,7 @@ function handleEvent(event) {
 function handleSelfDeath() {
   game.markSelfDead();
   game.setControlActive(false);
+  clearHallucinationVisuals();
   const hud = game.getHudState();
   const aliveOthers = (hud.team || []).filter((member) => !member.isSelf && member.alive).length;
   if (state.runKind === 'online' && aliveOthers > 0) {
@@ -1280,6 +1294,7 @@ function cycleSpectator() {
 function updateSpectatorState() {
   if (!game) return;
   const selfDead = state.runKind === 'online' && !game.self.alive;
+  if (selfDead) clearHallucinationVisuals();
   const cutIn = !selfDead && state.cutInUntil > performance.now() && state.cutInId;
   let targetId = null;
   if (selfDead) {
@@ -1320,7 +1335,21 @@ function updateSpectatorState() {
 }
 
 let hallucinationTimer = null;
+function clearHallucinationVisuals() {
+  if (hallucinationTimer) {
+    window.clearTimeout(hallucinationTimer);
+    hallucinationTimer = null;
+  }
+  document.body.classList.remove('is-hallucinating');
+}
+
 function triggerHallucination(variant = 0) {
+  // Dead observers have no sanity meter and must never get hallucinations,
+  // even if a stale event, timer, or low-sanity sound was already queued.
+  if (!game || game.dead || !game.self.alive || state.screen !== 'playing') {
+    clearHallucinationVisuals();
+    return;
+  }
   document.body.classList.remove('is-hallucinating');
   // Restart the CSS animation even when two hallucinations overlap.
   void document.body.offsetWidth;
@@ -1329,6 +1358,22 @@ function triggerHallucination(variant = 0) {
   showToast(texts[variant % texts.length], 'warn');
   if (hallucinationTimer) window.clearTimeout(hallucinationTimer);
   hallucinationTimer = window.setTimeout(() => document.body.classList.remove('is-hallucinating'), 1400);
+}
+
+function scheduleContainerPickup(itemId) {
+  // One press opens the drawer/cabinet and, after its short opening beat,
+  // collects the item if the player is still next to it. The server remains
+  // authoritative and re-checks distance/alive/taken state.
+  const session = state.session;
+  const map = game.map;
+  window.setTimeout(() => {
+    if (!game || state.session !== session || state.screen !== 'playing' || game.map !== map) return;
+    if (game.dead || !game.self.alive) return;
+    const item = game.items.find((entry) => entry.id === itemId);
+    if (!item || item.taken) return;
+    if (Math.hypot(item.x - game.local.x, item.z - game.local.z) > PLAYER.INTERACT_RANGE + 0.35) return;
+    session?.send?.({ t: 'pickup', itemId });
+  }, 360);
 }
 
 function showFailure() {
@@ -2122,7 +2167,10 @@ function tick(dt) {
   }
   updateSpectatorState();
   const alarmActive = state.screen === 'playing' && state.level === 7 && !state.paused && state.phase === 'playing';
-  audio.setAlarm?.(alarmActive);
+  // The user's Level! track replaces the synthesized klaxon. Keep the klaxon
+  // only as a fallback when the real track cannot be loaded/played.
+  const musicPlaying = audio.setLevelMusicActive(alarmActive);
+  audio.setAlarm?.(alarmActive && !musicPlaying);
   document.body.classList.toggle('is-alarm', alarmActive);
   game.frame(dt);
   const inRun = state.screen === 'playing' || state.screen === 'dead' || state.screen === 'failed' || state.screen === 'victory';

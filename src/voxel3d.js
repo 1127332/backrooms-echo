@@ -1320,7 +1320,8 @@ export class VoxelDreamRenderer {
     const centerZ = (center + 0.5 - size / 2) * CELL;
     // Ceiling EXIT signs are the only bright sources in the reference Level !;
     // alternate them along the corridor and add a soft red haze around each.
-    for (const cellX of [12, 18, 24, 30, 34]) {
+    // EXIT signs repeat down the full 1.16 km corridor (every 32 m).
+    for (let cellX = 12; cellX <= size - 8; cellX += 8) {
       const x = (cellX + 0.5 - size / 2) * CELL;
       const sign = new THREE.Mesh(
         new THREE.PlaneGeometry(2.15, 0.68),
@@ -1494,6 +1495,50 @@ export class VoxelDreamRenderer {
     const seen = new Set();
     for (const [id, item] of game.itemMeshes) {
       seen.add(id);
+      if (item.container) {
+        let group = this.itemGroups.get(id);
+        if (group && group.userData.containerStyle !== item.container.style) {
+          group.parent?.remove(group);
+          group.traverse((o) => o.geometry?.dispose());
+          this.itemGroups.delete(id);
+          group = null;
+        }
+        if (!group) {
+          group = buildContainerModel(item.container.style);
+          group.userData.containerStyle = item.container.style;
+          group.position.set(item.container.x, 0, item.container.z);
+          group.rotation.y = Math.atan2(-(item.container.wallX ?? 0), -(item.container.wallZ ?? -1));
+          const inner = buildItemModel(item.type);
+          const scale = item.container.style === 'drawer'
+            ? 0.66
+            : item.container.style === 'medcabinet'
+              ? 0.62
+              : item.container.style === 'crate'
+                ? 0.72
+                : 0.8;
+          inner.scale.setScalar(scale);
+          inner.visible = false;
+          group.userData.itemMount?.add(inner);
+          group.userData.itemModel = inner;
+          this.world.add(group);
+          this.itemGroups.set(id, group);
+        }
+        const kit = group.userData;
+        const targetOpen = item.container.opened ? 1 : 0;
+        kit.open = (kit.open ?? 0) + (targetOpen - (kit.open ?? 0)) * 0.22;
+        if (Math.abs(targetOpen - kit.open) < 0.002) kit.open = targetOpen;
+        kit.applyOpen?.(kit.open);
+        const showItem = Boolean(item.container.opened) && !item.taken;
+        if (kit.itemModel) {
+          kit.itemModel.visible = showItem;
+          const glow = kit.itemModel.userData.glow;
+          if (glow) {
+            glow.visible = showItem;
+            glow.material.opacity = 0.34 + 0.1 * Math.sin(time * 3 + item.phase);
+          }
+        }
+        continue;
+      }
       let group = this.itemGroups.get(id);
       if (!group) {
         group = buildItemModel(item.type);
@@ -2623,6 +2668,183 @@ function buildTaskModel(type) {
     if (o.isMesh) o.castShadow = true;
   });
   return finishModel(g, type === 'lamp' ? 3.25 : type === 'radio' ? 2.0 : 1.95);
+}
+
+// v1.17: searchable item furniture. Every container exposes an `itemMount`
+// (a THREE.Group inside the moving drawer/door/cabinet interior) and an
+// `applyOpen(0..1)` function used to animate it. Items are parented to the
+// mount, so they slide/swing with the furniture and are never floor pickups.
+function buildContainerModel(style) {
+  const g = new THREE.Group();
+  const mount = new THREE.Group();
+  g.userData.open = 0;
+  g.userData.itemMount = mount;
+
+  if (style === 'drawer') {
+    const caseColor = 0x5c5141;
+    const trim = 0x3d3428;
+    const front = 0x7a6b50;
+    const hole = 0x1c1812;
+    const brass = 0xd4b25d;
+    addBox(g, 1.06, 0.07, 0.62, trim, 0, 1.12, -0.01);
+    addBox(g, 1.02, 0.06, 0.6, trim, 0, 0.03, 0);
+    addBox(g, 0.055, 1.07, 0.59, caseColor, -0.49, 0.575, 0);
+    addBox(g, 0.055, 1.07, 0.59, caseColor, 0.49, 0.575, 0);
+    addBox(g, 1.0, 1.07, 0.05, 0x2a241b, 0, 0.575, -0.285);
+    // Fixed lower drawer.
+    addBox(g, 0.93, 0.42, 0.06, front, 0, 0.32, 0.305);
+    addBox(g, 0.86, 0.025, 0.015, 0x9b885f, 0, 0.49, 0.335);
+    addBox(g, 0.26, 0.045, 0.055, brass, 0, 0.32, 0.36);
+    addBox(g, 0.12, 0.06, 0.12, trim, -0.4, 0.0, 0.2);
+    addBox(g, 0.12, 0.06, 0.12, trim, 0.4, 0.0, 0.2);
+    // Top drawer that slides out toward +Z.
+    const drawer = new THREE.Group();
+    drawer.position.set(0, 0.82, 0);
+    g.add(drawer);
+    addBox(drawer, 0.94, 0.42, 0.06, front, 0, 0, 0.305);
+    addBox(drawer, 0.86, 0.025, 0.015, 0x9b885f, 0, 0.17, 0.335);
+    addBox(drawer, 0.26, 0.05, 0.06, brass, 0, 0.03, 0.36);
+    addBox(drawer, 0.84, 0.035, 0.54, 0x3b3328, 0, -0.19, 0.02);
+    addBox(drawer, 0.035, 0.23, 0.54, 0x3b3328, -0.42, -0.08, 0.02);
+    addBox(drawer, 0.035, 0.23, 0.54, 0x3b3328, 0.42, -0.08, 0.02);
+    addBox(drawer, 0.84, 0.23, 0.035, 0x3b3328, 0, -0.08, -0.245);
+    addBox(drawer, 0.78, 0.02, 0.48, hole, 0, -0.165, 0.03);
+    mount.position.set(0, 0.04, 0.04);
+    drawer.add(mount);
+    g.userData.applyOpen = (amount) => { drawer.position.z = amount * 0.34; };
+    g.userData.height = 1.16;
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return g;
+  }
+
+  if (style === 'locker') {
+    const metal = 0x536465;
+    const doorColor = 0x6b7e80;
+    const trim = 0x3a4445;
+    const inside = 0x142021;
+    addBox(g, 0.84, 0.07, 0.6, trim, 0, 0.035, 0);
+    addBox(g, 0.84, 0.06, 0.6, trim, 0, 1.96, 0);
+    addBox(g, 0.06, 1.9, 0.58, metal, -0.39, 0.99, 0);
+    addBox(g, 0.06, 1.9, 0.58, metal, 0.39, 0.99, 0);
+    addBox(g, 0.72, 1.9, 0.05, inside, 0, 0.99, -0.27);
+    addBox(g, 0.72, 0.04, 0.54, metal, 0, 0.94, -0.01);
+    addBox(g, 0.72, 0.035, 0.54, metal, 0, 1.52, -0.01);
+    addBox(g, 0.1, 0.06, 0.1, trim, -0.32, 0.0, 0.22);
+    addBox(g, 0.1, 0.06, 0.1, trim, 0.32, 0.0, 0.22);
+    const hinge = new THREE.Group();
+    hinge.position.set(-0.35, 0, 0.3);
+    g.add(hinge);
+    addBox(hinge, 0.72, 1.84, 0.045, doorColor, 0.36, 1.01, 0.015);
+    addBox(hinge, 0.6, 0.05, 0.025, trim, 0.36, 1.82, 0.04);
+    addBox(hinge, 0.6, 0.05, 0.025, trim, 0.36, 0.28, 0.04);
+    for (const y of [1.5, 1.58, 1.66]) addBox(hinge, 0.36, 0.025, 0.018, trim, 0.36, y, 0.045);
+    addBox(hinge, 0.28, 0.16, 0.025, 0xe2c35d, 0.36, 1.16, 0.043, true);
+    addBox(hinge, 0.2, 0.04, 0.03, trim, 0.36, 1.16, 0.06);
+    addBox(hinge, 0.055, 0.32, 0.06, 0x2b3435, 0.64, 1.02, 0.055);
+    addBox(hinge, 0.075, 0.07, 0.075, 0xe2c35d, 0.64, 0.98, 0.07);
+    mount.position.set(0, 1.17, -0.05);
+    g.add(mount);
+    g.userData.applyOpen = (amount) => { hinge.rotation.y = -amount * 1.3; };
+    g.userData.height = 2.0;
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return g;
+  }
+
+  if (style === 'crate') {
+    const wood = 0x8a6237;
+    const light = 0xa97d48;
+    const dark = 0x5c4125;
+    const iron = 0x383633;
+    const interior = 0x24180c;
+    addBox(g, 1.06, 0.06, 0.66, dark, 0, 0.03, 0);
+    addBox(g, 0.06, 0.66, 0.66, wood, -0.5, 0.36, 0);
+    addBox(g, 0.06, 0.66, 0.66, wood, 0.5, 0.36, 0);
+    addBox(g, 1.06, 0.66, 0.06, wood, 0, 0.36, 0.3);
+    addBox(g, 1.06, 0.66, 0.06, wood, 0, 0.36, -0.3);
+    addBox(g, 0.96, 0.02, 0.56, interior, 0, 0.075, 0);
+    addBox(g, 0.09, 0.66, 0.022, iron, -0.34, 0.36, 0.335);
+    addBox(g, 0.09, 0.66, 0.022, iron, 0.34, 0.36, 0.335);
+    addBox(g, 1.02, 0.08, 0.025, light, 0, 0.66, 0.335);
+    const lid = new THREE.Group();
+    lid.position.set(0, 0.72, -0.34);
+    g.add(lid);
+    addBox(lid, 1.12, 0.08, 0.72, wood, 0, 0, 0.37);
+    addBox(lid, 0.09, 0.09, 0.75, iron, -0.34, 0, 0.37);
+    addBox(lid, 0.09, 0.09, 0.75, iron, 0.34, 0, 0.37);
+    addBox(lid, 0.26, 0.06, 0.16, iron, 0, 0.06, 0.04);
+    mount.position.set(0, 0.33, 0);
+    g.add(mount);
+    g.userData.applyOpen = (amount) => { lid.rotation.x = -amount * 1.18; };
+    g.userData.height = 0.86;
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return g;
+  }
+
+  if (style === 'medcabinet') {
+    const metal = 0x9bb3ad;
+    const trim = 0x6c8581;
+    const inside = 0x1a2c2d;
+    const white = 0xd9ebe5;
+    addBox(g, 0.94, 0.06, 0.3, trim, 0, 1.01, 0);
+    addBox(g, 0.94, 0.06, 0.3, trim, 0, 1.76, 0);
+    addBox(g, 0.06, 0.72, 0.28, metal, -0.44, 1.385, 0);
+    addBox(g, 0.06, 0.72, 0.28, metal, 0.44, 1.385, 0);
+    addBox(g, 0.82, 0.72, 0.04, inside, 0, 1.385, -0.12);
+    addBox(g, 0.82, 0.035, 0.24, metal, 0, 1.21, -0.01);
+    addBox(g, 0.82, 0.035, 0.24, metal, 0, 1.56, -0.01);
+    const hinge = new THREE.Group();
+    hinge.position.set(-0.42, 0, 0.155);
+    g.add(hinge);
+    addBox(hinge, 0.84, 0.72, 0.04, white, 0.42, 1.385, 0.015);
+    addBox(hinge, 0.16, 0.055, 0.022, 0xd64c45, 0.42, 1.385, 0.043, true);
+    addBox(hinge, 0.055, 0.16, 0.022, 0xd64c45, 0.42, 1.385, 0.043, true);
+    addBox(hinge, 0.035, 0.22, 0.05, trim, 0.8, 1.33, 0.055);
+    addBox(hinge, 0.2, 0.08, 0.03, 0x334c4b, 0.34, 1.72, 0.04);
+    mount.position.set(0, 1.34, -0.01);
+    g.add(mount);
+    g.userData.applyOpen = (amount) => { hinge.rotation.y = -amount * 1.22; };
+    g.userData.height = 1.82;
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return g;
+  }
+
+  // Wooden double-door storage cabinet.
+  const wood = 0x6f4a2b;
+  const light = 0x9a6c43;
+  const dark = 0x482e1b;
+  addBox(g, 1.12, 0.07, 0.64, dark, 0, 0.035, 0);
+  addBox(g, 1.12, 0.06, 0.64, dark, 0, 1.61, 0);
+  addBox(g, 0.06, 1.56, 0.6, wood, -0.52, 0.83, 0);
+  addBox(g, 0.06, 1.56, 0.6, wood, 0.52, 0.83, 0);
+  addBox(g, 1.04, 1.56, 0.05, 0x2b1b10, 0, 0.83, -0.285);
+  addBox(g, 1.0, 0.04, 0.54, wood, 0, 0.96, -0.01);
+  addBox(g, 1.0, 0.04, 0.54, wood, 0, 0.48, -0.01);
+  addBox(g, 0.12, 0.06, 0.12, dark, -0.44, 0.0, 0.22);
+  addBox(g, 0.12, 0.06, 0.12, dark, 0.44, 0.0, 0.22);
+  const leftDoor = new THREE.Group();
+  const rightDoor = new THREE.Group();
+  leftDoor.position.set(-0.5, 0, 0.315);
+  rightDoor.position.set(0.5, 0, 0.315);
+  g.add(leftDoor, rightDoor);
+  for (const [door, direction] of [[leftDoor, 1], [rightDoor, -1]]) {
+    const cx = direction * 0.24;
+    addBox(door, 0.48, 1.44, 0.045, light, cx, 0.84, 0.012);
+    addBox(door, 0.36, 0.5, 0.02, wood, cx, 1.18, 0.04);
+    addBox(door, 0.36, 0.5, 0.02, wood, cx, 0.62, 0.04);
+    addBox(door, 0.055, 0.18, 0.06, 0x2c2117, cx - direction * 0.13, 0.86, 0.055);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), getMat(0xd9bd74));
+    knob.position.set(cx - direction * 0.12, 0.86, 0.075);
+    door.add(knob);
+  }
+  mount.position.set(0, 1.25, -0.03);
+  g.add(mount);
+  g.userData.applyOpen = (amount) => {
+    leftDoor.rotation.y = -amount * 1.22;
+    rightDoor.rotation.y = amount * 1.22;
+  };
+  g.userData.height = 1.66;
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
 }
 
 function buildItemModel(type) {

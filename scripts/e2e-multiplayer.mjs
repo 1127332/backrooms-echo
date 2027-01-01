@@ -154,6 +154,7 @@ async function pickup(page, playerId, type, index = 0) {
   }
   assert.equal(room.items.find((entry) => entry.id === item.id).taken, true, `pickup ${type} should reach the server`);
   console.log(`picked ${type}`, item.id);
+  return item;
 }
 
 async function drivePuzzle(page, puzzle) {
@@ -375,6 +376,30 @@ try {
   assert.equal((await pageInfo(guestPage)).remoteCount, 1);
   console.log('both clients entered level 0');
 
+  // v1.17: the host opens a drawer and auto-collects the item. The guest must
+  // receive the opened container, then keep the now-open empty furniture after
+  // the item disappears from the interactable list.
+  room.players.get(hostId).spawnProtection = 9999;
+  const foundItem = await pickup(hostPage, hostId, 'almond');
+  await guestPage.waitForFunction(
+    (id) => {
+      const app = window.__backrooms;
+      const mesh = app.game.itemMeshes.get(id);
+      return Boolean(mesh && mesh.taken && mesh.container?.opened && !app.game.items.some((entry) => entry.id === id));
+    },
+    foundItem.id,
+    { timeout: 5000 },
+  );
+  const guestContainer = await guestPage.evaluate((id) => {
+    const mesh = window.__backrooms.game.itemMeshes.get(id);
+    return { style: mesh?.container?.style, opened: mesh?.opened, taken: mesh?.taken };
+  }, foundItem.id);
+  console.log('drawer open/pickup synced to guest:', JSON.stringify({ id: foundItem.id, ...guestContainer }));
+  assert.equal(guestContainer.opened, true);
+  assert.equal(guestContainer.taken, true);
+  assert.ok(guestContainer.style);
+  await hostPage.bringToFront();
+
   await makeGuestVisibleInFront();
   await hostPage.bringToFront();
   await hostPage.waitForFunction(() => {
@@ -504,6 +529,85 @@ try {
   const spectatorCamera = await pageInfo(hostPage);
   assert.equal(room.phase, 'playing');
   await shot(hostPage, 'game-coop-dead');
+  // v1.17: an observer camera may pull in, but must never end up outside the
+  // map/inside a wall. Reproduce the worst case synchronously: a teammate
+  // standing against the west wall and facing east, so the third-person offset
+  // behind them would be outside the map.
+  const spectatorCheck = await hostPage.evaluate(() => {
+    const { game } = window.__backrooms;
+    const map = game.map;
+    const size = map.size;
+    const centerX = (1 + 0.5 - size / 2) * 4;
+    const centerZ = (1 + 0.5 - size / 2) * 4;
+    const target = {
+      x: centerX - (2 - 0.42 - 0.02),
+      z: centerZ,
+      yaw: Math.PI / 2,
+      pitch: 0,
+    };
+    const saved = game.spectateTarget;
+    game.spectateTarget = target;
+    game._updateCamera(0.016);
+    const view = { ...game.view };
+    const cellX = Math.floor(view.x / 4 + size / 2);
+    const cellZ = Math.floor(view.z / 4 + size / 2);
+    const cameraCell = map.grid[cellZ]?.[cellX];
+    let blockedSamples = 0;
+    const steps = Math.max(1, Math.ceil(Math.hypot(view.x - target.x, view.z - target.z) / 0.22));
+    for (let i = 1; i < steps; i += 1) {
+      const t = i / steps;
+      const sx = Math.floor((target.x + (view.x - target.x) * t) / 4 + size / 2);
+      const sz = Math.floor((target.z + (view.z - target.z) * t) / 4 + size / 2);
+      if (map.grid[sz]?.[sx] !== 0) blockedSamples += 1;
+    }
+    const half = (size * 4) / 2;
+    game.spectateTarget = saved;
+    return {
+      view,
+      target,
+      inside: view.x > -half && view.x < half && view.z > -half && view.z < half,
+      cameraCell,
+      blockedSamples,
+      spectating: window.__backrooms.game.getHudState().spectating,
+    };
+  });
+  assert.equal(spectatorCheck.inside, true, 'the observer camera must stay inside the map');
+  assert.equal(spectatorCheck.cameraCell, 0, 'the observer camera must never be placed inside a wall');
+  assert.equal(spectatorCheck.blockedSamples, 0, 'no wall may sit between the teammate and the observer camera');
+  assert.ok(Math.hypot(spectatorCheck.view.x - spectatorCheck.target.x, spectatorCheck.view.z - spectatorCheck.target.z) < 0.01, 'with every offset blocked the camera falls back to the teammate');
+  assert.equal(spectatorCheck.spectating, true);
+
+  // Hallucinations belong to a living, low-sanity player. A dead observer must
+  // not hear low-sanity pulses (the old bug passed its frozen sanity=0 to the
+  // audio fear mix) and the HUD sanity bar is hidden.
+  await hostPage.bringToFront();
+  await hostPage.evaluate(async () => {
+    const app = window.__backrooms;
+    await app.audio.ctx?.resume();
+    app.game.self.sanity = 0;
+    app.audio.lowSanityClock = 0;
+    app.__spectatePulsesBefore = app.audio.lowSanityPulses;
+  });
+  await sleep(6800);
+  const observerFx = await hostPage.evaluate(() => {
+    const app = window.__backrooms;
+    const vitals = document.querySelector('.vitals');
+    return {
+      sanity: app.game.self.sanity,
+      spectating: app.game.getHudState().spectating,
+      pulsesBefore: app.__spectatePulsesBefore,
+      pulsesAfter: app.audio.lowSanityPulses,
+      hallucinating: document.body.classList.contains('is-hallucinating'),
+      vitalsVisibility: vitals ? getComputedStyle(vitals).visibility : null,
+      audioState: app.audio.ctx?.state,
+    };
+  });
+  assert.equal(observerFx.spectating, true);
+  assert.equal(observerFx.audioState, 'running');
+  assert.equal(observerFx.pulsesAfter, observerFx.pulsesBefore, 'a spectating corpse must not trigger low-sanity audio pulses');
+  assert.equal(observerFx.hallucinating, false, 'the low-sanity visual layer must be cleared for spectators');
+  assert.equal(observerFx.vitalsVisibility, 'hidden', 'the dead observer should not see a frozen sanity meter');
+  console.log('spectator camera/hallucination checks:', JSON.stringify({ spectatorCheck, observerFx }));
   await guestPage.waitForFunction(
     (id) => window.__backrooms.game.getHudState().team.some((member) => member.id === id && member.alive === false),
     hostId,

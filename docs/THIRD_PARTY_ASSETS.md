@@ -11,4 +11,13 @@
 
 Original asset SHA-256 (fly.png): `50c2c3b4229f4a91d7506686b61a76937ce4b83821da86730f9638fca7246587`.
 
+## Level ! music (user-supplied)
+
+- **Asset**: `Level!音乐.mp3`, supplied by the project owner from `C:\Users\ZhuanZ1\Desktop\Level!音乐.mp3` on 2027-01-01.
+- **Bundled copy**: `assets/level-bang.mp3` (byte-identical, 8,022,779 bytes).
+- **SHA-256**: `e2b0acd3ed85f60f2eee7ed1475b4398bb718524cf97dd94935eec9d11ebc541`.
+- **Format**: MP3, stereo, 44.1 kHz, 320 kbps, 200.517 s. Vite emits it as a content-hashed standalone asset (`assets/level-bang-<hash>.mp3`) that the web build loads lazily only when Level ! starts. `scripts/build-single.mjs` embeds the same bytes as a data URL inside the offline `play.html` / `后室回声_双击即玩.html` copies so single-file offline play still needs no network.
+- **Rights**: this is a user-provided track, not an asset extracted from the Bilibili reference video by the developers. The project owner is responsible for confirming that they have the rights to redistribute it; it is not covered by the project's code license. Remove `assets/level-bang.mp3`, the import in `src/audio.js` and the Level ! music wiring if redistribution is not permitted.
+- **Attribution / provenance**: no artist, album or release metadata from the file is assumed. The desktop filename and content are the only source of provenance recorded here.
+
 No other third-party art/audio/font files are bundled. Runtime code dependencies remain Three.js (MIT) and ws (MIT); see package metadata for build tooling.

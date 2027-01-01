@@ -14,14 +14,25 @@ for (const file of [standalonePath, playPath, distIndexPath]) {
   assert.ok(fs.existsSync(file), `Missing built file: ${file}. Run npm run build first.`);
 }
 const standaloneHtml = fs.readFileSync(standalonePath, 'utf8');
+const distHtml = fs.readFileSync(distIndexPath, 'utf8');
 assert.equal(/<script\b[^>]*\bsrc=/i.test(standaloneHtml), false, 'standalone HTML must not load external scripts');
 assert.equal(/<link\b[^>]*\brel=["']stylesheet["']/i.test(standaloneHtml), false, 'standalone HTML must not load external stylesheets');
 assert.ok(standaloneHtml.includes('<style>') && standaloneHtml.includes('<script type="module">'));
+assert.ok(standaloneHtml.includes('data:audio/mpeg;base64,'), 'offline HTML must embed the Level ! MP3');
 assert.equal(standaloneHtml.includes('DEV_FILE_REDIRECT_START'), false);
 assert.equal(fs.readFileSync(playPath, 'utf8'), standaloneHtml, 'play.html should match the standalone build');
-assert.equal(fs.readFileSync(distIndexPath, 'utf8'), standaloneHtml, 'server dist/index.html should match the standalone build');
+// v1.17: the web build keeps the 8 MB track external so the landing page
+// stays ~1 MB; only entering Level ! fetches the cached MP3 asset.
+assert.notEqual(distHtml, standaloneHtml, 'web and offline builds must differ in how the Level ! MP3 is supplied');
+assert.equal(/<script\b[^>]*\bsrc=/i.test(distHtml), false, 'web HTML must still inline its script');
+assert.equal(/<link\b[^>]*\brel=["']stylesheet["']/i.test(distHtml), false, 'web HTML must still inline its stylesheet');
+const lazyAudio = distHtml.match(/(?:\.\/)?assets\/level-bang-[A-Za-z0-9_-]+\.mp3/);
+assert.ok(lazyAudio, 'web HTML should reference the emitted Level ! MP3 asset lazily');
+const audioAssetPath = path.join(path.dirname(distIndexPath), lazyAudio[0].replace(/^\.\//, ''));
+assert.ok(fs.existsSync(audioAssetPath), 'the emitted Level ! MP3 asset must exist next to dist/index.html');
+assert.equal(fs.readFileSync(audioAssetPath).length, 8022779, 'the emitted MP3 must be the full 8,022,779-byte user track');
 assert.ok(fs.readFileSync(sourceIndexPath, 'utf8').includes('DEV_FILE_REDIRECT_START'), 'source index keeps the file:// redirect for development');
-console.log('standalone build check: inline CSS + module JS, no external script/style references');
+console.log(`build check: web HTML ${(Buffer.byteLength(distHtml, 'utf8') / 1024).toFixed(1)} kB + lazy ${lazyAudio[0]} (${fs.statSync(audioAssetPath).size} bytes); offline HTML ${(Buffer.byteLength(standaloneHtml, 'utf8') / 1024).toFixed(1)} kB with embedded audio`);
 
 // Prefer the user's actual default browser (Edge on this machine), then Chrome.
 const browserCandidates = [

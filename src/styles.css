@@ -6041,6 +6041,9 @@ body.is-spectating #crosshair,
 body.is-spectating #interact-prompt,
 body.is-spectating .hotbar,
 body.is-spectating .compass-wrap { opacity: .25; pointer-events: none; }
+/* A dead observer no longer has a sanity meter or hallucinations. Hide the
+   corpse's frozen vitals so "0 · 崩溃" is not mistaken for an active state. */
+body.is-spectating .vitals { opacity: 0; visibility: hidden; pointer-events: none; }
 .hallucination-layer {
   position: fixed;
   inset: 0;

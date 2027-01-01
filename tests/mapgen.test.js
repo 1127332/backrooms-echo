@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CELL, LEVELS, levelSeed } from '../shared/config.js';
+import { CELL, CONTAINER_INFO, LEVELS, levelSeed } from '../shared/config.js';
 import {
   cellToWorld,
   findPath,
@@ -101,12 +101,34 @@ test('cell/world conversions round-trip and line-of-sight respects walls', () =>
   assert.deepEqual(cell, { x: 5, z: 7 });
   assert.equal(hasLineOfSight(map.grid, pos.x, pos.z, pos.x, pos.z), true);
   assert.equal(isWalkableWorld(map.grid, 10000, 10000), false);
-  assert.equal(isWalkableWorld(map.grid, 0, 0), false);
+  const border = cellToWorld(0, 0, map.size);
+  assert.equal(isWalkableWorld(map.grid, border.x, border.z), false);
   assert.ok(CELL * 0.5 > 0);
   const rand = mulberry32(7);
   const values = Array.from({ length: 4 }, () => rand());
   assert.ok(values.every((v) => v >= 0 && v < 1));
   assert.deepEqual(Array.from({ length: 4 }, mulberry32(7)), values);
+});
+
+test('every pickup is stored in a wall-backed furniture container, never floating', () => {
+  for (let levelIndex = 0; levelIndex < LEVELS.length; levelIndex += 1) {
+    const map = generateMap(0xc0ffee, levelIndex);
+    assert.ok(map.items.length > 0, `L${levelIndex} should have pickups`);
+    for (const item of map.items) {
+      const label = `L${levelIndex} ${item.id} ${item.type}`;
+      assert.ok(item.container, `${label} must have a container`);
+      assert.ok(CONTAINER_INFO[item.container.style], `${label} should use a known furniture style`);
+      assert.equal(item.x, item.container.x);
+      assert.equal(item.z, item.container.z);
+      const wallCellX = item.cellX + item.container.wallX;
+      const wallCellZ = item.cellZ + item.container.wallZ;
+      assert.equal(map.grid[wallCellZ]?.[wallCellX], 1, `${label} must back onto a wall`);
+      const center = cellToWorld(item.cellX, item.cellZ, map.size);
+      const fromCenter = Math.hypot(item.x - center.x, item.z - center.z);
+      assert.ok(fromCenter > 1.0, `${label} should be against the wall, not floating in the middle of the room`);
+      assert.ok(fromCenter < CELL / 2 - 0.2, `${label} should stay inside its floor cell`);
+    }
+  }
 });
 
 test('the five late-wing levels use genuinely different floor-plan families', () => {

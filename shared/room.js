@@ -1,5 +1,6 @@
 import {
   CELL,
+  CONTAINER_INFO,
   INVENTORY_TYPES,
   ITEM_CAP,
   ITEM_INFO,
@@ -252,7 +253,12 @@ export class Room {
         if (map.grid[z][x] === 0) this.floorCells.push({ x, z });
       }
     }
-    this.items = map.items.map((item) => ({ ...item, taken: false, takenBy: null }));
+    this.items = map.items.map((item) => ({
+      ...item,
+      taken: false,
+      takenBy: null,
+      container: item.container ? { ...item.container, opened: false } : null,
+    }));
     this.tasks = (map.tasks ?? []).map((task) => ({ ...task, done: false, doneBy: null }));
     this.sideDoors = map.sideDoors ?? [];
     this.slides = [];
@@ -427,7 +433,14 @@ export class Room {
   }
 
   _publicItem(item) {
-    return { id: item.id, type: item.type, x: item.x, z: item.z, taken: item.taken };
+    return {
+      id: item.id,
+      type: item.type,
+      x: item.x,
+      z: item.z,
+      taken: item.taken,
+      container: item.container ? { ...item.container, opened: Boolean(item.container.opened) } : null,
+    };
   }
 
   _taskSummary() {
@@ -637,6 +650,10 @@ export class Room {
       return;
     }
 
+    if (message.t === 'openContainer') {
+      this._openContainer(player, message.itemId);
+      return;
+    }
     if (message.t === 'pickup') {
       this._tryPickup(player, message.itemId);
       return;
@@ -675,6 +692,11 @@ export class Room {
       this._toast(player.id, '再靠近一点', 'muted');
       return;
     }
+    if (item.container && !item.container.opened) {
+      const containerInfo = CONTAINER_INFO[item.container.style] ?? CONTAINER_INFO.cabinet;
+      this._toast(player.id, `先${containerInfo.verb}`, 'warn');
+      return;
+    }
     const info = ITEM_INFO[item.type];
     if (!info) return;
     if (!info.objective && player.inv[item.type] >= ITEM_CAP) {
@@ -705,6 +727,29 @@ export class Room {
     if (item.type === 'keycard') suffix = '（门禁已解除）';
     this._toast(player.id, `获得 ${info.name}${suffix}`, info.objective ? 'objective' : 'good');
     void becamePowered;
+    this._sendSnapshots();
+  }
+
+  _openContainer(player, itemId) {
+    if (!player.alive) return;
+    const item = this.items.find((entry) => entry.id === itemId);
+    if (!item || item.taken || !item.container || item.container.opened) return;
+    const distance = Math.hypot(player.x - item.x, player.z - item.z);
+    if (distance > PLAYER.INTERACT_RANGE) {
+      this._toast(player.id, '再靠近一点', 'muted');
+      return;
+    }
+    item.container.opened = true;
+    this._event({
+      kind: 'containerOpen',
+      playerId: player.id,
+      playerName: player.name,
+      itemId: item.id,
+      itemType: item.type,
+      container: item.container.style,
+      x: item.container.x,
+      z: item.container.z,
+    });
     this._sendSnapshots();
   }
 

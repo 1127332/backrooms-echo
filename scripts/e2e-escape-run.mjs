@@ -29,6 +29,30 @@ try {
     const app = window.__backrooms;
     return app.state.screen === 'playing' && app.game.mode === 'playing' && app.game.level === 7 && app.game.controlActive;
   });
+  await page.waitForFunction(() => {
+    const audio = window.__backrooms.audio;
+    return Boolean(audio.levelMusic) && audio.levelMusic.readyState >= 1 && Number.isFinite(audio.levelMusic.duration) && !audio.levelMusic.paused && audio._levelMusicActive;
+  }, null, { timeout: 15000 });
+  const music = await page.evaluate(() => {
+    const audio = window.__backrooms.audio;
+    return {
+      duration: audio.levelMusic.duration,
+      paused: audio.levelMusic.paused,
+      loop: audio.levelMusic.loop,
+      currentTime: audio.levelMusic.currentTime,
+      active: audio._levelMusicActive,
+      failed: audio._levelMusicFailed,
+      routed: Boolean(audio.levelMusicSource),
+      alarm: Boolean(audio._alarmActive),
+    };
+  });
+  console.log('Level ! music:', JSON.stringify(music));
+  assert.ok(Math.abs(music.duration - 200.517) < 0.25, `Level ! music should be the 200.5 s user track, got ${music.duration}`);
+  assert.equal(music.loop, true, 'the Level ! track loops if the player falls behind the 3:20 target');
+  assert.equal(music.paused, false, 'Level ! music should be playing in the run');
+  assert.equal(music.failed, false, 'the real Level ! track must not fall back to the synthesized alarm');
+  assert.equal(music.alarm, false, 'the synthesized klaxon must be silent while the real track plays');
+  assert.equal(music.routed, true, 'Level ! music should run through the game master bus so the mute button works');
 
   const route = await page.evaluate(() => {
     const room = window.__backrooms.state.session.room;
@@ -69,8 +93,12 @@ try {
   let passed = false;
   let exitReady = false;
   let history = [];
+  let lostAdrenaline = 0;
   const startedAt = Date.now();
-  while (Date.now() - startedAt < 40000) {
+  // The corridor is now sized to the 200.5 s track (1,164 m at 5.8 m/s), so
+  // this end-to-end run legitimately needs more than three minutes of real
+  // sprinting. The previous 37-cell/20-second corridor needed only 40 s.
+  while (Date.now() - startedAt < 285000) {
     const info = await page.evaluate(() => {
       const app = window.__backrooms;
       const room = app.state.session.room;
@@ -99,6 +127,7 @@ try {
     }
     assert.equal(info.screen, 'playing', `the runner must stay in the run (screen=${info.screen})`);
     assert.equal(info.alive, true, `the runner died before reaching the exit: ${JSON.stringify(info)}`);
+    if (Date.now() - startedAt > 500 && !info.chased) lostAdrenaline += 1;
     history.push({ t: Date.now() - startedAt, x: Math.round(info.x * 10) / 10, hp: info.hp, stamina: Math.round(info.stamina), chased: info.chased });
     if (history.length > 25) history.shift();
     while (waypoint < route.waypoints.length - 1) {
@@ -135,6 +164,7 @@ try {
   }
   console.log('Level ! sprint result:', JSON.stringify({ passed, seconds: ((Date.now() - startedAt) / 1000).toFixed(1), tail: history.slice(-4) }));
   assert.equal(passed, true, 'a clean Shift+W sprint along the route must reach the exit before the horde catches the player');
+  assert.equal(lostAdrenaline, 0, 'Level ! must keep the infinite-stamina chase state for the entire run');
 
   const survivors = await page.evaluate(() => {
     const app = window.__backrooms;
@@ -144,6 +174,8 @@ try {
   });
   console.log('after Level !:', JSON.stringify(survivors));
   assert.ok(survivors.hp > 0, 'the runner should still be alive after reaching the next level');
+  await page.waitForFunction(() => window.__backrooms.audio.levelMusic?.paused === true, null, { timeout: 5000 });
+  console.log('Level ! music stopped after exit');
   assert.deepEqual(errors, []);
   console.log('E2E_ESCAPE_RUN_OK');
 } finally {

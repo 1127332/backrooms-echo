@@ -1,4 +1,4 @@
-import { CELL, FINAL_MAIN_INDEX, ITEM_INFO, LEVELS, PLAYER, TASK_INFO, WALL_HEIGHT } from '../shared/config.js';
+import { CELL, CONTAINER_INFO, FINAL_MAIN_INDEX, ITEM_INFO, LEVELS, PLAYER, TASK_INFO, WALL_HEIGHT } from '../shared/config.js';
 import {
   cellToWorld,
   generateMap,
@@ -7,6 +7,7 @@ import {
   mulberry32,
   worldToCell,
 } from '../shared/mapgen.js';
+import { resolveSpectatorCamera } from '../shared/spectator.js';
 import {
   THEME_LOOKS,
   buildShadeLut,
@@ -19,11 +20,25 @@ import { VoxelDreamRenderer } from './voxel3d.js';
 import { EntityMotion, INTERPOLATION_DELAY_MS } from './net-smoothing.js';
 
 const TAU = Math.PI * 2;
-const QUALITY_BUDGETS = { low: 42000, medium: 64000, high: 108000 };
+// v1.17: maps are about twice as large in area. The Canvas 2D fallback is
+// software-rasterised, so its internal pixel budgets were lowered to keep the
+// low-spec frame floor even on a CPU-throttled / busy laptop. WebGL quality is
+// unaffected (it uses the separate PROFILES in voxel3d.js).
+const QUALITY_BUDGETS = { low: 28000, medium: 42000, high: 76000 };
 const QUALITY_LABELS = { low: '低配', medium: '均衡', high: '清晰' };
 const QUALITY_ORDER = ['low', 'medium', 'high'];
 const HFOV = (80 * Math.PI) / 180;
 const MAX_VERTICAL_TAN = Math.tan((84 * Math.PI) / 180 / 2);
+// Canvas fallback sizes/heights for the searchable item containers.
+const CONTAINER_VIEW = {
+  // The pixel sprites keep transparent headroom, so worldH covers the full
+  // 36 px texture while widthScale compensates for the resulting aspect ratio.
+  drawer: { worldH: 1.97, widthScale: 0.76, yOffset: 0, itemFootY: 0.48, itemH: 0.36 },
+  locker: { worldH: 2.1, widthScale: 0.58, yOffset: 0, itemFootY: 0.9, itemH: 0.4 },
+  cabinet: { worldH: 2.05, widthScale: 0.81, yOffset: 0, itemFootY: 0.98, itemH: 0.38 },
+  medcabinet: { worldH: 0.92, widthScale: 1.35, yOffset: 1.0, itemFootY: 1.26, itemH: 0.34 },
+  crate: { worldH: 1.35, widthScale: 1.22, yOffset: 0, itemFootY: 0.4, itemH: 0.3 },
+};
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const damp = (current, target, lambda, dt) => target + (current - target) * Math.exp(-lambda * dt);
@@ -752,7 +767,10 @@ export class Game {
     this.serverPhase = 'playing';
     this.team = [];
     this.hostId = null;
-    this.items = (message.items ?? []).map((item) => ({ ...item }));
+    const incomingItems = message.items ?? [];
+    this.items = incomingItems
+      .filter((item) => !item.taken)
+      .map((item) => ({ ...item, container: item.container ? { ...item.container } : null }));
     this.tasks = (message.tasks ?? []).map((task) => ({ ...task, done: Boolean(task.done) }));
     this.slides = (message.slides ?? []).map((slide) => ({ ...slide }));
     this.slideVotes = { ...(message.slideVotes ?? {}) };
@@ -766,8 +784,10 @@ export class Game {
     this.explored = new Uint8Array(map.size * map.size);
     this.minimapCell = '';
     this._applyTheme(info.theme);
-    this.items.forEach((item, index) => {
-      if (!item.taken) this._createItemMesh(item, index);
+    // Containers remain in the world after their item is taken (open and
+    // empty), so late joiners need a mesh for already-looted containers too.
+    incomingItems.forEach((item, index) => {
+      if (!item.taken || item.container) this._createItemMesh(item, index);
     });
     this.door = this._createDoorState(map.exit, Boolean(this.objectives.powered));
     this._prepareWorldExtras();
@@ -827,12 +847,34 @@ export class Game {
       x: item.x,
       z: item.z,
       phase: (index * 1.73 + (item.x + item.z) * 0.11) % TAU,
+      container: item.container ? { ...item.container, opened: Boolean(item.container.opened) } : null,
+      opened: Boolean(item.container?.opened),
+      taken: Boolean(item.taken),
     });
   }
 
   hideItem(itemId) {
-    this.itemMeshes.delete(itemId);
+    const mesh = this.itemMeshes.get(itemId);
+    if (mesh?.container) {
+      // Keep the opened furniture visible after its contents are taken.
+      mesh.taken = true;
+      mesh.opened = true;
+      mesh.container = { ...mesh.container, opened: true };
+    } else {
+      this.itemMeshes.delete(itemId);
+    }
     this.items = this.items.filter((item) => item.id !== itemId);
+  }
+
+  openContainer(itemId) {
+    const item = this.items.find((entry) => entry.id === itemId);
+    if (item?.container) item.container = { ...item.container, opened: true };
+    const mesh = this.itemMeshes.get(itemId);
+    if (mesh?.container) {
+      mesh.opened = true;
+      mesh.container = { ...mesh.container, opened: true };
+    }
+    this._hudHint = null;
   }
 
   _setDoorPowered(powered) {
@@ -971,10 +1013,27 @@ export class Game {
       if (changed && this.voxel) this.voxel.levelKey = '';
     }
     if (Array.isArray(message.items)) {
-      for (const item of message.items) {
-        if (item.taken) this.hideItem(item.id);
+      const liveIds = new Set();
+      for (const incoming of message.items) {
+        if (incoming.taken) {
+          this.hideItem(incoming.id);
+          continue;
+        }
+        liveIds.add(incoming.id);
+        let local = this.items.find((entry) => entry.id === incoming.id);
+        if (!local) {
+          local = { ...incoming, container: incoming.container ? { ...incoming.container } : null };
+          this.items.push(local);
+        } else if (incoming.container) {
+          local.container = { ...incoming.container };
+        }
+        const mesh = this.itemMeshes.get(incoming.id);
+        if (mesh && incoming.container) {
+          mesh.container = { ...incoming.container };
+          mesh.opened = Boolean(incoming.container.opened);
+        }
       }
-      this.items = message.items.filter((item) => !item.taken);
+      this.items = this.items.filter((item) => liveIds.has(item.id));
     }
     const me = message.players?.find((player) => player.id === this.selfId);
     if (me) this.self.alive = me.alive && !this.dead;
@@ -1145,7 +1204,11 @@ export class Game {
     }
     const item = this._nearbyItem();
     if (item) {
-      this.callbacks.send?.({ t: 'pickup', itemId: item.id });
+      if (item.container && !item.container.opened) {
+        this.callbacks.send?.({ t: 'openContainer', itemId: item.id });
+      } else {
+        this.callbacks.send?.({ t: 'pickup', itemId: item.id });
+      }
       return;
     }
     const slide = this._nearbySlide();
@@ -1194,6 +1257,16 @@ export class Game {
     const item = this._nearbyItem();
     if (item) {
       const info = ITEM_INFO[item.type];
+      if (item.container && !item.container.opened) {
+        const container = CONTAINER_INFO[item.container.style] ?? CONTAINER_INFO.cabinet;
+        return {
+          key: 'E',
+          verb: container.verb,
+          name: container.name,
+          detail: container.detail,
+          locked: false,
+        };
+      }
       return {
         key: 'E',
         verb: '拾取',
@@ -1341,7 +1414,8 @@ export class Game {
       team: this.team,
       hostId: this.hostId,
       exhausted: this.local.exhausted,
-      sanityLow: this.self.sanity < 35,
+      spectating: Boolean(this.spectateTarget) && (!this.self.alive || this.dead),
+      sanityLow: !this.spectateTarget && this.self.sanity < 35,
       heading: -this.local.yaw,
       quality: this.quality,
     };
@@ -1399,6 +1473,12 @@ export class Game {
     if (!this.monsterMeshes) return false;
     for (const monster of this.monsterMeshes.values()) {
       if (monster.hidden || monster.mode !== 'chase') continue;
+      // Level ! is one continuous flight from the horde, even when the pack
+      // temporarily falls farther behind than the 28 m hunting radius. Keeping
+      // the adrenaline state on for the whole run removes the stop-start
+      // stamina rubber band and keeps the level duration close to the 3:20
+      // track (and matches the dossier's "体力在追击中无限").
+      if (this.levelInfo?.escapeRun) return true;
       const distance = Math.hypot(monster.target.x - this.local.x, monster.target.z - this.local.z);
       if (distance < 28) return true;
     }
@@ -1578,19 +1658,11 @@ export class Game {
     if (this.spectateTarget) {
       const target = this.spectateTarget;
       const yaw = target.yaw ?? 0;
-      let distance = 2.9;
-      let camX = target.x - Math.sin(yaw) * distance;
-      let camZ = target.z - Math.cos(yaw) * distance;
-      for (const candidate of [2.9, 2.3, 1.7, 1.1]) {
-        const tx = target.x - Math.sin(yaw) * candidate;
-        const tz = target.z - Math.cos(yaw) * candidate;
-        if (this.map && isWalkableWorld(this.map.grid, tx, tz, PLAYER.RADIUS * 0.6)) {
-          distance = candidate;
-          camX = tx;
-          camZ = tz;
-          break;
-        }
-      }
+      // Wall-safe third-person camera. Falls back to the teammate's own
+      // position so the observer can never be left inside/outside a wall.
+      const camera = resolveSpectatorCamera(this.map, target);
+      const camX = camera.x;
+      const camZ = camera.z;
       this.view = {
         x: camX,
         z: camZ,
@@ -1659,9 +1731,12 @@ export class Game {
     }
     const healthFear = clamp(1 - (this.self.hp + this.self.sanity * 0.4) / 100, 0, 1) * 0.5;
     threat = Math.max(threat, healthFear);
+    const observing = Boolean(this.spectateTarget) || this.dead || !this.self.alive;
     this.audio.update(dt, {
-      threat: this.self.alive && !this.dead ? threat : 0,
-      sanity: this.self.alive ? this.self.sanity : 0,
+      threat: !observing ? threat : 0,
+      // Never pass a dead observer's 0 sanity into the fear/heartbeat mix: it
+      // would make the spectator hear low-sanity whispers and pulses forever.
+      sanity: !observing ? this.self.sanity : 100,
     });
   }
 
@@ -2056,6 +2131,29 @@ export class Game {
     }
     for (const item of this.itemMeshes.values()) {
       const info = ITEM_INFO[item.type] ?? ITEM_INFO.almond;
+      if (item.container) {
+        const view = CONTAINER_VIEW[item.container.style] ?? CONTAINER_VIEW.drawer;
+        addSprite(
+          item.container.x,
+          item.container.z,
+          getSpriteTexture(`container:${item.container.style}`, { open: Boolean(item.opened) }),
+          view.worldH,
+          view.widthScale,
+          view.yOffset,
+          { bias: -0.02, kind: 'container' },
+        );
+        if (item.opened && !item.taken) {
+          addSprite(item.x, item.z, getSpriteTexture('glow', { color: info.color }), view.itemH * 1.7, 1, view.itemFootY - 0.06, {
+            bias: 0.02,
+            kind: 'glow',
+          });
+          addSprite(item.x, item.z, getSpriteTexture(`item:${item.type}`), view.itemH, 1, view.itemFootY, {
+            bias: 0.03,
+            kind: 'item',
+          });
+        }
+        continue;
+      }
       const bob = Math.sin(time * 1.8 + item.phase) * 0.075;
       const baseY = 0.48 + bob;
       addSprite(item.x, item.z, getSpriteTexture('glow', { color: info.color }), 0.95, 1, baseY - 0.475, { bias: 0.04, kind: 'glow' });

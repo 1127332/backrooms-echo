@@ -1,10 +1,12 @@
+import levelBangMusicUrl from '../assets/level-bang.mp3?url';
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
 /**
- * Fully synthesized soundscape: no audio files are required.
- * Every sound is built from Web Audio oscillators and filtered noise.
+ * Procedural soundscape, plus the user's Level! track embedded in the build.
+ * All other sounds are built from Web Audio oscillators and filtered noise.
  */
 export class AudioEngine {
   constructor() {
@@ -22,7 +24,14 @@ export class AudioEngine {
     this.whisperClock = 2.5;
     this.creakClock = 6;
     this.lowSanityClock = 4;
+    this.lowSanityPulses = 0;
     this._unlocked = false;
+    this.levelMusic = null;
+    this.levelMusicGain = null;
+    this.levelMusicSource = null;
+    this._levelMusicResetPending = false;
+    this._levelMusicActive = false;
+    this._levelMusicFailed = false;
   }
 
   get available() {
@@ -64,6 +73,7 @@ export class AudioEngine {
 
   setMuted(muted) {
     this.muted = Boolean(muted);
+    if (this.levelMusic && !this.levelMusicSource) this.levelMusic.muted = this.muted;
     if (!this.master || !this.ctx) return;
     this.master.gain.cancelScheduledValues(this.ctx.currentTime);
     this.master.gain.setTargetAtTime(this.muted ? 0 : 0.78, this.ctx.currentTime, 0.04);
@@ -210,6 +220,101 @@ export class AudioEngine {
     }
   }
 
+  _ensureLevelMusic() {
+    if (this.levelMusic) return this.levelMusic;
+    if (!levelBangMusicUrl || typeof Audio === 'undefined') {
+      this._levelMusicFailed = true;
+      return null;
+    }
+    try {
+      const element = new Audio(levelBangMusicUrl);
+      element.preload = 'auto';
+      element.loop = true;
+      element.addEventListener('error', () => {
+        this._levelMusicFailed = true;
+        this._levelMusicActive = false;
+        console.warn('[audio] Level ! music failed to load; using the synthesized alarm instead.');
+      });
+      this.levelMusic = element;
+      this._connectLevelMusic();
+      return element;
+    } catch {
+      this._levelMusicFailed = true;
+      return null;
+    }
+  }
+
+  _connectLevelMusic() {
+    if (!this.levelMusic || this.levelMusicSource || !this.ctx || !this.master) return;
+    try {
+      const source = this.ctx.createMediaElementSource(this.levelMusic);
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.62;
+      source.connect(gain);
+      gain.connect(this.master);
+      this.levelMusicSource = source;
+      this.levelMusicGain = gain;
+    } catch {
+      // Fall back to the element's own volume if Web Audio routing is blocked.
+      this.levelMusic.volume = 0.62;
+      this.levelMusic.muted = this.muted;
+    }
+  }
+
+  // Called once when a level event is loaded. Only Level ! (music: level-bang)
+  // owns this track; every other level stops and rewinds it.
+  enterLevelMusic(enabled) {
+    if (!enabled) {
+      this.stopLevelMusic();
+      return;
+    }
+    this._levelMusicFailed = false;
+    this._levelMusicResetPending = true;
+    this._levelMusicActive = false;
+    const element = this._ensureLevelMusic();
+    if (element) {
+      element.pause();
+      try { element.currentTime = 0; } catch { /* not loaded yet */ }
+    }
+  }
+
+  stopLevelMusic() {
+    this._levelMusicActive = false;
+    this._levelMusicResetPending = false;
+    if (!this.levelMusic) return;
+    this.levelMusic.pause();
+    try { this.levelMusic.currentTime = 0; } catch { /* not loaded yet */ }
+  }
+
+  // Tick-driven play/pause. Returns true when the real track is available;
+  // main.js only falls back to the synthesized klaxon if this returns false.
+  setLevelMusicActive(active) {
+    if (!active) {
+      this._levelMusicActive = false;
+      if (this.levelMusic && !this.levelMusic.paused) this.levelMusic.pause();
+      return false;
+    }
+    const element = this._ensureLevelMusic();
+    if (!element || this._levelMusicFailed) return false;
+    this._connectLevelMusic();
+    if (this._levelMusicResetPending) {
+      try { element.currentTime = 0; } catch { /* not loaded yet */ }
+      this._levelMusicResetPending = false;
+    }
+    if (element.paused) {
+      this.resume();
+      const play = element.play();
+      if (play?.catch) {
+        play.catch(() => {
+          this._levelMusicActive = false;
+          this._levelMusicFailed = true;
+        });
+      }
+    }
+    this._levelMusicActive = true;
+    return !this._levelMusicFailed;
+  }
+
   _tone({ freq, endFreq = freq, type = 'sine', duration = 0.12, gain = 0.05, delay = 0, attack = 0.008 }) {
     if (!this.ctx) return;
     const ctx = this.ctx;
@@ -292,6 +397,33 @@ export class AudioEngine {
     } else {
       this._tone({ freq: 330, endFreq: 495, type: 'triangle', duration: 0.1, gain: 0.04 });
       this._tone({ freq: 660, endFreq: 660, type: 'sine', duration: 0.09, gain: 0.03, delay: 0.07 });
+    }
+  }
+
+  containerOpen(style = 'drawer', intensity = 1) {
+    const gain = clamp(intensity, 0, 1);
+    if (gain < 0.03) return;
+    if (style === 'drawer') {
+      // Wooden rollers, then a soft hollow pop as the drawer reaches its stop.
+      this._noiseBurst({ duration: 0.32, gain: 0.055 * gain, type: 'bandpass', freq: 520, endFreq: 280, q: 1.1, attack: 0.02 });
+      this._tone({ freq: 142, endFreq: 108, type: 'triangle', duration: 0.28, gain: 0.032 * gain, attack: 0.02 });
+      this._tone({ freq: 196, endFreq: 176, type: 'sine', duration: 0.09, gain: 0.03 * gain, delay: 0.27 });
+    } else if (style === 'locker' || style === 'medcabinet') {
+      // Metal latch, hinge squeak and the door swinging clear of the frame.
+      this._tone({ freq: 920, endFreq: 620, type: 'square', duration: 0.06, gain: 0.022 * gain });
+      this._noiseBurst({ duration: 0.35, gain: 0.045 * gain, type: 'highpass', freq: 1900, endFreq: 900, q: 1.2, delay: 0.05, attack: 0.02 });
+      this._tone({ freq: 328, endFreq: 384, type: 'sawtooth', duration: 0.36, gain: 0.018 * gain, delay: 0.06, attack: 0.06 });
+      this._tone({ freq: 108, endFreq: 92, type: 'triangle', duration: 0.16, gain: 0.028 * gain, delay: 0.32 });
+    } else if (style === 'crate') {
+      // Wooden lid levering open.
+      this._noiseBurst({ duration: 0.42, gain: 0.062 * gain, type: 'bandpass', freq: 420, endFreq: 210, q: 1.4, attack: 0.03 });
+      this._tone({ freq: 126, endFreq: 86, type: 'sawtooth', duration: 0.34, gain: 0.034 * gain, attack: 0.03 });
+      this._tone({ freq: 74, endFreq: 61, type: 'sine', duration: 0.2, gain: 0.035 * gain, delay: 0.35 });
+    } else {
+      // Wooden cabinet doors.
+      this._noiseBurst({ duration: 0.38, gain: 0.05 * gain, type: 'bandpass', freq: 500, endFreq: 260, q: 1.2, attack: 0.025 });
+      this._tone({ freq: 154, endFreq: 112, type: 'triangle', duration: 0.3, gain: 0.032 * gain, attack: 0.03 });
+      this._tone({ freq: 216, endFreq: 184, type: 'sine', duration: 0.12, gain: 0.024 * gain, delay: 0.3 });
     }
   }
 
@@ -547,6 +679,7 @@ export class AudioEngine {
     this.lowSanityClock -= dt;
     if (fear > 0.05 && this.lowSanityClock <= 0) {
       this.lowSanityClock = 5.5 - fear * 3;
+      this.lowSanityPulses += 1;
       this._tone({ freq: 880 + Math.random() * 240, endFreq: 620 + Math.random() * 200, type: 'sine', duration: 1.8, gain: 0.012 + fear * 0.025, attack: 0.45 });
       this._tone({ freq: 932, endFreq: 680, type: 'sine', duration: 2.1, gain: 0.008 + fear * 0.018, attack: 0.5, delay: 0.16 });
       this._noiseBurst({ duration: 1.2, gain: 0.018 + fear * 0.035, type: 'bandpass', freq: 1900, endFreq: 1200, q: 4, attack: 0.5, delay: 0.25 });

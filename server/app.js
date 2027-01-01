@@ -22,6 +22,9 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.map': 'application/json; charset=utf-8',
@@ -166,13 +169,50 @@ export function createGameServer({
       }
       const ext = path.extname(filePath).toLowerCase();
       const isAsset = pathname.startsWith('/assets/');
-      res.writeHead(200, {
+      const headers = {
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-        'Content-Length': stat.size,
         'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'Accept-Ranges': 'bytes',
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'same-origin',
-      });
+      };
+      // v1.17: the Level ! MP3 is a real media asset. Audio elements issue
+      // Range requests for seeking/looping; support single byte ranges and
+      // send the proper MIME type instead of octet-stream.
+      const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range.trim() : '';
+      if (rangeHeader) {
+        const range = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+        let start = 0;
+        let end = stat.size - 1;
+        let valid = Boolean(range) && stat.size > 0;
+        if (valid) {
+          if (range[1] === '' && range[2] !== '') {
+            const suffixLength = Number(range[2]);
+            start = Math.max(0, stat.size - suffixLength);
+          } else {
+            start = Number(range[1]);
+            if (range[2] !== '') end = Math.min(stat.size - 1, Number(range[2]));
+          }
+          valid = Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < stat.size;
+        }
+        if (!valid) {
+          res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stat.size}`, 'Content-Length': 0 });
+          res.end();
+          return;
+        }
+        res.writeHead(206, {
+          ...headers,
+          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+          'Content-Length': end - start + 1,
+        });
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
+        fs.createReadStream(filePath, { start, end }).pipe(res);
+        return;
+      }
+      res.writeHead(200, { ...headers, 'Content-Length': stat.size });
       if (req.method === 'HEAD') {
         res.end();
         return;

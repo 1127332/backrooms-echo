@@ -205,8 +205,13 @@ function carveParking(size, rand) {
 // planter beds arranged like a working conservatory.
 function carveGreenhouse(size, rand) {
   const grid = carveOpenHall(size);
-  const columns = [3, 8, 14, 19].filter((x) => x + 1 < size - 2);
-  const rows = [3, 6, 17, 20].filter((z) => z + 1 < size - 2);
+  // v1.17: derive the planter banks from the map size so larger greenhouses
+  // fill the whole hall instead of leaving the added floor empty.
+  const columns = [];
+  for (let x = 3; x + 2 < size - 2; x += 6) columns.push(x);
+  const rows = [3, 6, size - 8, size - 5]
+    .filter((z, index, list) => z >= 3 && z + 1 < size - 2 && list.indexOf(z) === index)
+    .sort((a, b) => a - b);
   for (const bz of rows) {
     for (const bx of columns) {
       if (rand() < 0.86) {
@@ -229,12 +234,19 @@ function carveAirport(size) {
   // Check-in spur from the (1,1) arrival desk to the top-left of the loop.
   clearRect(grid, 1, 1, 4, 1);
   clearRect(grid, 4, 1, 1, 3);
-  // Gate lounges punched into the central core from every side.
-  for (const center of [8, Math.floor(size / 2), size - 9]) {
+  // Gate lounges punched into the central core from every side. v1.17 spreads
+  // more gates over the enlarged hall so the extra floor is not an empty core.
+  const topBottomCenters = [0.2, 0.32, 0.44, 0.56, 0.68, 0.8]
+    .map((fraction) => Math.round(size * fraction))
+    .filter((value, index, list) => list.indexOf(value) === index);
+  for (const center of topBottomCenters) {
     clearRect(grid, center - 1, 5, 3, 3);
     clearRect(grid, center - 1, size - 8, 3, 3);
   }
-  for (const center of [9, 15, Math.floor(size * 0.72)]) {
+  const sideCenters = [0.2, 0.35, 0.5, 0.65, 0.8]
+    .map((fraction) => Math.round(size * fraction))
+    .filter((value, index, list) => list.indexOf(value) === index);
+  for (const center of sideCenters) {
     clearRect(grid, 5, center - 1, 3, 3);
     clearRect(grid, size - 8, center - 1, 3, 3);
   }
@@ -249,17 +261,18 @@ function carveCinema(size) {
   clearRect(grid, 1, mid, size - 2, 2); // east-west foyer
   clearRect(grid, mid, 1, 2, size - 2); // north-south foyer
   clearRect(grid, 1, 1, mid + 1, 1); // arrival corridor to the north foyer
+  const hall = 7;
   const halls = [
     [4, 5],
-    [size - 10, 5],
-    [4, size - 11],
-    [size - 10, size - 11],
+    [size - hall - 3, 5],
+    [4, size - hall - 6],
+    [size - hall - 3, size - hall - 6],
   ];
   for (const [hx, hz] of halls) {
-    clearRect(grid, hx, hz, 6, 6);
+    clearRect(grid, hx, hz, hall, hall);
     const sx = hx + 2;
-    clearRect(grid, sx, hz + 6, 2, Math.max(1, mid - (hz + 6)));
-    if (hz + 6 > mid + 1) clearRect(grid, sx, mid + 2, 2, hz + 6 - (mid + 2));
+    clearRect(grid, sx, hz + hall, 2, Math.max(1, mid - (hz + hall)));
+    if (hz + hall > mid + 1) clearRect(grid, sx, mid + 2, 2, hz + hall - (mid + 2));
   }
   return grid;
 }
@@ -268,11 +281,18 @@ function carveCinema(size) {
 // north-south staff spine, with side wards opened off both sides of the spine.
 function carveWard(size) {
   const grid = walledGrid(size);
-  for (const z of [4, 12, 20]) clearRect(grid, 1, z, size - 2, 2);
+  // Three long wards linked by the staff spine. Side wards hang off the first
+  // two long wards and the extra columns repeat across wider maps.
+  const wardRows = [4, Math.floor(size / 2), size - 7]
+    .filter((z, index, list) => z > 2 && z + 1 < size - 2 && list.indexOf(z) === index)
+    .sort((a, b) => a - b);
+  for (const z of wardRows) clearRect(grid, 1, z, size - 2, 2);
   clearRect(grid, 6, 1, 2, size - 2);
   clearRect(grid, 1, 1, 6, 1); // arrival corridor into the staff spine
-  for (const z of [6, 14]) {
-    for (const x of [10, 16, 22]) clearRect(grid, x, z, 4, 6);
+  for (let i = 0; i < wardRows.length - 1; i += 1) {
+    const z = wardRows[i] + 2;
+    if (z + 5 >= wardRows[i + 1]) continue;
+    for (let x = 10; x + 3 < size - 2; x += 6) clearRect(grid, x, z, 4, 6);
     clearRect(grid, 1, z, 4, 6);
     clearRect(grid, 4, z + 2, 2, 2);
   }
@@ -289,18 +309,21 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
   let sideDoors = [];
   let escapeObstacles = [];
   if (config.escapeRun) {
-    // Level ! v1.13.1 — a true single-cell hospital corridor: one 4 m wide,
-    // 140 m long straight red hallway with side rooms, ceiling EXIT signs,
-    // gurneys/carts half-blocking the lane and a real elevator at the far end.
+    // Level ! v1.17 — a single-cell hospital corridor sized to the user's
+    // 200.5 s Level ! track: 300 cells minus the two border walls, a 7-cell
+    // start offset and the far exit cell give 1,164 m of running. At the
+    // 5.8 m/s sprint speed that is 200.7 s, matching the song.
     grid = walledGrid(size);
     const center = Math.floor(size / 2);
     for (let x = 1; x <= size - 2; x += 1) grid[center][x] = 0;
     // Service spur from the canonical (1,1) spawn cell into the corridor.
     for (let x = 1; x <= 4; x += 1) grid[1][x] = 0;
     for (let z = 1; z <= center; z += 1) grid[z][4] = 0;
-    // Four side rooms: two on each side of the straight corridor. Door cells
-    // stay walled until opened. Exactly one door (random, seeded) is marked X.
-    const roomStartsX = [6, 23];
+    // Side rooms spread along the full run. Door cells stay walled until
+    // opened. Exactly one door (random, seeded) is marked X.
+    const roomStartsX = [0.08, 0.31, 0.55, 0.79]
+      .map((fraction) => Math.max(6, Math.min(size - 8, Math.round(size * fraction))))
+      .filter((value, index, list) => list.indexOf(value) === index);
     const definitions = [];
     for (const rx of roomStartsX) {
       definitions.push({ roomX: rx, roomZ: center - 5, doorX: rx + 2, doorZ: center - 1, doorVertical: -1, target: 'north' });
@@ -328,8 +351,20 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     // Obstacles are physics rectangles inside the 4 m corridor (not grid
     // blocks — a full cell would seal the only lane). Each covers one side,
     // leaving ~2 m to squeeze past; gurney / bed / medicine cart silhouettes
-    // are also built in Voxel.
-    const obstacleCells = [11, 14, 17, 20, 23, 26, 29, 32];
+    // are built in Voxel. Repeat them along the whole 1.16 km course, keeping
+    // door approaches clear.
+    const doorCells = new Set(definitions.map((definition) => definition.doorX));
+    const obstacleCells = [];
+    for (let x = 11; x <= size - 8; x += 5) {
+      let nearDoor = false;
+      for (const doorX of doorCells) {
+        if (Math.abs(x - doorX) <= 1) {
+          nearDoor = true;
+          break;
+        }
+      }
+      if (!nearDoor) obstacleCells.push(x);
+    }
     const kinds = ['bed', 'gurney', 'cart'];
     escapeObstacles = obstacleCells.map((cellX, index) => {
       const world = cellToWorld(cellX, center, size);
@@ -417,11 +452,15 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
   const chosen = [];
   const minDistObjective = Math.max(4, Math.floor(size * 0.2));
 
-  function pickCell(minDist, spacing, preferDeadEnd = false) {
+  function pickCell(minDist, spacing, preferDeadEnd = false, requireWall = false) {
     for (let attemptSpacing = spacing; attemptSpacing >= 0; attemptSpacing -= 2) {
       const pool = floorCells.filter((cell) => {
         if (cell.dist < minDist) return false;
         if (used.has(`${cell.x},${cell.z}`)) return false;
+        if (requireWall) {
+          const againstWall = DIRS.some(([dx, dz]) => isWallAt(grid, cell.x + dx, cell.z + dz));
+          if (!againstWall) return false;
+        }
         if (attemptSpacing > 0) {
           for (const other of chosen) {
             if (Math.abs(other.x - cell.x) + Math.abs(other.z - cell.z) < attemptSpacing) return false;
@@ -439,20 +478,53 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
 
   const items = [];
   let serial = 0;
+  const containerStyles = {
+    lobby: 'drawer',
+    warehouse: 'locker',
+    pool: 'locker',
+    courtyard: 'crate',
+    carnival: 'crate',
+    fun: 'cabinet',
+    office: 'drawer',
+    run: 'medcabinet',
+    mall: 'drawer',
+    parking: 'locker',
+    greenhouse: 'crate',
+    airport: 'locker',
+    cinema: 'cabinet',
+    ward: 'medcabinet',
+    redroom: 'crate',
+  };
+  const containerDepths = { drawer: 0.62, locker: 0.56, cabinet: 0.58, medcabinet: 0.3, crate: 0.66 };
   function addItem(type, minDist, spacing, preferDeadEnd = false) {
-    const cell = pickCell(minDist, spacing, preferDeadEnd);
+    // Every item must sit against a wall inside a searchable container, never
+    // floating in the middle of the corridor.
+    const cell = pickCell(minDist, spacing, preferDeadEnd, true);
     if (!cell) return;
     used.add(`${cell.x},${cell.z}`);
     chosen.push(cell);
     const pos = cellToWorld(cell.x, cell.z, size);
-    const jitter = 0.55;
+    const walls = DIRS.filter(([dx, dz]) => isWallAt(grid, cell.x + dx, cell.z + dz));
+    const wall = walls[Math.floor(rand() * walls.length)] ?? [0, -1];
+    const style = containerStyles[config.theme] ?? 'drawer';
+    const inset = CELL / 2 - 0.25 - (containerDepths[style] ?? 0.58) / 2;
+    const alongJitter = (rand() - 0.5) * 0.5;
+    const x = pos.x + wall[0] * inset + (wall[0] === 0 ? alongJitter : 0);
+    const z = pos.z + wall[1] * inset + (wall[1] === 0 ? alongJitter : 0);
     items.push({
       id: `i${serial++}`,
       type,
-      x: pos.x + (rand() * 2 - 1) * jitter,
-      z: pos.z + (rand() * 2 - 1) * jitter,
+      x,
+      z,
       cellX: cell.x,
       cellZ: cell.z,
+      container: {
+        style,
+        x,
+        z,
+        wallX: wall[0],
+        wallZ: wall[1],
+      },
     });
   }
 
