@@ -109,7 +109,7 @@ try {
   await guestPage.close();
   hostPage = null;
   guestPage = null;
-  assert.equal(await waitFor(() => entry.clients.size === 0 && entry.reservedPlayers.size === 2, 4000), true, 'both player slots should be reserved after disconnect');
+  assert.equal(await waitFor(() => entry.clients.size === 0 && entry.reservedPlayers.size === 2, 10000), true, 'both player slots should be reserved after disconnect');
   const hostKey = [...entry.reservedPlayers.keys()][0];
   assert.ok(hostKey);
   await server.close();

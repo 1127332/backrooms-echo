@@ -234,3 +234,67 @@ test('v1.19 online rooms autosave to disk and resume with the same player keys a
   assert.equal(loaded.room.players.has(guestWelcome.id), false);
   assert.equal(loaded.reservedPlayers.size, 0);
 });
+
+test('v1.19 a player who was away while the party advanced levels rejoins alive at the new level start', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'backrooms-save-level-'));
+  let server = null;
+  const clients = [];
+  t.after(async () => {
+    for (const client of clients) {
+      try {
+        client.ws.terminate();
+      } catch {
+        // ignore
+      }
+    }
+    await server?.close().catch(() => {});
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  server = createGameServer({ port: 0, host: '127.0.0.1', persist: true, saveDir: dir, autosaveMs: 5000 });
+  const address = await server.start();
+  const wsUrl = `ws://127.0.0.1:${address.port}/ws`;
+  const host = await openClient(wsUrl);
+  const guest = await openClient(wsUrl);
+  clients.push(guest);
+  host.send({ t: 'create', name: '房主', playerKey: 'away-host-1234' });
+  const hostWelcome = await host.waitFor((message) => message.t === 'welcome');
+  const roomInfo = await host.waitFor((message) => message.t === 'room');
+  const code = roomInfo.code;
+  guest.send({ t: 'join', name: '访客', code, playerKey: 'staying-guest-5678' });
+  const guestWelcome = await guest.waitFor((message) => message.t === 'welcome');
+  await host.waitFor((message) => message.t === 'room' && message.players.length === 2);
+  host.send({ t: 'start' });
+  await host.waitFor((message) => message.t === 'level');
+  await guest.waitFor((message) => message.t === 'level');
+  const entry = server.rooms.get(code);
+  const room = entry.room;
+  const hostPlayer = room.players.get(hostWelcome.id);
+  hostPlayer.inv.almond = 2;
+  hostPlayer.spawnProtection = 0;
+  hostPlayer.hp = 0;
+  hostPlayer.alive = false;
+  host.ws.close();
+  assert.equal(await waitFor(() => !room.players.has(hostWelcome.id) && entry.reservedPlayers.has('away-host-1234')), true);
+  // The rest of the party advances while the host is away.
+  room.level = 1;
+  room._loadLevel(false);
+  assert.equal(room.level, 1);
+  assert.equal(room.players.has(guestWelcome.id), true);
+  assert.equal(entry.reservedPlayers.get('away-host-1234').savedLevel, 0);
+
+  const host2 = await openClient(wsUrl);
+  clients.push(host2);
+  host2.send({ t: 'join', name: '房主', code, playerKey: 'away-host-1234' });
+  const host2Welcome = await host2.waitFor((message) => message.t === 'welcome');
+  const host2Level = await host2.waitFor((message) => message.t === 'level');
+  assert.equal(host2Level.level, 1);
+  const resumed = room.players.get(host2Welcome.id);
+  assert.ok(resumed);
+  assert.equal(resumed.alive, true, 'a level transition revives an absent player');
+  assert.equal(resumed.hp, 100);
+  assert.equal(resumed.sanity, 100);
+  assert.equal(resumed.inv.almond, 2, 'inventory still carries over');
+  assert.ok(Math.abs(resumed.x - room.map.start.x) < 0.001, 'an old-level position is not reused on the new map');
+  assert.ok(Math.abs(resumed.z - room.map.start.z) < 0.001);
+  assert.equal(resumed.savedLevel, 1);
+});

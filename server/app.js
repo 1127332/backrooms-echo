@@ -125,10 +125,14 @@ export function createGameServer({
         const entry = { room: null, clients: new Map(), reservedPlayers: new Map(), lastSavedAt: 0 };
         entry.room = restoreRoom(record, makeTransport(entry));
         for (const player of [...entry.room.players.values()]) {
-          if (player?.resumeKey) entry.reservedPlayers.set(player.resumeKey, player);
+          if (player?.resumeKey) {
+            player.savedLevel = entry.room.level;
+            entry.reservedPlayers.set(player.resumeKey, player);
+          }
         }
         for (const player of record.reservedPlayers ?? []) {
           if (player?.resumeKey && !entry.reservedPlayers.has(player.resumeKey)) {
+            if (player.savedLevel === undefined) player.savedLevel = entry.room.level;
             entry.reservedPlayers.set(player.resumeKey, player);
           }
         }
@@ -200,6 +204,28 @@ export function createGameServer({
     slot.crouching = false;
     slot.wantFlash = false;
     slot.flash = false;
+    // If the party advanced to another level while this player was away,
+    // bring them in the same way a level transition treats a present player:
+    // alive, full vitals, at the new level start, inventory kept. Restoring
+    // their old coordinates would put them inside the new map's geometry.
+    if (room.phase === 'playing' && slot.savedLevel !== undefined && slot.savedLevel !== room.level) {
+      const start = room.map.start;
+      slot.x = start.x;
+      slot.z = start.z;
+      slot.yaw = start.yaw;
+      slot.pitch = 0;
+      slot.lookX = Math.sin(start.yaw);
+      slot.lookZ = Math.cos(start.yaw);
+      slot.hp = 100;
+      slot.sanity = 100;
+      slot.battery = 100;
+      slot.alive = true;
+      slot.spawnProtection = 2.2;
+      slot._threat = false;
+      slot.hallucinationTimer = 7;
+      slot.phaseCooldown = 0;
+    }
+    slot.savedLevel = room.level;
     room.players.set(ws.id, slot);
     if (!room.hostId) room.hostId = ws.id;
     sendJson(ws, { t: 'welcome', id: ws.id, code: room.code, resumed: true });
@@ -238,7 +264,10 @@ export function createGameServer({
       // The room stays alive without this player. Their full state becomes a
       // resume slot so the same browser can rejoin later (even after reboot).
       const saved = room.detachPlayer(ws.id);
-      if (saved?.resumeKey) entry.reservedPlayers.set(saved.resumeKey, saved);
+      if (saved?.resumeKey) {
+        saved.savedLevel = room.level;
+        entry.reservedPlayers.set(saved.resumeKey, saved);
+      }
       saveEntry(entry);
       if (!entry.clients.size && !entry.reservedPlayers.size) {
         rooms.delete(room.code);

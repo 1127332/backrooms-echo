@@ -150,4 +150,4 @@ npm run public
 - **部署注意**：`saves/` 不进入交付 ZIP、Git 或 Docker 镜像（已忽略）。如果用 Docker、Render、Railway 等临时/无状态实例，务必把 `saves/` 挂到持久卷，否则容器重启或重新部署后存档会丢失。**请勿把 `saves/` 发给别人**：其中包含房间码、玩家名、状态和本地玩家身份令牌。
 - **发布方式**：本机执行 `npm run build` 并重启 8787 服务后生效；Funnel 地址不变。若更新时已有进行中的旧版本房间，重启会丢弃旧进程内存里的房间（旧版本没有存档逻辑），建议等房间结束或提醒玩家。
 - **玩家侧获取**：刷新页面（Ctrl+F5）后档案卡显示 `PROTOTYPE v1.19.0`。本机 v1.19.0 更新后，进行中的新房间才会自动存档；同一浏览器才能继续原角色。
-- **验证**：`npm test` 60/60；`scripts/e2e-save.mjs` 通过（单人/联机、服务器重启恢复）；`e2e-multiplayer.mjs` 复跑通过。日志见 `docs/VERIFICATION_v1.19.0.md`。
+- **验证**：`npm test` 61/61；`scripts/e2e-save.mjs` 通过（单人/联机、服务器重启恢复、离线队友跨层后满状态复活）；`e2e-multiplayer.mjs` 复跑通过。日志见 `docs/VERIFICATION_v1.19.0.md`。
