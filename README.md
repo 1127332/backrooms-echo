@@ -5,9 +5,18 @@
 支持单人探索、1–6 人在线房间联机与手机触屏操作。无需下载客户端；除 Level ! 关卡音乐（用户提供的 MP3）外，所有方块贴图、像素模型与音效均由程序实时生成。
 
 > **当前固定公网入口（2027-01-01 启用，Tailscale Funnel）：<https://desktop-78mme3q.tail8be3c9.ts.net/>**
-> 把链接 + 房间码发给朋友即可异地联机；HTTPS/WSS 自动同源，不必填服务器地址。这台电脑需开机联网，Tailscale 与游戏服务均已设为登录自启（`scripts/ensure-game-server.ps1` + Startup 项）。已用两个独立浏览器经真实公网地址通过建房/加入并进入 L0 的实测（v1.14.0 日志 `docs/verification/live-public-funnel-v1.14.0.log`；v1.15.0 复测 `docs/verification/live-public-funnel-v1.15.0.log`；v1.16.0 复测 `docs/verification/live-public-funnel-v1.16.0.log`；v1.17.0 复测 `docs/verification/live-public-funnel-v1.17.0.log`）；v1.14.1 起同一地址继续使用；详细维护与限制见 `docs/DEPLOY_PUBLIC.md`。
+> 把链接 + 房间码发给朋友即可异地联机；HTTPS/WSS 自动同源，不必填服务器地址。这台电脑需开机联网，Tailscale 与游戏服务均已设为登录自启（`scripts/ensure-game-server.ps1` + Startup 项）。已用两个独立浏览器经真实公网地址通过建房/加入并进入 L0 的实测（v1.14.0 日志 `docs/verification/live-public-funnel-v1.14.0.log`；v1.15.0 复测 `docs/verification/live-public-funnel-v1.15.0.log`；v1.16.0 复测 `docs/verification/live-public-funnel-v1.16.0.log`；v1.17.0 复测 `docs/verification/live-public-funnel-v1.17.0.log`；v1.18.0 复测 `docs/verification/live-public-funnel-v1.18.0.log`）；v1.14.1 起同一地址继续使用；详细维护与限制见 `docs/DEPLOY_PUBLIC.md`。
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
+>
+> **v1.18.0（2027-01-01）：Level ! 真正追得上 + 单张全实体追猎图 + 红叉房笑魇不脱战 + 重开恢复模型**
+> - **Level ! 追击压迫感**：新增“持续追猎者”（`runChaser`）逻辑。初始十只尸潮（潜行者×2、派对客×6、剥皮者×1、肢丛×1）不再靠各自 3.95–5.18 m/s 的基础速度去追 5.8 m/s 的冲刺玩家，而是整段逃跑中始终锁定最近存活玩家，不受视距、视线、理智值和 4.2 秒警戒衰减影响；速度按与目标间距实时调整：落后时加速（上限 8.6 m/s），追近后贴着跑者身后约 6 m。模拟中开始约 9 秒即从 24 m 收紧到约 6.4 m 并整段保持，停步约 1 秒就会被压到攻击距离。真实键盘完整冲刺复测 **205.1–206.3 秒 / 100 HP / 全程 `chased=true`、体力 100**（最终构建为 206.3 秒），仍可通关。
+> - **一张全是实体的追猎图**：删掉 v1.13 的 CC0 单只幽灵贴图（`fly.png`、`src/chase-sprite-data.js`、`assets/thirdparty/dark_ghost_fly.png` 均已移除）。Level ! 初始尸潮不再每只显示一个幽灵公告板，而是由**一张 512×320、包含全部 11 类实体、三排共 33 个身影的原创像素图**代表（`src/textures.js` 的 `buildHordeSprite()`，全部由游戏自己的实体美术合成，无新增外部素材）。图以 4.0 m × 2.5 m 的单个公告板跟随尸潮质心、面向相机并带跑动起伏，正好填满 4 m 宽走廊；WebGL 与 Canvas 2D 后备共用同一张贴图数据。红叉房笑魇仍各自显示 3D 笑脸。
+> - **红叉房 6 只笑魇不再跑一会就放弃**：根因是旧笑魇 AI 只在视距/16 m 光照范围内更新目标，丢失后 4.2 秒 `alert` 归零便退回 idle。现在红叉门生成的 6 只笑魇同样标记为 `runChaser`，始终锁定最近存活玩家（无视距离与视线），速度落后时加速（上限 8.0 m/s），冲刺时跟在身后约 4–5 m；手电持续直照 1.55 秒仍可把它逼退 18 秒，机制保留。单测与浏览器回归都验证：跑出房间 8–12 秒后 6 只仍全部 chase，停下后约 1 秒逼近到 2 m 内并造成伤害。
+> - **重开本层后门/容器模型消失修复**：根因是 Voxel 渲染器只按 `level:seed:theme` 判断是否复用世界；重开同一层时三者都没变，于是沿用上一轮已经把侧门格挖开、跳过门模型的旧世界。现在 `Game.clearLevel()`（重开、全员阵亡自动重启、重进、预览）都会强制使缓存世界失效并重建，侧门、物资容器、怪物分组全部从新关卡状态重建。浏览器回归：打开红叉门后重开 Level !，8 扇侧门模型全部恢复（包括刚开过的那扇）、红叉门重新封闭、旧笑魇巢清空、再开门又生成 6 只；Level 0 把抽屉拿空后重开，抽屉恢复关闭、物品回归、可再次打开拾取。
+> - **踩空掉层调整**：同一局游戏（同一房间的一次开局）里掉进 Level ! 最多 **2 次**；达到 2 次后，每次踩空尝试的成功率从 **1.8% 降到 0.1%**，且这 0.1% 一旦命中一定进入 **L0.1 红室**，不会再进入 Level !。在特殊层内部不会连续触发掉层。重开本层不会重置这个次数；房主在大厅重新开局（或通关后再开一局）会重新获得 2 次 Level ! 额度。
+> - **验证**：`npm test` **58 / 58**（含新增“掉层最多 2 次 Level !、之后 0.1% 且只进 L0.1”回归）；全部 12 项 E2E 通过（WebGL、离线单文件、单人全流程、双人联机、客人入口、KillCam、低配 Canvas、Level ! 真实冲刺、v1.18 回归、Canvas 实体、触屏、离线文件连自定义服务器）；真实键盘冲刺 **205.1–206.3 秒 / 100 HP**，低配 Canvas 晚期层最终构建实测 **25.2–31.2 fps**（阈值 15）。双人联机首次尝试被“随机踩空掉进 Level !”打断、客人入口首次测试端口被系统占用，均为重跑通过；掉落调整后的最终构建已重跑全部回归；详见 `docs/VERIFICATION_v1.18.0.md`，日志在 `docs/verification/*-v1.18.0.log`，截图 `docs/screenshots/67-levelbang-horde-v118.png`、`docs/screenshots/68-horde-picture-v118.png`、`docs/screenshots/69-restart-regression-v118.png`、`docs/screenshots/70-canvas-horde-v118.png`。
+> - **获取新版**：刷新页面（Ctrl+F5）后主菜单档案卡显示 `PROTOTYPE v1.18.0`。公网地址仍为 <https://desktop-78mme3q.tail8be3c9.ts.net/>。
 >
 > **v1.17.0（2027-01-01）：更大的地图 + 观战修复 + Level ! 桌面音乐 + 家具内搜刮**
 > - **地图扩容**：常规关卡边长增加 8–10 格（32–40 m），面积约为原来的 1.8–2.1 倍；L0 为 35×35（140×140 m），L2 / L8 / L9 / L11 / L13 为 39×39，红室为 37×37。候机厅、午夜影院、晨雾温室和白夜医院的固定布局已按新尺寸重排，填满新增区域；maze / 停车场 / 方庭等本来就随尺寸生成的布局自动扩展。
@@ -49,7 +58,7 @@
 > **v1.13.2：新增 L0.1 红室 + 特殊层级移出主线 + 走路掉地板 + 房主重启本层**：
 > - **L0.1 红室**（新等级 `LEVELS[14]`）：暗红霉墙、暗房红灯、幽暗角落的**蘑菇簇 / 霉斑菌落 / 暗房灯**；与 L1 仓库同型的 27×27 迷宫、**无谜题、无任务、无敌对实体**，生存等级 3、环境“死区”、**无路可逃**（走到出口只会提示“无路可逃”，永远锁定；无出口可撤离）。主题 `redroom`：`textures.js` 的 `THEME_LOOKS.redroom` / `surfaceBuilders.redroom` / `THEME_PROPS.redroom`，`voxel3d.js` 的 `LOOKS.redroom` 和 `buildMushroomClusterModel / buildMoldColonyModel / buildDarkroomLampModel`；`Game._prepareWorldExtras` 为红室放 18 处主题布景并优先摆在墙角/死路。实拍 `61-red-room-explore.png`、`62-red-room-mushrooms.png`。入口：开发者面板的 **L0.1 红室** tab。
 > - **主线移出 L! 与红室**：`LEVELS[7].special=true`（显示 L!），红室 `special=true`；`MAIN_LEVELS` 只含 13 章（0–6 后直接 8–13），13 种谜题与最终胜利按这 13 层结算。暂停/开发者模式下仍可单独进入 L! 与红室；主线通关不再经过它们。特殊层出口/撞墙会返回掉落前的主层（`Room.returnMainLevel`）；从开发菜单直接开的 L! 返回随机主层；红室没有可用出口。滑梯随机转层只选主线层。
-> - **走路掉进危险层**：非特殊层中真实移动每 0.45 s 上报 `fall`；服务器 4 s 冷却、**1.8% 成功率**，成功后全队一起被随机传送到 `L! 或红室`（`_triggerFall / _enterSpecialLevel`）。在特殊层里不会再次触发。HUD event + 全队 toast + 记忆当前主层。
+> - **走路掉进危险层**：非特殊层中真实移动每 0.45 s 上报 `fall`；服务器 4 s 冷却、**1.8% 成功率**，成功后全队一起被随机传送到 `L! 或红室`（`_triggerFall / _enterSpecialLevel`）。在特殊层里不会再次触发。HUD event + 全队 toast + 记忆当前主层。（v1.18 起：同一局最多 2 次经踩空进入 Level !，之后概率降为 0.1% 且只进 L0.1 红室，见顶部 v1.18.0。）
 > - **房主「重启本层」按钮**：暂停面板新增 `重启本层`（联机仅房主可见/可用）。`{t:'restartLevel'}` → `_loadLevel(true)`，**层级不变**（L1 重启还是 L1，红室重启仍是红室），全员复活、HP/理智/电量回满、背包清空、关卡物资与实体全部按地图刷新（滑梯仍遵循一次性）；非房主被拒。保留原先“全员阵亡 2.4 s 自动重启当前层”和房主失败页重试。
 > - **最终验证**：`npm test` **35 / 35**（新增主线跳过特殊层/开发直开、红室无出口无实体、走路掉落全队进危险层、L! 出口回原主层、房主重启本层五组测试）；`npm run test:e2e` **8 套全过**；单人流改走新主线 13 层真实解谜到 victory；Level ! 真实冲刺 **22.7 s / 100 HP**。构建 JS 957.25 kB（gzip 275.6 kB），单文件 HTML 1056.6 kB；WebGL L0 34.9 fps，L9–L13 中位 32.3/36.3/37.7/41.1/44.2 fps；Canvas 备份 L9–L13 25.4/29.5/24.5/21.5/25.2 fps。证据：`docs/verification/*-v1.13.2.*`、`docs/VERIFICATION_v1.13.2.md`。
 > - **注意**：红室没有常驻字幕/任务，离开只能靠低概率撞墙/地板或房主重启（重启仍留在红室）/退出重进；若红室需要一条可预期的逃生路，请再告诉我想加什么。红室装饰在 Canvas 后备仍是树/草垛/垃圾桶的旧像素别名。
@@ -64,7 +73,7 @@
 > - **可自定义快捷键**：快捷道具默认改为 **1 杏仁水 / 2 电池 / 3 绷带 / 4 镇静剂 / 5 能量饮料**；暂停菜单「快捷键」可改绑 8 项动作（五种道具、手电 F、互动 E、雷达 M），冲突键互换，Esc 取消，保存到 `localStorage['backrooms.keybinds.v1']`，并可一键恢复默认。HUD 键帽与互动提示同步更新。
 > - **理智重做**：移除低理智暗中扣血。HUD 显示「清醒 ≥60 / 动摇 25–59 / 崩溃 <25」；崩溃时每 7–11 秒触发一次只发给本人的 `hallucination`（三种文字 + 全屏闪烁 + 合成低语/错步声，不造成伤害）。无威胁时理智恢复 0.6/s，手电开启时 1.15/s；杏仁水 / 镇静剂恢复不变。
 > - **Level ! 直线长廊**：取消 U 形回廊，改为 29×29 地图里的三格宽东西向长直道（(1,1) 经 L 形支路接入；玩家仍在第 7 格中道 +24 m 起跑）。x=10/14/18/22/26 处随机封住 2 条车道留 1 条绕行；左右各有 2 扇侧门（共 4 扇），打开前为实心门格。每种子随机一扇画着发光红 X；推开后房间内出现 **6 只笑魇**（普通侧门为空储物室）。Level ! 进行中循环播放两音合成**警笛**，暂停/离层即停。
-> - **追击贴图**：Level ! 的非笑魇追击者（潜行者/派对客/剥皮者/肢丛）统一改为四帧 CC0 像素幽灵 `fly.png` 公告板（`src/voxel3d.js` 的 `buildChaseBillboardModel` / `animateChaseBillboard`；内嵌 `src/chase-sprite-data.js`）；笑魇保留 3D 笑脸用于红叉门房间。来源 **Animated Creepy Ghost Sprite by ZaninDevelopers, OpenGameArt, CC0 1.0**：<https://opengameart.org/content/animated-creepy-ghost-sprite>，详见 `docs/THIRD_PARTY_ASSETS.md` 与原始文件 `assets/thirdparty/dark_ghost_fly.png`。截图：`54-level7-chase-sprites.png`、`55-level7-xdoor-closed.png`、`56-level7-xdoor-smilers.png`。
+> - **追击贴图**：Level ! 的非笑魇追击者（潜行者/派对客/剥皮者/肢丛）统一改为四帧 CC0 像素幽灵 `fly.png` 公告板（`src/voxel3d.js` 的 `buildChaseBillboardModel` / `animateChaseBillboard`；内嵌 `src/chase-sprite-data.js`）；笑魇保留 3D 笑脸用于红叉门房间。来源 **Animated Creepy Ghost Sprite by ZaninDevelopers, OpenGameArt, CC0 1.0**：<https://opengameart.org/content/animated-creepy-ghost-sprite>，详见 `docs/THIRD_PARTY_ASSETS.md` 与原始文件 `assets/thirdparty/dark_ghost_fly.png`。截图：`54-level7-chase-sprites.png`、`55-level7-xdoor-closed.png`、`56-level7-xdoor-smilers.png`。**（v1.18 已移除该单只幽灵贴图及其资产，Level ! 改为一张全实体追猎图；见顶部 v1.18.0。）**
 > - **多人机制**：① 联机阵亡且仍有活队友时自动进入**第三人称观战**（`#spectator-bar`，顶部显示观战对象；**Tab** 或点「切换视角」切换活着的队友；dead 结算页只在本局已无活人时出现）。② **全员阵亡**保留 failed 提示，但 2.4 秒后自动重启**当前层级**（level 不变；例：L1 重启 L1），不再是只能从头。③ **撞墙过层**：持续顶墙 ≥0.9 s 后客户端发 `phase`，服务端要求贴墙且每 3.2 s 最多一次、成功率 **2.5%**；成功进入下一层。④ 过层入口（撤离门 / 撞墙 / 滑梯）在 level 消息带 `entry`，雷达画金色菱形「切入点」；其他玩家在进入下一层时自动切入过层者 1.9 秒的第三人称视角再恢复。**设计取舍**：Room 仍是全队同层推进（未做队友留在旧层的分叉状态）。
 > - **滑梯**：每局第一次进入 **L1 仓库或 L2 泳池** 时随机放置 3 个滑梯（3D 塔楼+斜梯+光晕；雷达上彩点编号 1–3），本局只刷新一次。走到旁边按 E 投票；**必须所有活人投同一个**才结算。刷新时随机 1 个滑梯是陷阱：全票选中陷阱 → 处决所有活人并自动重开当前层；选其他滑梯 → 全队随机传送到另一层（≠当前层），滑梯清空并不再刷新。默认 `slidesUsed` 由房间开始/通关后新一局重置；团灭重开或离层不清除（仍是一次性）。
 > - **撤离点**：任务通关流程照旧；解锁后的出口提示统一为「进入撤离门 / 下一层电梯」，Level ! 尽头为门。
@@ -418,9 +427,9 @@ v1.11 把实体从两种扩充到 **七种**，并全部使用 `shared/room.js` 
 - **剥皮者（Skin-Stealer）**：`mode='disguised'` 时完全静止；进入 6.6 m 视线才 chase，5.08 m/s、30 伤害、7.5 秒后重新伪装。网络快照带 `disguised` 标志。
 - **无面者（Faceling）**：不造成生命 / 理智的直接攻击，`_updateFaceling` 在 10 m 内视线看到玩家会切 `stare` 并缓慢靠到 2.7 m；6.5 m 内 LOS 时每秒消耗 3.1 理智。它不会被算作“被追”，所以不会给玩家无限体力。
 - **菌形巨怪（Bacteria / Howler）**：12.8 m 视距（蹲伏 9.2 m）、4.12 m/s、32 伤害、alert 9 秒，噪音倍率 1.35；长着线束触须和竖口。
-- **肢丛（Clump）**：Level ! 专属。`relentless` 标记让 alert 不衰减，5.18 m/s、45 伤害、1.8 m 攻击距离；即便你切断视线，它也会一直走向你最后出现的位置。
+- **肢丛（Clump）**：Level ! 专属。`relentless` 标记让 alert 不衰减，基础 5.18 m/s、45 伤害、1.8 m 攻击距离；即便你切断视线，它也会一直走向你最后出现的位置。作为 v1.18 初始尸潮成员时速度改由追猎间距决定（见下）。
 
-Level ! 的出生点在走廊第 7 格（服务支路接入口前方 **24 m**），十只追击者按三列排在身后立即进入 chase；笑魇保留地图中的埋伏点。联机时队友在同一格附近横向错开。v1.17 把直廊扩至 300 格（1,164 m）、8 扇侧门和 54 个半幅障碍：真实键盘连续冲刺 **204.8 秒 / 100 HP** 抵达电梯（整段保持 `chased=true`、体力 100），站着不动仍会在 20 秒内被追上（单元测试分别验证）。按理论 5.8 m/s 直线速度约 200.7 秒，与 200.5 秒的桌面曲目对齐；旧版本的 3.2 m 出生点会让玩家在 5.18 m/s 的肢丛面前跑不掉，v1.12 已修复。
+Level ! 的出生点在走廊第 7 格（服务支路接入口前方 **24 m**），十只追击者按三列排在身后立即进入 chase；笑魇保留地图中的埋伏点。联机时队友在同一格附近横向错开。v1.17 把直廊扩至 300 格（1,164 m）、8 扇侧门和 54 个半幅障碍。v1.18 起这十只尸潮与红叉房 6 只笑魇都是“持续追猎者”（`runChaser`）：整段逃跑中始终锁定最近存活玩家，不会因距离、视线或 4.2 秒警戒衰减放弃；速度按与目标的间距实时调整——落后时加速（尸潮上限 8.6 m/s、笑魇上限 8.0 m/s），追近后尸潮贴着约 6 m、笑魇约 4.5 m。模拟中尸潮在 9 秒后位于身后约 6.4 m；停步约 1 秒就会被压进尸潮攻击距离，红叉房 6 只笑魇也会在停下后约 1 秒逼近 2 m。v1.18 的真实键盘完整冲刺复测 **205.1–206.3 秒 / 100 HP**，整段保持 `chased=true`、体力 100；按理论 5.8 m/s 直线速度约 200.7 秒，与 200.5 秒的桌面曲目对齐。站着不动仍会在 20 秒内被追上（单元测试单独验证）。旧版本的 3.2 m 出生点会让玩家在 5.18 m/s 的肢丛面前跑不掉，v1.12 已修复。
 
 ### 谜题终端
 

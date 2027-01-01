@@ -28,6 +28,15 @@ import { checkPuzzle } from './puzzles.js';
 // and interpolates it so a low update rate never becomes visible stepping.
 export const SNAPSHOT_INTERVAL = 0.05;
 
+// v1.18 floor-fall adjustment: a run may drop the party into Level ! at most
+// twice. After that the chance per 4 s fall attempt drops from 1.8% to 0.1%
+// and every successful roll goes to Red Room (L0.1), never to Level ! again.
+export const FLOOR_FALL_CHANCE = 0.018;
+export const FLOOR_FALL_LIMITED_CHANCE = 0.001;
+export const FLOOR_FALL_LEVEL_BANG_LIMIT = 2;
+const LEVEL_BANG_INDEX = LEVELS.findIndex((level) => level.escapeRun);
+const RED_ROOM_INDEX = LEVELS.findIndex((level) => level.noEscape);
+
 export const PLAYER_COLORS = [
   '#f2c14e',
   '#6ed4df',
@@ -50,6 +59,15 @@ const HOUND_CHASE_SPEED = 4.55;
 const SMILER_CHASE_SPEED = 2.95;
 const SMILER_BURN_TIME = 1.55;
 const SMILER_RETREAT_TIME = 18;
+// v1.18 relentless pursuit. Ordinary hunters are slower than a sprinting
+// player, so a straight run left the Level ! pack far behind and eventually
+// out of chase range. Relentless pursuers (the opening Level ! horde and the
+// red-X Smiler nest) are instead pulled toward the runner: they close fast
+// when far behind and settle a few metres off the shoulder when close.
+const RUN_CHASE_MAX_SPEED = 8.6;
+const SMILER_RUN_CHASE_MAX_SPEED = 8.0;
+const HORDE_SETTLE_GAP = 6.2;
+const SMILER_RUN_SETTLE_GAP = 4.6;
 
 // Per-entity stats. All except smiler / faceling move through the shared chaser
 // state machine (_updateChaser, historically named _updateHound).
@@ -118,6 +136,9 @@ export class Room {
     this.noEscape = false;
     this.returnMainLevel = null;
     this.fallCooldown = 0;
+    // Counts floor-fall entries into Level ! in this run. Resets on a fresh
+    // game start (and when a won run is started again), not on a level restart.
+    this.floorFallLevelBangCount = 0;
     this._createdAt = Date.now();
     this._lastSnapAt = 0;
   }
@@ -236,6 +257,7 @@ export class Room {
     this.pendingEntry = null;
     this.returnMainLevel = null;
     this.fallCooldown = 0;
+    this.floorFallLevelBangCount = 0;
     this._loadLevel(true);
     return true;
   }
@@ -341,6 +363,8 @@ export class Room {
         monster.alert = profile.relentless ? 999 : profile.alertTime;
         monster.repath = 0;
         monster.wait = 0;
+        monster.runChaser = true;
+        monster.horde = true;
         hordeSerial += 1;
       }
     }
@@ -407,6 +431,10 @@ export class Room {
     return {
       id: spawn.id ?? `m${index}`,
       type: spawn.type,
+      // runChaser: never loses the target because of range/LOS/alert decay.
+      // horde: one of the Level ! pack drawn as the single all-entity picture.
+      runChaser: Boolean(spawn.runChaser),
+      horde: Boolean(spawn.horde),
       x: spawn.x,
       z: spawn.z,
       yaw: spawn.yaw,
@@ -532,6 +560,8 @@ export class Room {
       hidden: monster.type === 'smiler' && monster.retreat > 0,
       stunned: monster.type === 'smiler' && monster.lit,
       disguised: monster.type === 'skinstealer' && monster.mode === 'disguised',
+      horde: Boolean(monster.horde),
+      runChaser: Boolean(monster.runChaser),
     };
   }
 
@@ -608,6 +638,7 @@ export class Room {
         this.entryInfo = null;
         this.pendingEntry = null;
         this.returnMainLevel = null;
+        this.floorFallLevelBangCount = 0;
         this._loadLevel(true);
       }
       return;
@@ -877,7 +908,14 @@ export class Room {
         const world = cellToWorld(Math.min(size - 2, cx), Math.min(size - 2, cz), size);
         this.monsters.push(
           this._createMonster(
-            { id: `trap-${door.id}-${index}`, type: 'smiler', x: world.x + 0.3 * (index % 2 ? 1 : -1), z: world.z, yaw: 0 },
+            {
+              id: `trap-${door.id}-${index}`,
+              type: 'smiler',
+              x: world.x + 0.3 * (index % 2 ? 1 : -1),
+              z: world.z,
+              yaw: 0,
+              runChaser: true,
+            },
             1000 + this.monsters.length,
           ),
         );
@@ -979,10 +1017,20 @@ export class Room {
     if (LEVELS[this.level]?.special) return;
     if (this.elapsed < (this.fallCooldown ?? 0)) return;
     this.fallCooldown = this.elapsed + 4.0;
-    // Low chance while walking: one attempt per 4 s has only 1.8% success.
-    if (this.aiRand() > 0.018) return;
-    const dangers = LEVELS.filter((level) => level.special).map((level) => level.index);
-    const dangerIndex = dangers[Math.floor(this.aiRand() * dangers.length)];
+    // Low chance while walking: one attempt per 4 s. Normally 1.8% with the
+    // destination chosen from the special levels; after two Level ! falls in
+    // this run it becomes 0.1% and always lands in Red Room (L0.1).
+    const limited = this.floorFallLevelBangCount >= FLOOR_FALL_LEVEL_BANG_LIMIT;
+    const chance = limited ? FLOOR_FALL_LIMITED_CHANCE : FLOOR_FALL_CHANCE;
+    if (this.aiRand() > chance) return;
+    let dangerIndex;
+    if (limited) {
+      dangerIndex = RED_ROOM_INDEX;
+    } else {
+      const dangers = LEVELS.filter((level) => level.special).map((level) => level.index);
+      dangerIndex = dangers[Math.floor(this.aiRand() * dangers.length)];
+    }
+    if (dangerIndex === LEVEL_BANG_INDEX) this.floorFallLevelBangCount += 1;
     this._event({ kind: 'floorFall', playerId: player.id, playerName: player.name, toLevel: dangerIndex });
     this._toastAll(`${player.name} 一脚踩空了地板——所有人一起掉进了 ${LEVELS[dangerIndex].subtitle}……`, 'danger');
     this._enterSpecialLevel(dangerIndex, 'fall', player.id);
@@ -1328,13 +1376,37 @@ export class Room {
     monster.yaw = Math.atan2(dx, dz);
   }
 
+  // Relentless pursuers only. Normal hunters keep their profile speeds and
+  // detection rules; this pacing applies to the Level ! pack and the red-X
+  // Smiler nest so they cannot be outrun forever.
+  _runChaserSpeed(monster, targetX, targetZ) {
+    const gap = Math.hypot(targetX - monster.x, targetZ - monster.z);
+    if (monster.type === 'smiler') {
+      const speed = PLAYER.SPRINT_SPEED + (gap - SMILER_RUN_SETTLE_GAP) * 0.8;
+      return clamp(speed, SMILER_CHASE_SPEED, SMILER_RUN_CHASE_MAX_SPEED);
+    }
+    const speed = PLAYER.SPRINT_SPEED + (gap - HORDE_SETTLE_GAP) * 0.6;
+    return clamp(speed, 0, RUN_CHASE_MAX_SPEED);
+  }
+
   _updateHound(hound, dt) {
     const profile = monsterProfile(hound.type) ?? MONSTER_PROFILES.hound;
     hound.attackCd = Math.max(0, hound.attackCd - dt);
     let detected = null;
     let bestDistance = Infinity;
     for (const player of this.players.values()) {
-      if (!player.alive || player.spawnProtection > 0) continue;
+      if (!player.alive) continue;
+      if (hound.runChaser) {
+        // Relentless: always knows where the nearest survivor is, even around
+        // a corner and after the ordinary alert window has expired.
+        const distance = Math.hypot(player.x - hound.x, player.z - hound.z);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          detected = player;
+        }
+        continue;
+      }
+      if (player.spawnProtection > 0) continue;
       const distance = Math.hypot(player.x - hound.x, player.z - hound.z);
       const los = hasLineOfSight(this.map.grid, hound.x, hound.z, player.x, player.z);
       let noise = 0.5 * profile.noiseScale;
@@ -1404,7 +1476,16 @@ export class Room {
           return;
         }
       }
-      this._moveMonsterToward(hound, targetX, targetZ, profile.chaseSpeed, dt, 0.35);
+      if (hound.runChaser && targetPlayer?.alive) {
+        // Hold at striking distance while the attack cooldown runs down
+        // instead of walking through the player.
+        const distance = Math.hypot(targetX - hound.x, targetZ - hound.z);
+        if (distance < profile.attackRange) return;
+      }
+      const speed = hound.runChaser
+        ? this._runChaserSpeed(hound, targetX, targetZ)
+        : profile.chaseSpeed;
+      this._moveMonsterToward(hound, targetX, targetZ, speed, dt, 0.35);
       return;
     }
 
@@ -1513,19 +1594,29 @@ export class Room {
     let nearest = null;
     let nearestDistance = Infinity;
     for (const player of this.players.values()) {
-      if (!player.alive || player.spawnProtection > 0) continue;
+      if (!player.alive) continue;
       const dx = smiler.x - player.x;
       const dz = smiler.z - player.z;
       const distance = Math.hypot(dx, dz);
-      if (distance > 16) continue;
-      const los = hasLineOfSight(this.map.grid, player.x, player.z, smiler.x, smiler.z);
-      if (!los) continue;
-      const dot = (player.lookX * dx + player.lookZ * dz) / Math.max(0.001, distance);
-      if (player.flash && player.battery > 0 && dot > 0.92 && !litBy) {
-        litBy = player;
+      if (player.spawnProtection <= 0 && distance <= 16) {
+        const los = hasLineOfSight(this.map.grid, player.x, player.z, smiler.x, smiler.z);
+        if (los) {
+          const dot = (player.lookX * dx + player.lookZ * dz) / Math.max(0.001, distance);
+          if (player.flash && player.battery > 0 && dot > 0.92 && !litBy) {
+            litBy = player;
+          }
+          if (!smiler.runChaser) {
+            const detectionRange = player.sanity < 45 ? 11 : 8.2;
+            if (distance < detectionRange && distance < nearestDistance) {
+              nearest = player;
+              nearestDistance = distance;
+            }
+          }
+        }
       }
-      const detectionRange = player.sanity < 45 ? 11 : 8.2;
-      if (distance < detectionRange && distance < nearestDistance) {
+      // The red-X nest never "loses" the player: it keeps tracking the nearest
+      // survivor regardless of range, line of sight or sanity.
+      if (smiler.runChaser && distance < nearestDistance) {
         nearest = player;
         nearestDistance = distance;
       }
@@ -1563,6 +1654,7 @@ export class Room {
       smiler.alert = 4.2;
       smiler.lastSeenX = nearest.x;
       smiler.lastSeenZ = nearest.z;
+      if (smiler.runChaser) nearest._threat = true;
     } else if (smiler.mode === 'chase') {
       smiler.alert -= dt;
       if (smiler.alert <= 0) {
@@ -1591,6 +1683,27 @@ export class Room {
       (smiler.targetId ? this.players.get(smiler.targetId) : null);
     const actualX = nearest && smiler.targetId === nearest.id ? nearest.x : smiler.lastSeenX;
     const actualZ = nearest && smiler.targetId === nearest.id ? nearest.z : smiler.lastSeenZ;
+    if (smiler.runChaser && target?.alive && nearest && smiler.targetId === nearest.id) {
+      const distance = Math.hypot(target.x - smiler.x, target.z - smiler.z);
+      if (distance < 2.05) {
+        if (smiler.attackCd <= 0 && hasLineOfSight(this.map.grid, smiler.x, smiler.z, target.x, target.z)) {
+          const hit = this._damagePlayer(target, 16, 22, 'smiler');
+          if (hit) {
+            smiler.attackCd = 1.55;
+            this._event({
+              kind: 'attack',
+              monsterId: smiler.id,
+              monsterType: 'smiler',
+              targetId: target.id,
+              damage: 16,
+              x: smiler.x,
+              z: smiler.z,
+            });
+          }
+        }
+        return;
+      }
+    }
     if (target?.alive && nearest && smiler.targetId === nearest.id) {
       const distance = Math.hypot(target.x - smiler.x, target.z - smiler.z);
       if (distance < 2.05 && smiler.attackCd <= 0) {
@@ -1612,7 +1725,10 @@ export class Room {
         return;
       }
     }
-    this._moveMonsterToward(smiler, actualX, actualZ, SMILER_CHASE_SPEED, dt, 0.5);
+    const speed = smiler.runChaser
+      ? this._runChaserSpeed(smiler, actualX, actualZ)
+      : SMILER_CHASE_SPEED;
+    this._moveMonsterToward(smiler, actualX, actualZ, speed, dt, 0.5);
   }
 }
 

@@ -1,0 +1,35 @@
+
+> backrooms-echo@1.12.1 test
+> node --test tests/*.test.js
+
+✔ map generation is deterministic for the same base seed and level (25.2553ms)
+✔ every level has a sealed border and reachable point of interest (1427.0361ms)
+✔ cell/world conversions round-trip and line-of-sight respects walls (2.5448ms)
+✔ every puzzle type is deterministic, solvable and rejects wrong answers (314.5765ms)
+✔ lights-out boards are solvable with the shared click solver (9.1018ms)
+✔ pipes connectivity and mastermind feedback behave like the overlay (1.0371ms)
+✔ fourteen levels use thirteen mechanics, one escape run and five advanced wings (0.5138ms)
+✔ late-wing mechanics enforce nonogram, fuse, cipher, frame and pouring rules (28.3716ms)
+✔ sliding scramble rewinds cleanly and ordering clues define one sequence (2.3584ms)
+✔ room creation, lobby membership, host transfer and capacity validation (4.5256ms)
+✔ co-op run completes all fourteen levels, shares objectives, and wins (135.7667ms)
+✔ consumables, inventory cap, locked door feedback and invalid pickups (4.4413ms)
+✔ state validation blocks teleporting and out-of-level messages; flashlight drains and switches off (7.5266ms)
+✔ hound detects, chases and bites a nearby player; death triggers failure and retry (13.0003ms)
+✔ smiler is repelled by sustained flashlight and stays hidden during retreat (11.3204ms)
+✔ two-player co-op handles a fallen teammate reviving on the next level (8.1678ms)
+✔ if the last living teammate leaves, the remaining spectator can restart (6.7359ms)
+✔ developer mode can start a solo room directly at any chosen level (21.1554ms)
+✔ new entities have distinct behaviours: partygoers, skin-stealers, facelings, clumps, bacteria (13.3164ms)
+✔ Level ! gives a real sprinting head start, but a stationary runner is caught (13.3296ms)
+✔ Level ! dossier description matches the actual 11-entity roster (0.4118ms)
+✔ single-player entity cue events fire for the initial Level ! horde and for Facelings (5.6112ms)
+✔ HTTP health, room creation, joining, state sync, start and disconnect notifications (266.8277ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1624.3689

@@ -1,0 +1,37 @@
+
+> backrooms-echo@1.12.2 test
+> node --test tests/*.test.js
+
+✔ map generation is deterministic for the same base seed and level (36.1807ms)
+✔ every level has a sealed border and reachable point of interest (1571.1151ms)
+✔ cell/world conversions round-trip and line-of-sight respects walls (1.5792ms)
+✔ the five late-wing levels use genuinely different floor-plan families (116.0387ms)
+✔ every puzzle type is deterministic, solvable and rejects wrong answers (379.4116ms)
+✔ lights-out boards are solvable with the shared click solver (8.229ms)
+✔ pipes connectivity and mastermind feedback behave like the overlay (1.3294ms)
+✔ fourteen levels use thirteen mechanics, one escape run and five advanced wings (1.8167ms)
+✔ late-wing mechanics enforce nonogram, fuse, cipher, frame and pouring rules (25.137ms)
+✔ sliding scramble rewinds cleanly and ordering clues define one sequence (2.1212ms)
+✔ room creation, lobby membership, host transfer and capacity validation (10.7841ms)
+✔ co-op run completes all fourteen levels, shares objectives, and wins (158.0859ms)
+✔ consumables, inventory cap, locked door feedback and invalid pickups (11.2465ms)
+✔ state validation blocks teleporting and out-of-level messages; flashlight drains and switches off (6.2861ms)
+✔ hound detects, chases and bites a nearby player; death triggers failure and retry (13.1674ms)
+✔ smiler is repelled by sustained flashlight and stays hidden during retreat (14.5842ms)
+✔ two-player co-op handles a fallen teammate reviving on the next level (7.336ms)
+✔ if the last living teammate leaves, the remaining spectator can restart (8.344ms)
+✔ developer mode can start a solo room directly at any chosen level (33.9179ms)
+✔ new entities have distinct behaviours: partygoers, skin-stealers, facelings, clumps, bacteria (19.0116ms)
+✔ Level ! gives a real sprinting head start, but a stationary runner is caught (16.7881ms)
+✔ Level ! dossier description matches the actual 11-entity roster (0.3511ms)
+✔ single-player entity cue events fire for the initial Level ! horde and for Facelings (4.2877ms)
+✔ task terminal prompts do not repeat the terminal name (0.9298ms)
+✔ HTTP health, room creation, joining, state sync, start and disconnect notifications (268.8617ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1914.9058

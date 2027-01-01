@@ -660,6 +660,8 @@ test('v1.17 Level ! is a 1.16 km straight corridor with eight side doors; the ma
   assert.equal(map.grid[marked.cellZ][marked.cellX], 0);
   assert.equal(room.monsters.length, before + 6);
   assert.equal(room.monsters.slice(-6).every((monster) => monster.type === 'smiler'), true);
+  assert.equal(room.monsters.slice(-6).every((monster) => monster.runChaser === true), true);
+  assert.equal(room.monsters.slice(-6).every((monster) => monster.horde === false), true);
   assert.ok(messagesOfType(sent, 'event').some((entry) => entry.message.kind === 'sideDoorOpened' && entry.message.marked === true));
   player.z = normal.z - normal.wallZ * 3.9;
   player.x = normal.x;
@@ -741,6 +743,152 @@ test('v1.17 a full 3.3-minute sprint past every obstacle reaches the Level ! ele
   assert.notEqual(room.level, 7, 'the runner must reach the elevator at the far end');
   assert.equal(room.phase, 'playing');
   assert.ok(seconds > 200 && seconds < 215, `full sprint should take about the 200.5 s song length, got ${seconds.toFixed(1)} s`);
+});
+
+test('v1.18 Level ! horde is relentless and stays close behind a sprinting runner', () => {
+  const { room } = makeRoom(0x0e5ca9e);
+  room.addPlayer('runner', '测试员');
+  room.start('runner', 7);
+  const map = room.map;
+  const runner = room.players.get('runner');
+  const horde = room.monsters.filter((monster) => monster.horde);
+  assert.equal(horde.length, 10, 'the opening pack must be marked as ten horde monsters');
+  assert.ok(horde.every((monster) => monster.runChaser === true), 'every horde monster must be relentless');
+  assert.ok(horde.every((monster) => monster.mode === 'chase'));
+  const center = Math.floor(map.size / 2);
+  const centerZ = (center + 0.5 - map.size / 2) * CELL;
+  const waypoints = [];
+  for (const obstacle of [...map.escapeObstacles].sort((a, b) => a.x - b.x)) {
+    if (obstacle.x <= runner.x + 1) continue;
+    waypoints.push(
+      { x: obstacle.x - obstacle.w / 2 - 0.95, z: centerZ },
+      { x: obstacle.x, z: centerZ - obstacle.side * 1.32 },
+      { x: obstacle.x + obstacle.w / 2 + 0.95, z: centerZ },
+    );
+  }
+  waypoints.push({ x: map.exit.x, z: centerZ });
+  const dt = 1 / 30;
+  let waypoint = 0;
+  let seconds = 0;
+  let worstGap = 0;
+  while (runner.alive && seconds < 40) {
+    const target = waypoints[Math.min(waypoint, waypoints.length - 1)];
+    const dx = target.x - runner.x;
+    const dz = target.z - runner.z;
+    const distance = Math.hypot(dx, dz);
+    if (waypoint < waypoints.length - 1 && distance < 0.35) {
+      waypoint += 1;
+      continue;
+    }
+    const step = Math.min(distance, PLAYER.SPRINT_SPEED * dt);
+    runner.x += (dx / Math.max(distance, 1e-9)) * step;
+    runner.z += (dz / Math.max(distance, 1e-9)) * step;
+    const yaw = Math.atan2(dx, dz);
+    room.handle('runner', {
+      t: 'state', level: 7, x: runner.x, z: runner.z, yaw, pitch: 0,
+      lookX: Math.sin(yaw), lookZ: Math.cos(yaw), moving: true, sprinting: true, crouching: false, flash: false,
+    });
+    room.update(dt);
+    seconds += dt;
+    if (seconds > 10) {
+      const gaps = horde.map((monster) => Math.hypot(monster.x - runner.x, monster.z - runner.z));
+      worstGap = Math.max(worstGap, ...gaps);
+      assert.ok(horde.every((monster) => monster.mode === 'chase'), `a horde monster gave up at ${seconds.toFixed(1)} s`);
+    }
+  }
+  assert.ok(seconds >= 39.5, 'the 40 s observation should complete without the runner dying');
+  assert.equal(runner.alive, true);
+  assert.equal(runner.hp, 100, 'a clean sprint should not be hit while the pack stays behind');
+  assert.ok(worstGap < 9, `the whole pack must stay within 9 m of the runner; worst gap ${worstGap.toFixed(2)} m`);
+});
+
+test('v1.18 the red-X Smiler nest never gives up and closes on a stopped runner', () => {
+  const { room } = makeRoom(0x13007);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 7);
+  // Isolate the nest: remove the opening horde so only the six trap Smilers
+  // are measured.
+  room.monsters = room.monsters.filter((monster) => !monster.horde);
+  const map = room.map;
+  const player = room.players.get('p1');
+  const marked = map.sideDoors.find((door) => door.marked);
+  player.x = marked.x;
+  player.z = marked.z - marked.wallZ * 3.9;
+  room.handle('p1', { t: 'interact' });
+  room.update(1 / 30);
+  const traps = room.monsters.filter((monster) => monster.id.startsWith('trap-'));
+  assert.equal(traps.length, 6);
+  assert.ok(traps.every((monster) => monster.runChaser === true && monster.horde === false));
+  assert.ok(traps.every((monster) => monster.mode === 'chase'), 'the nest wakes immediately');
+  player.spawnProtection = 0;
+  const centerZ = (Math.floor(map.size / 2) + 0.5 - map.size / 2) * CELL;
+  const dt = 1 / 30;
+  let seconds = 0;
+  while (seconds < 12) {
+    player.x += PLAYER.SPRINT_SPEED * dt;
+    player.z = centerZ;
+    room.handle('p1', {
+      t: 'state', level: 7, x: player.x, z: player.z, yaw: Math.PI / 2, pitch: 0,
+      lookX: 1, lookZ: 0, moving: true, sprinting: true, crouching: false, flash: false,
+    });
+    room.update(dt);
+    seconds += dt;
+    assert.ok(
+      traps.every((monster) => monster.mode === 'chase'),
+      `the Smiler nest gave up ${seconds.toFixed(1)} s after the door opened`,
+    );
+  }
+  const runningGaps = traps.map((monster) => Math.hypot(monster.x - player.x, monster.z - player.z));
+  assert.ok(Math.max(...runningGaps) < 8, `the whole nest must keep up; farthest gap ${Math.max(...runningGaps).toFixed(2)} m`);
+  assert.equal(player.alive, true);
+  // Stop. Give the player a large HP pool just to observe the approach and
+  // the first hits without ending the room simulation.
+  player.hp = 1000;
+  seconds = 0;
+  while (seconds < 3) {
+    room.update(dt);
+    seconds += dt;
+    assert.ok(traps.every((monster) => monster.mode === 'chase'));
+  }
+  const stoppedGaps = traps.map((monster) => Math.hypot(monster.x - player.x, monster.z - player.z));
+  assert.ok(Math.min(...stoppedGaps) <= 2.2, `a Smiler must close to attack range; nearest ${Math.min(...stoppedGaps).toFixed(2)} m`);
+  assert.ok(player.hp < 1000, 'the nest must land attacks once it catches the stopped runner');
+});
+
+test('v1.18 restarting Level ! closes the side doors again and removes the old Smiler nest', () => {
+  const { room, sent } = makeRoom(0x13007);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 7);
+  const oldMap = room.map;
+  const oldMarked = oldMap.sideDoors.find((door) => door.marked);
+  const player = room.players.get('p1');
+  player.x = oldMarked.x;
+  player.z = oldMarked.z - oldMarked.wallZ * 3.9;
+  room.handle('p1', { t: 'interact' });
+  assert.equal(oldMarked.opened, true);
+  assert.equal(oldMap.grid[oldMarked.cellZ][oldMarked.cellX], 0);
+  assert.equal(room.monsters.filter((monster) => monster.id.startsWith('trap-')).length, 6);
+  room.handle('p1', { t: 'restartLevel' });
+  assert.equal(room.level, 7, 'restarting keeps the same level');
+  assert.notEqual(room.map, oldMap, 'the map is rebuilt');
+  const freshMarked = room.map.sideDoors.find((door) => door.marked);
+  assert.equal(room.map.sideDoors.every((door) => !door.opened), true);
+  assert.equal(room.map.grid[freshMarked.cellZ][freshMarked.cellX], 1, 'the door cell must be solid wall again');
+  assert.equal(room.monsters.filter((monster) => monster.id.startsWith('trap-')).length, 0, 'the old nest must be gone');
+  assert.equal(room.monsters.filter((monster) => monster.horde).length, 10);
+  assert.ok(room.items.every((item) => !item.taken && (!item.container || !item.container.opened)));
+  assert.ok(
+    messagesOfType(sent, 'event').some((entry) => entry.message.kind === 'sideDoorOpened' && entry.message.doorId === oldMarked.id),
+    'the first attempt really opened the marked door',
+  );
+  // The fresh red-X door can be opened again and spawns a new nest of six.
+  const again = room.players.get('p1');
+  again.x = freshMarked.x;
+  again.z = freshMarked.z - freshMarked.wallZ * 3.9;
+  room.handle('p1', { t: 'interact' });
+  assert.equal(freshMarked.opened, true);
+  assert.equal(room.monsters.filter((monster) => monster.id.startsWith('trap-')).length, 6);
+  assert.ok(room.monsters.slice(-6).every((monster) => monster.runChaser === true));
 });
 
 test('v1.13 sanity collapse causes hallucinations but never hidden HP drain', () => {
@@ -918,6 +1066,57 @@ test('v1.13.2 walking floor-fall drops the WHOLE party into Level ! or Red Room'
   room.elapsed = 30;
   room.handle('p1', { t: 'fall' });
   assert.equal(room.level, after, 'walking inside a special layer cannot chain-fall again');
+});
+
+test('v1.18 floor falls enter Level ! at most twice; after that 0.1% and Red Room only', () => {
+  const { room } = makeRoom(0xfa11);
+  room.addPlayer('p1', '甲');
+  room.addPlayer('p2', '乙');
+  room.start('p1', 0);
+  const player = room.players.get('p1');
+  const visited = [];
+  // Record the destination without actually leaving the normal level, so the
+  // same run can take several falls in a row.
+  room._enterSpecialLevel = (dangerIndex, source, playerId) => {
+    visited.push({ dangerIndex, source, playerId });
+  };
+  const fall = (roll) => {
+    room.elapsed = 0;
+    room.fallCooldown = 0;
+    room.aiRand = typeof roll === 'function' ? roll : () => roll;
+    room._triggerFall(player);
+  };
+  // Roll 0 succeeds at 1.8% and picks the first special level: Level !.
+  fall(0);
+  fall(0);
+  assert.deepEqual(visited.map((entry) => entry.dangerIndex), [7, 7]);
+  assert.equal(room.floorFallLevelBangCount, 2, 'two Level ! falls have been used');
+  assert.ok(visited.every((entry) => entry.source === 'fall'));
+
+  // The old 1.8% band must now be rejected: only 0.1% remains.
+  const before = visited.length;
+  fall(0.005);
+  assert.equal(visited.length, before, 'a 0.5% roll must fail once the 0.1% limit applies');
+  fall(0.004);
+  assert.equal(visited.length, before, 'the 1.8% fall chance must no longer apply');
+  // A roll inside the new 0.1% band must always land in Red Room (L0.1).
+  fall(0.0005);
+  assert.equal(visited.length, before + 1);
+  assert.equal(visited.at(-1).dangerIndex, 14, 'the 0.1% roll must enter L0.1');
+  assert.equal(room.floorFallLevelBangCount, 2);
+  // Even a zero roll (which used to pick Level !) now goes to Red Room only.
+  fall(0);
+  assert.equal(visited.at(-1).dangerIndex, 14);
+  assert.equal(visited.filter((entry) => entry.dangerIndex === 7).length, 2, 'Level ! can never be entered a third time by a fall');
+
+  // The cap survives a level restart in the same run...
+  room.phase = 'playing';
+  room.handle('p1', { t: 'restartLevel' });
+  assert.equal(room.floorFallLevelBangCount, 2, 'restarting a level must not refill the Level ! fall allowance');
+  // ...and resets when the host starts a fresh game.
+  room.phase = 'lobby';
+  assert.equal(room.start('p1', 0), true);
+  assert.equal(room.floorFallLevelBangCount, 0, 'a brand new run starts with two Level ! falls available');
 });
 
 test('v1.13.2 Level ! exit returns to the main chapter remembered when the party fell', () => {

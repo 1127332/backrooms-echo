@@ -1,0 +1,42 @@
+2027-01-01 public page check after the v1.18.0 build and local game server restart
+(final pass after the floor-fall cap adjustment; this rebuild changed only
+ shared/room.js and the docs, so the page bytes differ slightly from the
+ previous v1.18.0 build)
+
+Local game server
+  old listener pid 19572 (node.exe server/index.js) stopped: no room was active
+    (/api/health before restart: {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":4014})
+  restarted via scripts/ensure-game-server.ps1
+  another restart after the floor-fall cap adjustment
+  new listener pid 4964 (previous v1.18.0 pass used pid 5552)
+  /api/health after restart: {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":1}
+  Tailscale Funnel status: https://desktop-78mme3q.tail8be3c9.ts.net (Funnel on) -> proxy http://127.0.0.1:8787
+
+GET https://desktop-78mme3q.tail8be3c9.ts.net/
+  HTTP 200
+  Content-Length = 1105350 (about 1.11 MB; v1.17.0 was 1,153,716; pre-floor-fall-adjustment v1.18.0 was 1,105,055)
+  download time = 1.64 s (single run; v1.17.0 was 2.49 s)
+  contains "PROTOTYPE<br />v1.18.0" = true
+  contains updated help text "打开抽屉柜子取补给" = true
+  contains "data:audio/mpeg;base64" = false
+  references ./assets/level-bang-DLwsuGgZ.mp3 via new URL(..., import.meta.url)
+
+GET https://desktop-78mme3q.tail8be3c9.ts.net/assets/level-bang-DLwsuGgZ.mp3
+  HTTP 200
+  Content-Length = 8022779
+  Content-Type = audio/mpeg
+  Accept-Ranges = bytes
+  Cache-Control = public, max-age=31536000, immutable
+
+Public live two-client smoke (after restart)
+  public health: {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":12}
+  public room joined: {"code":"NKEY","players":2}
+  public game started with both clients in L0
+  E2E_PUBLIC_LIVE_OK
+  full log: docs/verification/live-public-funnel-v1.18.0.log
+
+Local build checks
+  dist/index.html = 1,105,350 bytes (1079.4 kB reported by build-single; JS/CSS inlined, MP3 stays lazy)
+  play.html and 后室回声_双击即玩.html = 11,802,381 bytes (11525.8 kB), embedded MP3 data URL
+  dist/assets/level-bang-DLwsuGgZ.mp3 = 8,022,779 bytes
+  e2e-standalone: E2E_STANDALONE_OK

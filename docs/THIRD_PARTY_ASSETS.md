@@ -1,15 +1,25 @@
 # Third-party assets and licenses
 
-## Level ! chase sprite
+## Level ! horde picture (v1.18)
 
-- **Asset**: `fly.png` from *Animated Creepy Ghost Sprite* by **ZaninDevelopers**
-- **Source**: <https://opengameart.org/content/animated-creepy-ghost-sprite> (page fetched 2026-12-31)
-- **Downloaded pack**: `dark_ghost_enemy.zip` → `Dark Ghost Spritesheets/fly.png`
-- **License**: **CC0 1.0 Universal** (public-domain dedication). The author's page states: “This work is licensed under CC0; you do not have to credit me or ask for my permission to use it. You can freely edit and redistribute it. You can resell it freely, even for commercial purposes.”
-- **How used**: only the 4-frame `fly.png` sheet is used in the WebGL Level ! chase; the embedded copy is `src/chase-sprite-data.js` (data URL), the original is preserved as `assets/thirdparty/dark_ghost_fly.png`. No other frames or portrait were shipped. It is rendered as a billboard sheet (4 × 640 px frames) on non-Smiler pursuers in Level !.
-- **Local changes**: none to the pixels; runtime UV frame selection, transparency, billboard scale and tint are done in code.
+- **Asset**: one 512×320 pixel-art picture containing all eleven entity families
+  (hound, Smiler, Faceling, Partygoer, Skin-stealer, Bacteria, Clump, Watcher,
+  Scratcher, Deathmoth, Wretch) in three ranks.
+- **Origin**: composed at runtime by `buildHordeSprite()` in `src/textures.js`
+  from the game's own procedural entity sprites. No downloaded image, sprite
+  sheet, font or audio is used for it.
+- **License**: original project art (same license as the rest of the game's
+  generated pixels).
+- **How used**: the WebGL renderer turns the packed pixels into one
+  `CanvasTexture` on a single `level-bang-horde` billboard (4.0 m × 2.5 m) that
+  tracks the Level ! pack; the Canvas 2D fallback draws the same packed texture
+  as one billboard. Horde monsters do not get individual models. The red-X room
+  Smilers still use their own 3D face model.
 
-Original asset SHA-256 (fly.png): `50c2c3b4229f4a91d7506686b61a76937ce4b83821da86730f9638fca7246587`.
+**Removed in v1.18**: the earlier CC0 ghost sprite `fly.png` from
+*Animated Creepy Ghost Sprite* by **ZaninDevelopers** (OpenGameArt) is no longer
+used. `src/chase-sprite-data.js` and `assets/thirdparty/dark_ghost_fly.png`
+were deleted so the build no longer ships or references that asset.
 
 ## Level ! music (user-supplied)
 

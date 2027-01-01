@@ -700,6 +700,12 @@ export class Game {
     this.lampFrame = new Float32Array(1);
     if (this.nameplateLayer) this.nameplateLayer.replaceChildren();
     this.door = null;
+    // The voxel renderer used to keep its world when the same level/map seed
+    // was loaded again (restart, replay or re-entry after opening a door).
+    // The stale world still had the opened door cell baked in and skipped the
+    // door model. Invalidate it here so every fresh level rebuilds the
+    // geometry, side doors and container groups from scratch.
+    if (this.voxel) this.voxel.levelKey = '';
   }
 
   previewLevel(levelIndex = 0) {
@@ -897,6 +903,8 @@ export class Game {
           lit: false,
           stunned: false,
           hidden: false,
+          horde: false,
+          runChaser: false,
           phase: (this.monsterMeshes.size * 1.9 + 0.6) % TAU,
         };
         this.monsterMeshes.set(monster.id, entry);
@@ -908,6 +916,8 @@ export class Game {
       entry.lit = Boolean(monster.lit);
       entry.stunned = Boolean(monster.stunned);
       entry.hidden = Boolean(monster.hidden);
+      entry.horde = Boolean(monster.horde);
+      entry.runChaser = Boolean(monster.runChaser);
     }
     for (const id of [...this.monsterMeshes.keys()]) {
       if (!seen.has(id)) this.monsterMeshes.delete(id);
@@ -2172,8 +2182,21 @@ export class Game {
         kind: 'task',
       });
     }
+    let hordeCount = 0;
+    let hordeX = 0;
+    let hordeZ = 0;
+    let hordeChasing = false;
     for (const monster of this.monsterMeshes.values()) {
       if (monster.hidden) continue;
+      if (monster.horde) {
+        // Level !: the whole pack is represented by one picture (see the
+        // WebGL renderer for the same one-billboard treatment).
+        hordeCount += 1;
+        hordeX += monster.target.x;
+        hordeZ += monster.target.z;
+        if (monster.mode === 'chase') hordeChasing = true;
+        continue;
+      }
       const target = monster.target;
       if (monster.type === 'hound') {
         addSprite(target.x, target.z, getSpriteTexture('hound'), 1.55, 1, 0, {
@@ -2211,6 +2234,14 @@ export class Game {
           phase: monster.phase,
         });
       }
+    }
+    if (hordeCount > 0) {
+      addSprite(hordeX / hordeCount, hordeZ / hordeCount, getSpriteTexture('horde'), 2.5, 1, 0, {
+        bias: 0,
+        kind: 'horde',
+        chasing: hordeChasing,
+        phase: 0.7,
+      });
     }
     for (const remote of this.remoteMeshes.values()) {
       const target = remote.target;
@@ -2269,6 +2300,9 @@ export class Game {
         bobWorld = sprite.moving ? Math.abs(Math.sin(time * speed)) * 0.045 : 0;
       } else if (sprite.kind === 'glow') {
         bobWorld = Math.sin(time * 2.3 + sprite.x * 0.4) * 0.04;
+      } else if (sprite.kind === 'horde') {
+        bobWorld = Math.abs(Math.sin(time * 11 + sprite.phase)) * 0.045;
+        screenX += Math.sin(time * 29 + sprite.phase) * focal * 0.0016;
       }
       const heightPx = (focal * sprite.worldH) / depth;
       const widthPx = heightPx * (tw / th) * sprite.widthScale;

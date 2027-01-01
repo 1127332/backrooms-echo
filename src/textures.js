@@ -2130,6 +2130,178 @@ function buildWretchSprite() {
   return p.finish();
 }
 
+// ---------------------------------------------------------------------------
+// Level ! horde picture
+// ---------------------------------------------------------------------------
+// A single picture of the whole pack: every creature family appears at least
+// once, in three ranks. The back ranks are smaller, dimmer and cooler; the
+// front rank is full-size. It is composed from the same original pixel art as
+// the individual sprites, so there is no extra third-party asset involved.
+// The renderers draw ONE billboard of this image for the Level ! pack, which
+// is what the player sees bearing down on them.
+
+export const HORDE_SPRITE_SIZE = { w: 512, h: 320 };
+export const HORDE_SPRITE_KINDS = [
+  'hound',
+  'smiler',
+  'faceling',
+  'partygoer',
+  'skinstealer',
+  'bacteria',
+  'clump',
+  'watcher',
+  'scratcher',
+  'deathmoth',
+  'wretch',
+];
+
+const HORDE_RANKS = [
+  {
+    brightness: 0.5,
+    scale: 2,
+    pieces: [
+      ['watcher', 6, 72],
+      ['faceling', 36, 84],
+      ['partygoer', 64, 84],
+      ['bacteria', 90, 80],
+      ['skinstealer', 122, 84],
+      ['smiler', 156, 100],
+      ['wretch', 200, 78],
+      ['scratcher', 250, 104],
+      ['partygoer', 290, 84],
+      ['hound', 332, 104],
+      ['watcher', 378, 72],
+      ['faceling', 410, 84],
+      ['bacteria', 436, 80],
+      ['smiler', 462, 100],
+    ],
+  },
+  {
+    brightness: 0.74,
+    scale: 3,
+    pieces: [
+      ['hound', 0, 178],
+      ['faceling', 30, 148],
+      ['partygoer', 64, 148],
+      ['skinstealer', 100, 148],
+      ['wretch', 128, 136],
+      ['bacteria', 188, 142],
+      ['smiler', 236, 172],
+      ['clump', 300, 178],
+      ['partygoer', 344, 148],
+      ['skinstealer', 392, 148],
+      ['faceling', 424, 148],
+      ['hound', 452, 178],
+    ],
+  },
+  {
+    brightness: 1.0,
+    scale: 4,
+    pieces: [
+      ['hound', 0, 224],
+      ['smiler', 44, 216],
+      ['partygoer', 124, 184],
+      ['clump', 184, 224],
+      ['skinstealer', 262, 184],
+      ['deathmoth', 304, 200],
+      ['wretch', 404, 168],
+    ],
+  },
+];
+
+const HORDE_PIECE_BUILDERS = {
+  hound: buildHound,
+  smiler: buildSmiler,
+  faceling: buildFacelingSprite,
+  partygoer: buildPartygoerSprite,
+  skinstealer: buildSkinStealerSprite,
+  bacteria: buildBacteriaSprite,
+  clump: buildClumpSprite,
+  watcher: buildWatcherSprite,
+  scratcher: buildScratcherSprite,
+  deathmoth: buildDeathmothSprite,
+  wretch: buildWretchSprite,
+};
+
+function buildHordeSprite() {
+  const { w: W, h: H } = HORDE_SPRITE_SIZE;
+  const covered = new Set(HORDE_RANKS.flatMap((rank) => rank.pieces.map(([kind]) => kind)));
+  for (const kind of HORDE_SPRITE_KINDS) {
+    if (!covered.has(kind)) throw new Error(`horde sprite is missing entity family: ${kind}`);
+  }
+  const data = new Uint8Array(W * H);
+  const palette = [0];
+  const paletteIndex = new Map();
+  // texture.data is a Uint8Array, so the packed palette must stay at 256
+  // entries or fewer. Quantising to 16 steps per channel merges the darkened
+  // rank variants (and keeps the picture visually identical at this size).
+  const quantize = (value) => clampByte(Math.round(clampByte(value) / 16) * 16);
+  const lookup = (index) => {
+    let entry = paletteIndex.get(index);
+    if (entry === undefined) {
+      entry = palette.length;
+      palette.push(index);
+      paletteIndex.set(index, entry);
+    }
+    return entry;
+  };
+  const base = {};
+  for (const rank of HORDE_RANKS) {
+    for (const [kind, px, py] of rank.pieces) {
+      const sprite = base[kind] ?? (base[kind] = HORDE_PIECE_BUILDERS[kind]());
+      const remap = new Uint8Array(sprite.palette.length);
+      for (let index = 1; index < sprite.palette.length; index += 1) {
+        const color = sprite.palette[index];
+        const a = (color >>> 24) & 255;
+        if (!a) continue;
+        const r = quantize((color & 255) * rank.brightness);
+        const g = quantize(((color >>> 8) & 255) * rank.brightness);
+        const b = quantize(((color >>> 16) & 255) * rank.brightness);
+        remap[index] = lookup(((a << 24) | (b << 16) | (g << 8) | r) >>> 0);
+      }
+      const scale = rank.scale;
+      for (let sy = 0; sy < sprite.h; sy += 1) {
+        for (let sx = 0; sx < sprite.w; sx += 1) {
+          const source = sprite.data[sy * sprite.w + sx];
+          if (!source) continue;
+          const target = remap[source];
+          if (!target) continue;
+          const x0 = px + sx * scale;
+          const y0 = py + sy * scale;
+          for (let dy = 0; dy < scale; dy += 1) {
+            const y = y0 + dy;
+            if (y < 0 || y >= H) continue;
+            for (let dx = 0; dx < scale; dx += 1) {
+              const x = x0 + dx;
+              if (x < 0 || x >= W) continue;
+              data[y * W + x] = target;
+            }
+          }
+        }
+      }
+    }
+  }
+  // Seat the crowd: darken the lowest rows so the front row does not look
+  // pasted onto the floor.
+  const groundRows = 24;
+  for (let y = H - groundRows; y < H; y += 1) {
+    const factor = 0.8;
+    for (let x = 0; x < W; x += 1) {
+      const index = data[y * W + x];
+      if (!index) continue;
+      const color = palette[index];
+      const a = (color >>> 24) & 255;
+      const r = quantize((color & 255) * factor);
+      const g = quantize(((color >>> 8) & 255) * factor);
+      const b = quantize(((color >>> 16) & 255) * factor);
+      const key = ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
+      data[y * W + x] = lookup(key);
+    }
+  }
+  if (palette.length > 256) throw new Error(`horde sprite palette overflow: ${palette.length}`);
+  return { w: W, h: H, data, palette: Uint32Array.from(palette) };
+}
+
 function buildPlayer(color) {
   const base = hexToRgb(color);
   const shade = (factor) => rgbToHex(base[0] * factor, base[1] * factor, base[2] * factor);
@@ -2829,6 +3001,9 @@ export function getSpriteTexture(kind, options = {}) {
       break;
     case 'wretch':
       texture = buildWretchSprite();
+      break;
+    case 'horde':
+      texture = buildHordeSprite();
       break;
     case 'player':
       texture = buildPlayer(options.color || '#f2c14e');

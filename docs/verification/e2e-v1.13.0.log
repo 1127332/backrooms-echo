@@ -1,0 +1,229 @@
+
+> backrooms-echo@1.13.0 test:e2e
+> npm run build && npm run test:e2e:webgl && npm run test:e2e:standalone && npm run test:e2e:single && npm run test:e2e:multiplayer && npm run test:e2e:lowspec && npm run test:e2e:escape && npm run test:e2e:entities-canvas && npm run test:e2e:touch
+
+
+> backrooms-echo@1.13.0 build
+> vite build && node scripts/build-single.mjs
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 17 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                  41.00 kB │ gzip:  11.86 kB
+dist/assets/index-nxS42nb_.css   83.26 kB │ gzip:  18.76 kB
+dist/assets/index-BkhAA5Jt.js   945.31 kB │ gzip: 271.34 kB
+✓ built in 3.48s
+[build-single] self-contained HTML written (1044.1 kB):
+  dist/index.html, play.html, 后室回声_双击即玩.html
+  external JS/CSS references: 0
+
+> backrooms-echo@1.13.0 test:e2e:webgl
+> node scripts/e2e-webgl.mjs
+
+WebGL 3D boot: {"webgl2":true,"renderer":"ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00003EA0) Direct3D11 vs_5_0 ps_5_0, D3D11)","mode":"webgl","voxel":true,"ctx2d":false,"cssClass":"is-webgl","W":1440,"H":900}
+WebGL gameplay at 1440×900, medium quality: 39.2 fps, 61 draw calls, 161236 triangles
+WebGL low preset: {"quality":"low","W":1036,"shadow":false}
+WebGL late wing L9 (parking) 1440×900 medium: 40.8 fps median of [40.7, 40.8, 41], 395 draw calls, 117932 triangles
+WebGL late wing L10 (greenhouse) 1440×900 medium: 38.8 fps median of [36.5, 38.8, 38.9], 968 draw calls, 383044 triangles
+WebGL late wing L11 (airport) 1440×900 medium: 35.8 fps median of [35.2, 35.8, 36.3], 462 draw calls, 168130 triangles
+WebGL late wing L12 (cinema) 1440×900 medium: 37.4 fps median of [35.9, 37.4, 38.3], 489 draw calls, 126582 triangles
+WebGL late wing L13 (ward) 1440×900 medium: 38.7 fps median of [38.4, 38.7, 38.8], 460 draw calls, 128992 triangles
+forced Canvas fallback: {"mode":"canvas","voxel":false,"ctx2d":true}
+E2E_WEBGL_OK
+
+> backrooms-echo@1.13.0 test:e2e:standalone
+> node scripts/e2e-standalone.mjs
+
+standalone build check: inline CSS + module JS, no external script/style references
+browser: C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe
+offline standalone boot: {"title":"后室：回声 · BACKROOMS ECHO","styleSheets":1,"externalScripts":0,"externalStyles":0,"backgroundColor":"rgb(9, 11, 9)","overflow":"hidden","landingActive":true,"renderErrorOpen":false,"hasApp":true,"quality":"medium","W":1280,"H":800,"dpr":1}
+offline standalone movement: 3.47 m
+offline standalone gameplay works (move + flashlight)
+source index.html file:// redirect: {"url":"file:///D:/HuaweiMoveData/Users/ZhuanZ1/Documents/deepseek-harness/default-workspace/backrooms-echo/play.html","styled":true,"landingActive":true}
+E2E_STANDALONE_OK
+
+> backrooms-echo@1.13.0 test:e2e:single
+> node scripts/e2e-single.mjs
+
+developer mode started directly at selected level 5
+developer pause selector jumped to Level ! (7)
+developer mode switched off; landing preview reset to level 0
+solo started, pointer locked
+moved distance 3.67
+jump peak 0.27 m; landed
+chase adrenaline verified: exhausted=false, stamina 45.4 ∞
+puzzle terminal wall mount: {"type":"panel","groupY":0.55,"groupZ":13.72,"wallX":0,"wallZ":1,"clientWallX":0,"clientWallZ":1,"yaw":-3.141592653589793}
+screenshot game-task-prompt
+opening puzzle terminal: panel · lightsout
+screenshot puzzle-lightsout
+solved puzzle lightsout
+level 0 lights-out solved, door opened
+screenshot game-exit-open
+screenshot game-level1-arrival
+screenshot game-level1-explore
+entered warehouse level
+opening puzzle terminal: lockbox · keypad
+screenshot puzzle-keypad
+solved puzzle keypad
+废弃仓库 puzzle solved
+screenshot game-level2-arrival
+screenshot game-level2-explore
+entered 静谧泳池 level
+opening puzzle terminal: pump · pipes
+screenshot puzzle-pipes
+solved puzzle pipes
+静谧泳池 puzzle solved
+screenshot game-level3-arrival
+screenshot game-level3-explore
+entered 青草方庭 level
+opening puzzle terminal: lantern · simon
+screenshot puzzle-simon
+solved puzzle simon
+青草方庭 puzzle solved
+screenshot game-level4-arrival
+screenshot game-level4-explore
+entered 余晖乐园 level
+opening puzzle terminal: arcade · pairs
+screenshot puzzle-pairs
+solved puzzle pairs
+余晖乐园 puzzle solved
+screenshot game-level5-arrival
+screenshot game-level5-explore
+entered 享乐层 level
+opening puzzle terminal: cake · sliding
+screenshot puzzle-sliding
+solved puzzle sliding
+享乐层 puzzle solved
+screenshot game-level6-arrival
+screenshot game-level6-explore
+entered 静默办公层 level
+opening puzzle terminal: files · ordering
+screenshot puzzle-ordering
+solved puzzle ordering
+静默办公层 puzzle solved
+screenshot game-level7-arrival
+skipped long Level ! explore shot (the horde is already chasing)
+entered 血红回廊 level
+血红回廊 puzzle solved
+screenshot game-level8-arrival
+screenshot game-level8-explore
+entered 无尽商厦 level
+opening puzzle terminal: terminal · mastermind
+screenshot puzzle-mastermind
+solved puzzle mastermind
+无尽商厦 puzzle solved
+screenshot game-level9-arrival
+screenshot game-level9-explore
+entered 余温停车场 level
+opening puzzle terminal: ampbox · fuses
+screenshot puzzle-fuses
+solved puzzle fuses
+余温停车场 puzzle solved
+screenshot game-level10-arrival
+screenshot game-level10-explore
+entered 晨雾温室 level
+opening puzzle terminal: seedbed · garden
+screenshot puzzle-garden
+solved puzzle garden
+晨雾温室 puzzle solved
+screenshot game-level11-arrival
+screenshot game-level11-explore
+entered 空港候机厅 level
+opening puzzle terminal: gate · cipher
+screenshot puzzle-cipher
+solved puzzle cipher
+空港候机厅 puzzle solved
+screenshot game-level12-arrival
+screenshot game-level12-explore
+entered 午夜影院 level
+opening puzzle terminal: projector · frames
+screenshot puzzle-frames
+solved puzzle frames
+午夜影院 puzzle solved
+screenshot game-level13-arrival
+screenshot game-level13-explore
+entered 白夜医院 level
+opening puzzle terminal: infusion · pouring
+screenshot puzzle-pouring
+solved puzzle pouring
+白夜医院 puzzle solved
+screenshot game-victory
+victory overlay shown
+fresh run after victory started
+screenshot game-failed
+failure overlay shown
+retry restored level 0
+screenshot game-pause
+returned to landing
+E2E_SINGLE_OK
+
+> backrooms-echo@1.13.0 test:e2e:multiplayer
+> node scripts/e2e-multiplayer.mjs
+
+server http://127.0.0.1:17483
+screenshot game-lobby-host
+screenshot game-lobby-two
+host + guest in lobby 6GCR
+invalid room code rejected in UI
+both clients entered level 0
+screenshot game-coop-host
+screenshot game-coop-guest
+remote avatars and nameplates rendered
+guest movement observed on host: 2.73
+jump replicated to guest, peak observed: 0.20
+solved puzzle lightsout panel task0
+host puzzle solved and synced to guest
+exit powered on both clients
+screenshot game-coop-warehouse
+both clients advanced to warehouse
+screenshot game-coop-dead
+host fell; guest still in the run
+solved puzzle keypad lockbox task0
+screenshot game-coop-pool
+host revived in poolrooms level
+guest left; host sees empty party
+E2E_MULTIPLAYER_OK
+
+> backrooms-echo@1.13.0 test:e2e:lowspec
+> node scripts/e2e-lowspec.mjs
+
+no-WebGL environment: {"webgl2":false,"webgl":false,"canvas2d":true,"rendererError":false,"quality":"medium","W":337,"H":190,"screen":"landing"}
+default quality (medium) under 4x CPU throttle: 15.1 fps, software render cost 30.65 ms/frame
+low quality (273x154) under 4x CPU throttle: 28 fps, software render cost 13.01 ms/frame
+movement under throttle: 3.33 m
+pickup under throttle works
+quality label: 画质：低配 · 内部分辨率 273×154 -> 画质：均衡 · 内部分辨率 337×190
+Canvas late wing L9 (parking) 337×190 medium: 19.7 fps
+Canvas late wing L10 (greenhouse) 337×190 medium: 29.9 fps
+Canvas late wing L11 (airport) 337×190 medium: 20 fps
+Canvas late wing L12 (cinema) 337×190 medium: 30.2 fps
+Canvas late wing L13 (ward) 337×190 medium: 24.5 fps
+E2E_LOWSPEC_OK
+
+> backrooms-echo@1.13.0 test:e2e:escape
+> node scripts/e2e-escape-run.mjs
+
+Level ! real sprint: {"start":{"x":-28,"z":0},"waypoints":27,"monsters":11}
+initial entity cues: {"hound":2,"partygoer":6,"skinstealer":1,"clump":1}
+Level ! sprint result: {"passed":true,"seconds":"18.6","tail":[{"t":17587,"x":52,"hp":100,"stamina":64,"chased":true},{"t":17652,"x":52,"hp":100,"stamina":67,"chased":true},{"t":17716,"x":52,"hp":100,"stamina":70,"chased":true},{"t":17774,"x":52,"hp":100,"stamina":73,"chased":true}]}
+after Level !: {"level":8,"hp":100,"sanity":100,"chased":false,"stamina":100}
+E2E_ESCAPE_RUN_OK
+
+> backrooms-echo@1.13.0 test:e2e:entities-canvas
+> node scripts/e2e-entities-canvas.mjs
+
+Canvas Level ! entities: {"voxel":null,"W":337,"types":["hound","hound","smiler","partygoer","partygoer","partygoer","partygoer","partygoer","partygoer","skinstealer","clump"]}
+E2E_ENTITIES_CANVAS_OK
+
+> backrooms-echo@1.13.0 test:e2e:touch
+> node scripts/e2e-touch.mjs
+
+touch mode true
+mobile gameplay started
+touch jump peak 0.22
+joystick moved 2.93
+look pad delta yaw 0.189
+touch pickup worked
+E2E_TOUCH_OK

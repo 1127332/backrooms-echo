@@ -1,0 +1,42 @@
+
+> backrooms-echo@1.13.0 test
+> node --test tests/*.test.js
+
+✔ map generation is deterministic for the same base seed and level (43.4596ms)
+✔ every level has a sealed border and reachable point of interest (1584.4646ms)
+✔ cell/world conversions round-trip and line-of-sight respects walls (1.2981ms)
+✔ the five late-wing levels use genuinely different floor-plan families (84.75ms)
+✔ every puzzle type is deterministic, solvable and rejects wrong answers (463.7898ms)
+✔ lights-out boards are solvable with the shared click solver (16.7647ms)
+✔ pipes connectivity and mastermind feedback behave like the overlay (1.3582ms)
+✔ fourteen levels use thirteen mechanics, one escape run and five advanced wings (0.7166ms)
+✔ late-wing mechanics enforce nonogram, fuse, cipher, frame and pouring rules (34.1383ms)
+✔ sliding scramble rewinds cleanly and ordering clues define one sequence (2.4357ms)
+✔ room creation, lobby membership, host transfer and capacity validation (4.9295ms)
+✔ co-op run completes all fourteen levels, shares objectives, and wins (230.6521ms)
+✔ consumables, inventory cap, locked door feedback and invalid pickups (7.3148ms)
+✔ state validation blocks teleporting and out-of-level messages; flashlight drains and switches off (6.4061ms)
+✔ hound detects, chases and bites a nearby player; death triggers failure and retry (13.5774ms)
+✔ smiler is repelled by sustained flashlight and stays hidden during retreat (10.8531ms)
+✔ two-player co-op handles a fallen teammate reviving on the next level (9.5418ms)
+✔ if the last living teammate leaves, the remaining spectator can restart (7.8762ms)
+✔ developer mode can start a solo room directly at any chosen level (37.1867ms)
+✔ new entities have distinct behaviours: partygoers, skin-stealers, facelings, clumps, bacteria (22.2305ms)
+✔ Level ! gives a real sprinting head start, but a stationary runner is caught (24.2967ms)
+✔ Level ! dossier description matches the actual 11-entity roster (0.359ms)
+✔ single-player entity cue events fire for the initial Level ! horde and for Facelings (5.7448ms)
+✔ task terminal prompts do not repeat the terminal name (0.3126ms)
+✔ v1.13 Level ! is a straight corridor with four side doors; the marked door releases six Smilers (3.0528ms)
+✔ v1.13 sanity collapse causes hallucinations but never hidden HP drain (6.1211ms)
+✔ v1.13 team wipe restarts the same level automatically (15.0424ms)
+✔ v1.13 slides spawn once in L1/pool, require unanimous voting, kill on the trap and teleport on the rest (19.6714ms)
+✔ v1.13 wall phase is low-probability, advances to the next level and is rate-limited (8.6824ms)
+✔ HTTP health, room creation, joining, state sync, start and disconnect notifications (310.0398ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1942.1111

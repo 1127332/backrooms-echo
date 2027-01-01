@@ -4,5 +4,4 @@ artifacts
 logs
 *.zip
 交付
-assets/thirdparty/dark_ghost_enemy
 .game-server.pid

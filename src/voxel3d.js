@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import { CELL, TASK_INFO } from '../shared/config.js';
 import { getThemeTextures, getSpriteTexture } from './textures.js';
-import { CHASE_SPRITE_DATA_URL } from './chase-sprite-data.js';
 
 const TAU = Math.PI * 2;
 const PROFILES = {
@@ -293,51 +292,67 @@ const PROP_BUILDERS = {
   darkroomLamp: buildDarkroomLampModel,
 };
 
-// Level ! replaces the 3D pursuers with one CC0 animated pixel-art sheet
-// ("Animated Creepy Ghost Sprite" by ZaninDevelopers, CC0 1.0) — see
-// docs/THIRD_PARTY_ASSETS.md. The four 640px frames live in one 2560×640 PNG.
-let chaseSpriteTexture = null;
-function getChaseSpriteTexture() {
-  if (!chaseSpriteTexture) {
-    chaseSpriteTexture = new THREE.TextureLoader().load(CHASE_SPRITE_DATA_URL);
-    chaseSpriteTexture.magFilter = THREE.NearestFilter;
-    chaseSpriteTexture.minFilter = THREE.NearestFilter;
-    chaseSpriteTexture.wrapS = THREE.RepeatWrapping;
-    chaseSpriteTexture.repeat.set(0.25, 1);
-    chaseSpriteTexture.colorSpace = THREE.SRGBColorSpace;
-    chaseSpriteTexture.generateMipmaps = false;
+// Level ! replaces the pursuers with ONE picture of the whole pack. It is
+// composed from the game's own pixel-art roster (all eleven creature
+// families; see HORDE_SPRITE_* in textures.js). No third-party sprite sheet is
+// used. The image covers most of the 4 m × 3.2 m corridor so the pack reads as
+// a wall of bodies bearing down behind the runner.
+const HORDE_WORLD_HEIGHT = 2.5;
+let hordeSpriteTexture = null;
+
+function getHordeSpriteTexture() {
+  if (hordeSpriteTexture) return hordeSpriteTexture;
+  const sprite = getSpriteTexture('horde');
+  const canvas = document.createElement('canvas');
+  canvas.width = sprite.w;
+  canvas.height = sprite.h;
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(sprite.w, sprite.h);
+  const pixels = image.data;
+  for (let i = 0; i < sprite.data.length; i += 1) {
+    const index = sprite.data[i];
+    if (!index) continue;
+    const color = sprite.palette[index];
+    const offset = i * 4;
+    pixels[offset] = color & 255;
+    pixels[offset + 1] = (color >>> 8) & 255;
+    pixels[offset + 2] = (color >>> 16) & 255;
+    pixels[offset + 3] = (color >>> 24) & 255;
   }
-  return chaseSpriteTexture;
+  ctx.putImageData(image, 0, 0);
+  hordeSpriteTexture = new THREE.CanvasTexture(canvas);
+  hordeSpriteTexture.magFilter = THREE.NearestFilter;
+  hordeSpriteTexture.minFilter = THREE.NearestFilter;
+  hordeSpriteTexture.colorSpace = THREE.SRGBColorSpace;
+  hordeSpriteTexture.generateMipmaps = false;
+  return hordeSpriteTexture;
 }
 
-function buildChaseBillboardModel() {
+function buildHordeBillboardModel() {
   const g = new THREE.Group();
+  const texture = getHordeSpriteTexture();
+  const width = HORDE_WORLD_HEIGHT * (texture.image.width / texture.image.height);
   const material = new THREE.MeshBasicMaterial({
-    map: getChaseSpriteTexture(),
+    map: texture,
     transparent: true,
-    alphaTest: 0.12,
+    alphaTest: 0.05,
     side: THREE.DoubleSide,
     toneMapped: false,
   });
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.55), material);
-  plane.position.y = 1.0;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, HORDE_WORLD_HEIGHT), material);
+  plane.position.y = HORDE_WORLD_HEIGHT / 2;
   g.add(plane);
-  const glow = addSprite(g, 0xff4a2e, 2.0, 0.2);
-  glow.position.set(0, 1.0, -0.05);
-  g.userData.billboard = true;
+  const glow = addSprite(g, 0xff2a1a, 4.8, 0.2);
+  glow.position.set(0, 1.15, -0.08);
   g.userData.plane = plane;
-  g.userData.height = 1.9;
+  g.userData.height = HORDE_WORLD_HEIGHT;
   return g;
 }
 
-function animateChaseBillboard(group, time, phase, chasing) {
-  const texture = group.userData.plane?.material?.map;
-  if (texture) {
-    const frame = Math.floor(time * (chasing ? 11 : 5) + phase * 2.3) % 4;
-    texture.offset.x = ((frame % 4) + 4) % 4 / 4;
-  }
-  group.position.y = Math.sin(time * (chasing ? 8 : 3) + phase) * 0.055;
-  group.rotation.z = Math.sin(time * 7 + phase) * 0.035;
+function animateHordeBillboard(group, time, phase, chasing) {
+  const baseY = group.userData.baseY ?? 0;
+  group.position.y = baseY + Math.abs(Math.sin(time * (chasing ? 10.5 : 4) + phase)) * 0.05;
+  group.rotation.z = Math.sin(time * (chasing ? 8 : 3.2) + phase) * (chasing ? 0.016 : 0.006);
 }
 
 function addBox(group, w, h, d, color, x = 0, y = 0, z = 0, materials = null) {
@@ -536,6 +551,7 @@ export class VoxelDreamRenderer {
     this.monsterGroups = new Map();
     this.playerGroups = new Map();
     this.taskGroups = new Map();
+    this.hordeGroup = null;
     this.particlePool = [];
     this.poolFloats = [];
     this.waterMaterial = null;
@@ -834,6 +850,13 @@ export class VoxelDreamRenderer {
       map.clear();
     }
     for (const sprite of this.particlePool) sprite.visible = false;
+    if (this.hordeGroup) {
+      this.hordeGroup.parent?.remove(this.hordeGroup);
+      this.hordeGroup.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+      });
+      this.hordeGroup = null;
+    }
     this.doorGroup = null;
   }
 
@@ -1240,6 +1263,8 @@ export class VoxelDreamRenderer {
     for (const door of game.sideDoors ?? []) {
       if (door.opened) continue;
       const group = new THREE.Group();
+      group.name = 'side-door';
+      group.userData.doorId = door.id;
       const frontZ = -door.wallZ * 1.992;
       group.position.set(door.x, 0, door.z + frontZ);
       group.rotation.y = door.wallZ > 0 ? Math.PI : 0;
@@ -1597,21 +1622,28 @@ export class VoxelDreamRenderer {
   _syncMonsters(game, time) {
     if (!this.world) return;
     const seen = new Set();
+    let hordeCount = 0;
+    let hordeX = 0;
+    let hordeY = 0;
+    let hordeZ = 0;
+    let hordeChasing = false;
     for (const [id, monster] of game.monsterMeshes) {
+      if (monster.horde) {
+        // The Level ! pack is drawn as one all-entity picture below; never
+        // create individual models for these monsters.
+        if (!monster.hidden) {
+          hordeCount += 1;
+          hordeX += monster.target.x;
+          hordeY += monster.target.y ?? 0;
+          hordeZ += monster.target.z;
+          if (monster.mode === 'chase') hordeChasing = true;
+        }
+        continue;
+      }
       seen.add(id);
       let group = this.monsterGroups.get(id);
-      // Level ! has its own look: all non-Smiler pursuers are the same CC0
-      // pixel-art ghost sheet moving forward as billboards; rooms full of
-      // Smilers keep the floating glowing face model.
-      const useChaseSprite = game.levelInfo?.theme === 'run' && monster.type !== 'smiler';
-      if (group && Boolean(group.userData.billboard) !== useChaseSprite) {
-        group.parent?.remove(group);
-        group.traverse((o) => o.geometry?.dispose());
-        this.monsterGroups.delete(id);
-        group = null;
-      }
       if (!group) {
-        group = useChaseSprite ? buildChaseBillboardModel() : buildMonsterModel(monster.type);
+        group = buildMonsterModel(monster.type);
         this.world.add(group);
         this.monsterGroups.set(id, group);
       }
@@ -1627,17 +1659,32 @@ export class VoxelDreamRenderer {
       // directly (a 2D-billboard-style stare in full 3D), so their eyes and
       // grins are never accidentally shown from the back.
       group.rotation.y = Math.atan2(game.view.x - target.x, game.view.z - target.z);
-      if (group.userData.billboard) {
-        animateChaseBillboard(group, time, monster.phase, chasing);
-      } else {
-        animateMonster(group, monster.type, time, monster.phase, chasing, monster.lit || monster.stunned);
-      }
+      animateMonster(group, monster.type, time, monster.phase, chasing, monster.lit || monster.stunned);
     }
     for (const [id, group] of [...this.monsterGroups]) {
       if (seen.has(id)) continue;
       group.parent?.remove(group);
       group.traverse((o) => o.geometry?.dispose());
       this.monsterGroups.delete(id);
+    }
+    if (hordeCount > 0) {
+      if (!this.hordeGroup) {
+        this.hordeGroup = buildHordeBillboardModel();
+        this.hordeGroup.name = 'level-bang-horde';
+        this.world.add(this.hordeGroup);
+      }
+      const group = this.hordeGroup;
+      const x = hordeX / hordeCount;
+      const y = hordeY / hordeCount;
+      const z = hordeZ / hordeCount;
+      group.userData.baseY = y;
+      group.position.set(x, y, z);
+      group.rotation.y = Math.atan2(game.view.x - x, game.view.z - z);
+      animateHordeBillboard(group, time, 0.7, hordeChasing);
+    } else if (this.hordeGroup) {
+      this.hordeGroup.parent?.remove(this.hordeGroup);
+      this.hordeGroup.traverse((o) => o.geometry?.dispose());
+      this.hordeGroup = null;
     }
   }
 
