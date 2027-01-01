@@ -2036,6 +2036,100 @@ function buildClumpSprite() {
   return p.finish();
 }
 
+function buildWatcherSprite() {
+  const p = new Pix(24, 40);
+  p.define('k', '#04060a').define('d', '#0b1118').define('g', '#1b2531').define('r', '#ff2d1f').define('R', '#ffb0a0').define('w', '#c7c1b4');
+  p.rect(8, 2, 8, 8, 'k').rect(9, 3, 6, 6, 'd');
+  p.rect(10, 5, 2, 2, 'r').rect(12, 5, 2, 2, 'r');
+  p.px(10, 5, 'R').px(12, 5, 'R');
+  p.rect(11, 7, 2, 2, 'k');
+  p.rect(8, 10, 8, 14, 'k').rect(9, 11, 6, 12, 'd').rect(10, 12, 4, 9, 'g');
+  p.mirror(3, 11, 5, 3, 'k').mirror(2, 14, 3, 12, 'k').mirror(3, 14, 1, 10, 'g');
+  p.mirror(2, 26, 3, 4, 'd').mirror(1, 30, 3, 5, 'w');
+  p.rect(8, 24, 3, 13, 'k').rect(13, 24, 3, 13, 'k').rect(7, 37, 4, 2, 'k').rect(13, 37, 4, 2, 'k');
+  p.rect(6, 1, 2, 4, 'k').rect(16, 1, 2, 4, 'k');
+  return p.finish();
+}
+
+function buildScratcherSprite() {
+  const p = new Pix(34, 24);
+  p.define('k', '#1b1410').define('d', '#2f251e').define('h', '#4b3a2b').define('b', '#c8b58f').define('r', '#ff5a36').define('t', '#fff1d4').define('m', '#1a090a');
+  const set = (x, y, ch) => {
+    p.px(x, y, ch);
+    p.px(33 - x, y, ch);
+  };
+  // Four pairs of long, splayed legs.
+  for (const [sy, ex, ey] of [[5, 1, 0], [8, 0, 6], [11, 1, 12], [14, 3, 18]]) {
+    for (let j = 0; j < 13; j += 1) {
+      const x = 16 - j;
+      const y = Math.round(sy + ((ey - sy) * j) / 12);
+      set(x, y, 'k');
+      if (j > 1) set(x, y + 1, 'd');
+      if (j < 4) set(x, y, 'h');
+    }
+    set(ex, ey, 'b');
+    set(ex + 1, ey, 'b');
+    set(ex, ey - 1, 'b');
+  }
+  // Low body and head.
+  p.rect(12, 8, 10, 10, 'k').rect(13, 9, 8, 8, 'd').rect(14, 9, 6, 2, 'h');
+  p.rect(13, 13, 8, 8, 'k').rect(14, 14, 6, 6, 'h');
+  p.rect(15, 15, 1, 1, 'r').rect(18, 15, 1, 1, 'r');
+  p.rect(15, 18, 4, 1, 'm');
+  for (const x of [15, 17, 18]) p.px(x, 18, 't');
+  p.px(14, 13, 'b').px(19, 13, 'b').px(13, 12, 'b').px(20, 12, 'b');
+  return p.finish();
+}
+
+function buildDeathmothSprite() {
+  const p = new Pix(34, 30);
+  p.define('k', '#1a120c').define('w', '#d8c49c').define('W', '#f1dfb9').define('d', '#8b6f4c').define('c', '#3d2b1d').define('f', '#8f7658').define('F', '#cbb58e').define('y', '#fff0b8');
+  const set = (x, y, ch) => {
+    p.px(x, y, ch);
+    p.px(33 - x, y, ch);
+  };
+  for (let y = 2; y < 19; y += 1) {
+    for (let x = 1; x < 16; x += 1) {
+      const dx = (16 - x) / 15;
+      const dy = (y - 10) / 9;
+      if (dx * dx + dy * dy <= 1) set(x, y, (x + y) % 6 === 0 ? 'd' : (y < 6 ? 'W' : 'w'));
+    }
+  }
+  for (let y = 14; y < 28; y += 1) {
+    for (let x = 4; x < 16; x += 1) {
+      const dx = (16 - x) / 12;
+      const dy = (y - 20) / 8;
+      if (dx * dx + dy * dy <= 1) set(x, y, (x + y) % 5 === 0 ? 'd' : 'w');
+    }
+  }
+  // Eye spots on the wings.
+  p.rect(6, 8, 4, 4, 'c').rect(7, 9, 2, 2, 'w');
+  p.rect(23, 8, 4, 4, 'c').rect(24, 9, 2, 2, 'w');
+  p.rect(9, 20, 3, 3, 'c').rect(22, 20, 3, 3, 'c');
+  // Furry body, head, eyes and feathery antennae.
+  p.rect(13, 10, 8, 16, 'k').rect(14, 11, 6, 14, 'f');
+  p.rect(14, 9, 6, 6, 'k').rect(15, 10, 4, 4, 'F');
+  p.rect(15, 14, 1, 1, 'y').rect(18, 14, 1, 1, 'y');
+  for (const [x, y] of [[14, 8], [13, 6], [12, 4], [19, 8], [20, 6], [21, 4]]) p.px(x, y, 'F');
+  p.px(12, 3, 'd').px(21, 3, 'd').px(11, 2, 'd').px(22, 2, 'd');
+  return p.finish();
+}
+
+function buildWretchSprite() {
+  const p = new Pix(26, 38);
+  p.define('k', '#2a0c0b').define('r', '#b23a34').define('R', '#d46658').define('d', '#7a2422').define('m', '#24090b').define('e', '#f6f0df').define('t', '#fff2df');
+  p.rect(7, 2, 12, 10, 'k').rect(8, 3, 10, 8, 'r');
+  p.rect(11, 2, 5, 3, 'R').rect(8, 8, 3, 3, 'd').rect(15, 8, 3, 3, 'R');
+  p.rect(10, 6, 2, 1, 'e').rect(14, 6, 2, 1, 'e');
+  p.rect(10, 9, 6, 3, 'm');
+  for (const x of [10, 12, 14, 15]) p.px(x, 9, 't');
+  p.rect(7, 12, 12, 14, 'k').rect(8, 13, 10, 12, 'r').rect(9, 13, 4, 7, 'R');
+  p.rect(10, 15, 6, 8, 'd');
+  p.mirror(2, 13, 5, 13, 'd').mirror(1, 26, 5, 4, 'r').mirror(1, 30, 4, 2, 't');
+  p.rect(8, 25, 4, 11, 'k').rect(14, 25, 4, 11, 'k').rect(7, 34, 5, 3, 'd').rect(14, 34, 5, 3, 'd');
+  return p.finish();
+}
+
 function buildPlayer(color) {
   const base = hexToRgb(color);
   const shade = (factor) => rgbToHex(base[0] * factor, base[1] * factor, base[2] * factor);
@@ -2648,6 +2742,18 @@ export function getSpriteTexture(kind, options = {}) {
       break;
     case 'clump':
       texture = buildClumpSprite();
+      break;
+    case 'watcher':
+      texture = buildWatcherSprite();
+      break;
+    case 'scratcher':
+      texture = buildScratcherSprite();
+      break;
+    case 'deathmoth':
+      texture = buildDeathmothSprite();
+      break;
+    case 'wretch':
+      texture = buildWretchSprite();
       break;
     case 'player':
       texture = buildPlayer(options.color || '#f2c14e');

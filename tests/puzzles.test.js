@@ -98,7 +98,7 @@ test('fourteen levels use thirteen mechanics, one escape run and five advanced w
   assert.equal(MAIN_LEVELS.length, 13);
   assert.equal(MAIN_LEVELS.some((level) => level.index === 7 || level.index === 14), false);
   for (const level of LEVELS) {
-    for (const type of ['facelings', 'partygoers', 'skinstealers', 'bacterias', 'clumps']) {
+    for (const type of ['facelings', 'partygoers', 'skinstealers', 'bacterias', 'clumps', 'watchers', 'scratchers', 'deathmoths', 'wretches']) {
       assert.ok(Number.isFinite(level[type]), `${level.name} should declare ${type}`);
     }
   }

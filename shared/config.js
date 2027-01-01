@@ -252,6 +252,7 @@ export const LEVELS = [
     skinstealers: 0,
     bacterias: 0,
     clumps: 0,
+    deathmoths: 1,
     danger: '高',
     accent: '#b8f2b0',
   },
@@ -308,6 +309,7 @@ export const LEVELS = [
     skinstealers: 1,
     bacterias: 0,
     clumps: 0,
+    watchers: 1,
     danger: '极高',
     accent: '#ffb57a',
   },
@@ -336,6 +338,7 @@ export const LEVELS = [
     skinstealers: 2,
     bacterias: 1,
     clumps: 0,
+    wretches: 1,
     danger: '极高',
     accent: '#c5f3ea',
   },
@@ -377,18 +380,18 @@ export const LEVELS = [
 // New levels above carry their counts explicitly; missing fields default to 0.
 const EXTRA_ENTITY_SQUADS = {
   0: { hounds: 1, smilers: 1, facelings: 1 },
-  1: { hounds: 1, smilers: 1, skinstealers: 1 },
-  2: { hounds: 2, smilers: 1, facelings: 1, bacterias: 1 },
-  3: { hounds: 1, smilers: 1, partygoers: 2 },
+  1: { hounds: 1, smilers: 1, skinstealers: 1, scratchers: 1 },
+  2: { hounds: 2, smilers: 1, facelings: 1, bacterias: 1, watchers: 1 },
+  3: { hounds: 1, smilers: 1, partygoers: 2, deathmoths: 1 },
   4: { hounds: 2, smilers: 1, partygoers: 1, facelings: 1 },
   5: { hounds: 1, smilers: 1, partygoers: 4, facelings: 1 },
-  6: { hounds: 1, smilers: 2, skinstealers: 1, bacterias: 1 },
+  6: { hounds: 1, smilers: 2, skinstealers: 1, bacterias: 1, wretches: 1 },
   7: { hounds: 2, smilers: 1, partygoers: 6, skinstealers: 1, clumps: 1 },
-  8: { hounds: 2, smilers: 2, facelings: 2, partygoers: 1, bacterias: 1 },
+  8: { hounds: 2, smilers: 2, facelings: 2, partygoers: 1, bacterias: 1, scratchers: 1 },
 };
 
 for (const level of LEVELS) {
-  for (const type of ['facelings', 'partygoers', 'skinstealers', 'bacterias', 'clumps']) {
+  for (const type of ['facelings', 'partygoers', 'skinstealers', 'bacterias', 'clumps', 'watchers', 'scratchers', 'deathmoths', 'wretches']) {
     if (!Number.isFinite(level[type])) level[type] = 0;
   }
   if (EXTRA_ENTITY_SQUADS[level.index]) Object.assign(level, EXTRA_ENTITY_SQUADS[level.index]);
@@ -637,6 +640,34 @@ export const MONSTER_INFO = {
     description: '多具残肢与小头骨聚合成的巨大肉团，正中央裂开一张夸张的大嘴；几条腿长短不一却永远不停。它几乎没有视力，但会一直朝你最后发出的声音滚来，在 Level ! 中一旦追近就绝不放弃。',
     tip: '在 Level ! 中不能停 · 冲刺不要回头 · 它不会放弃',
     color: '#b96d74',
+  },
+  watcher: {
+    name: '窗灵',
+    subtitle: 'THE WINDOW WATCHER',
+    description: '贴在暗处、门洞或窗框里的瘦长黑影，几乎与黑暗融为一体，只有两点猩红发光眼睛。平时一动不动地等人靠近，发现目标后会突然暴起、把脸凑到眼前。',
+    tip: '别盯着黑暗里的红点看 · 保持移动 · 它爆发的速度很快',
+    color: '#ff4e42',
+  },
+  scratcher: {
+    name: '抓挠者',
+    subtitle: 'THE SCRATCHER',
+    description: '低伏在地上的多足爬行猎手，细长的肢体像蛛腿一样撑开，关节末端是能刮开墙面的长爪。它跑得比潜行者更快，喜欢从侧面或阴影里冲刺过来。',
+    tip: '听到爪子在墙上刮擦就立刻转身 · 不要被它贴近',
+    color: '#c9b083',
+  },
+  deathmoth: {
+    name: '死亡飞蛾',
+    subtitle: 'THE DEATHMOTH',
+    description: '半空扑翅的巨型飞蛾，灰褐色翅膀上的斑纹像一双盯人的眼睛。它会被手电光吸引，追人时振翅声越来越近；冲向镜头时会张开翅膀占满视野。',
+    tip: '听到扑翅声就关掉手电 · 找掩体或转角 · 它会扑向光',
+    color: '#e2cf9e',
+  },
+  wretch: {
+    name: '悲尸',
+    subtitle: 'THE WRETCH',
+    description: '通体猩红的肿胀人形，脑袋像被泡发的肉块，嘴角裂到耳根。它走得不快，但每一下攻击都足以致命；一旦被堵在死路，就会看到它低着头一步步压上来。',
+    tip: '保持距离 · 别让它封住退路 · 它转身很慢',
+    color: '#c65a4a',
   },
 };
 

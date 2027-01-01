@@ -561,6 +561,23 @@ body.is-paused #cinematic-shade {
   }
 }
 
+/* First-person kill-cam canvas. Sits above the dead/failed screens and below
+   the fatal error layer, never intercepts clicks. */
+.kill-cam {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: none;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  pointer-events: none;
+}
+
+.kill-cam.is-active {
+  display: block;
+}
+
 /* ================================================================ landing */
 
 .landing {

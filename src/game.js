@@ -2100,6 +2100,10 @@ export class Game {
           skinstealer: [2.2, 0.9],
           bacteria: [2.4, 0.95],
           clump: [1.9, 1.65],
+          watcher: [2.35, 0.95],
+          scratcher: [1.55, 1.55],
+          deathmoth: [1.9, 1.6],
+          wretch: [2.2, 0.95],
         };
         const [height, width] = fallbackSizes[monster.type] ?? [2.0, 0.95];
         addSprite(target.x, target.z, getSpriteTexture(monster.type), height, width, 0, {

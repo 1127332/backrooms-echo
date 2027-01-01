@@ -5,9 +5,17 @@
 支持单人探索、1–6 人在线房间联机与手机触屏操作。无需下载客户端，所有方块贴图、像素模型与音效均由程序实时生成。
 
 > **当前固定公网入口（2027-01-01 启用，Tailscale Funnel）：<https://desktop-78mme3q.tail8be3c9.ts.net/>**
-> 把链接 + 房间码发给朋友即可异地联机；HTTPS/WSS 自动同源，不必填服务器地址。这台电脑需开机联网，Tailscale 与游戏服务均已设为登录自启（`scripts/ensure-game-server.ps1` + Startup 项）。已用两个独立浏览器经真实公网地址通过建房/加入并进入 L0 的实测（v1.14.0 日志 `docs/verification/live-public-funnel-v1.14.0.log`；v1.15.0 复测 `docs/verification/live-public-funnel-v1.15.0.log`）；v1.14.1 起同一地址继续使用；详细维护与限制见 `docs/DEPLOY_PUBLIC.md`。
+> 把链接 + 房间码发给朋友即可异地联机；HTTPS/WSS 自动同源，不必填服务器地址。这台电脑需开机联网，Tailscale 与游戏服务均已设为登录自启（`scripts/ensure-game-server.ps1` + Startup 项）。已用两个独立浏览器经真实公网地址通过建房/加入并进入 L0 的实测（v1.14.0 日志 `docs/verification/live-public-funnel-v1.14.0.log`；v1.15.0 复测 `docs/verification/live-public-funnel-v1.15.0.log`；v1.16.0 复测 `docs/verification/live-public-funnel-v1.16.0.log`）；v1.14.1 起同一地址继续使用；详细维护与限制见 `docs/DEPLOY_PUBLIC.md`。
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
+>
+> **v1.16.0（2027-01-01）：实体突脸击杀演出 + 4 个新实体**
+> - **11 类实体专属突脸击杀**：被实体致命击杀时，先播放约 1.85 秒的第一人称“突脸”演出，再显示原有的死亡 / 观战 / 团灭界面。已覆盖潜行者、笑魇、剥皮者、派对客、无面者、菌形巨怪、肢丛，以及新实体窗灵、抓挠者、死亡飞蛾、悲尸。每类都有独立轮廓、颜色、动作节奏、血溅/扫描线/震屏和专属合成击杀音；`prefers-reduced-motion` 会降低震屏和白闪。全部由 `src/kill-cam.js` 程序化绘制，不使用参考视频的帧或音频。
+> - **4 个新可玩实体**：**窗灵**（红眼黑影，埋伏型；L2 泳池、L12 影院）、**抓挠者**（高速多足猎手；L1 仓库、L8 商厦）、**死亡飞蛾**（半空振翅、被手电光吸引；L3 方庭、L10 温室）、**悲尸**（缓慢但重击；L6 办公层、L13 医院）。均有 WebGL 原创 3D 模型、Canvas 像素后备、AI 档案与专属 `entityCue` 音效；Level ! 的 11 只追击者与红室实体数量保持不变。
+> - **UX / 信息**：实体档案、关卡档案的威胁列表与操作指南已更新；死亡演出期间屏幕可点击穿透，不会卡住“离开房间/重新探索”；实测真致命事件会先触发 KillCam，再回到正常死亡/观战流程。预览拼图：`docs/screenshots/63-killcam-roster.png`、`docs/screenshots/64-new-entities-v116.png`。
+> - **验证**：`npm test` **44 / 44**；`npm run test:e2e` **11 / 11 全过**（新增 `scripts/e2e-killcams.mjs`：11 类预览均有有效画面，并走真实 LocalSession 死亡事件触发抓挠者 KillCam）；详情见 `docs/VERIFICATION_v1.16.0.md`。
+> - **范围说明**：参考视频是 21 分 47 秒、约 242 段的合集，其中还有环境死亡、过场与更多 Boss / 变体（骨盗、派对之主、扫兴客、Kitty、小丑等）。本轮先加入了 4 个具有独立行为的实体与 11 类击杀演出，没有把原游戏全部素材搬入；后续可以按同一套 `KillCam` + 实体注册方式继续扩展。
+> - **获取新版**：刷新页面（Ctrl+F5）后主菜单档案卡显示 `PROTOTYPE v1.16.0`。公网地址仍为 <https://desktop-78mme3q.tail8be3c9.ts.net/>。
 >
 > **v1.15.0（2027-01-01）：联机平滑同步 + 延迟诊断（本轮）**
 > - **卡顿根因与修复**：服务端动态快照从 **10Hz 提到 20Hz**；客户端上报自身位置从约 13Hz 提到 **20Hz**；新增 `src/net-smoothing.js` 的 **90ms 插值缓冲** + 最多 120ms 外推 + 瞬时传送/重生立即对齐 + yaw 环绕最短路插值，远端玩家和怪物不再逐包跳动。服务器 tick 改为按真实时间间隔步进，避免 `setInterval` 计时漂移；客户端发送缓冲区超过 96 KiB 时跳过旧的周期快照，防止延迟滚雪球。

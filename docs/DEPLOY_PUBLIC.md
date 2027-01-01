@@ -1,4 +1,4 @@
-# 公网联机部署指南（v1.15.0）
+# 公网联机部署指南（v1.16.0）
 
 游戏使用同源 WebSocket（`/ws`）和一个 HTTP 健康检查（`/api/health`）。服务器可以整站托管：把公网地址发给好友，他们打开页面即可，无需安装任何东西。也可以只把静态单文件 HTML 发给好友，让他们在 **主菜单 → 联机服务器** 填入同一个公网地址。
 
@@ -119,3 +119,10 @@ npm run public
 - **发布方式**：本机 `npm run build` 后 Funnel 直接读取新的 `dist/`，无需重启 Tailscale 或推送云端。已在公网页面确认 HTML 为 v1.15.0，并用真实公网执行双人 E2E：`E2E_PUBLIC_LIVE_OK`（房间码 `3WQ4`，2 人进入 L0）。
 - **玩家侧操作**：刷新页面（Ctrl+F5），主菜单档案卡显示 `PROTOTYPE v1.15.0` 即已更新；老页面不会热更新。如果房间已开始，先让房主退回主菜单重新创建房间，再让朋友用新房间码加入。
 - **验证记录**：`docs/VERIFICATION_v1.15.0.md`、`docs/verification/e2e-v1.15.0.log`、`docs/verification/live-public-funnel-v1.15.0.log`。
+
+## 2027-01-01 v1.16.0 内容更新（地址与部署不变）
+
+- **玩法更新**：新增窗灵、抓挠者、死亡飞蛾、悲尸 4 个可玩实体（模型、AI、提示音效），并为 11 类实体做了约 1.85 秒的原创程序化第一人称突脸击杀演出（致命 `death` 事件触发）。参考视频来自 Bilibili `BV1pYtH6MEY4`；只用于观察形象与节奏，没有把视频帧、音频或原游戏资产放进项目。
+- **发布方式**：本机 `npm run build` 后 `dist/` 已自动更新，Funnel 直接读取，无需重做 Tailscale、端口或云端部署。固定地址仍是 <https://desktop-78mme3q.tail8be3c9.ts.net/>。
+- **玩家侧获取**：刷新页面（Ctrl+F5）或重新打开固定链接；主菜单档案卡显示 `PROTOTYPE v1.16.0` 即已更新。旧页面不会热更新。
+- **验证**：单测 44/44；全套 E2E 11/11（新增 `test:e2e:killcams`）；公网双人复测与页面版本检查见 `docs/VERIFICATION_v1.16.0.md` 及 `docs/verification/*-v1.16.0.log`。

@@ -486,6 +486,10 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     ...Array(config.skinstealers ?? 0).fill('skinstealer'),
     ...Array(config.bacterias ?? 0).fill('bacteria'),
     ...Array(config.clumps ?? 0).fill('clump'),
+    ...Array(config.watchers ?? 0).fill('watcher'),
+    ...Array(config.scratchers ?? 0).fill('scratcher'),
+    ...Array(config.deathmoths ?? 0).fill('deathmoth'),
+    ...Array(config.wretches ?? 0).fill('wretch'),
   ];
   for (const type of monsterTypes) {
     const minDist = config.escapeRun ? 1 : Math.floor(size * 0.45);

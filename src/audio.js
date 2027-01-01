@@ -391,6 +391,28 @@ export class AudioEngine {
       this._tone({ freq: 58, endFreq: 96, type: 'sawtooth', duration: 0.55, gain: 0.11 * gain, attack: 0.03 });
       this._noiseBurst({ duration: 0.65, gain: 0.095 * gain, type: 'lowpass', freq: 480, endFreq: 140, q: 2.5, attack: 0.04 });
       this._tone({ freq: 115, endFreq: 190, type: 'square', duration: 0.4, gain: 0.028 * gain, delay: 0.08 });
+    } else if (type === 'watcher') {
+      // A thin glassy whine and a low, patient exhale from the dark.
+      this._tone({ freq: 880, endFreq: 1240, type: 'sine', duration: 0.55, gain: 0.028 * gain, attack: 0.1 });
+      this._noiseBurst({ duration: 0.8, gain: 0.04 * gain, type: 'highpass', freq: 2600, endFreq: 1400, q: 4, attack: 0.18 });
+      this._tone({ freq: 72, endFreq: 58, type: 'sawtooth', duration: 0.7, gain: 0.05 * gain, attack: 0.12 });
+    } else if (type === 'scratcher') {
+      // Four fast claws scraping along a concrete wall.
+      for (let i = 0; i < 4; i += 1) {
+        this._noiseBurst({ duration: 0.11, gain: 0.07 * gain, type: 'highpass', freq: 2900, endFreq: 1100, q: 1.4, delay: i * 0.09, attack: 0.006 });
+        this._tone({ freq: 1100 + i * 70, endFreq: 300, type: 'sawtooth', duration: 0.13, gain: 0.026 * gain, delay: i * 0.09, attack: 0.006 });
+      }
+    } else if (type === 'deathmoth') {
+      // Papery wingbeats that speed up as it closes in.
+      for (let i = 0; i < 7; i += 1) {
+        this._noiseBurst({ duration: 0.075, gain: (0.048 + i * 0.004) * gain, type: 'bandpass', freq: 1250 + i * 80, endFreq: 700, q: 2.1, delay: i * 0.085, attack: 0.01 });
+      }
+      this._tone({ freq: 1560, endFreq: 1180, type: 'sine', duration: 0.8, gain: 0.018 * gain, delay: 0.15, attack: 0.12 });
+    } else if (type === 'wretch') {
+      // Low, wet, heavy breathing that breaks into a short growl.
+      this._tone({ freq: 76, endFreq: 44, type: 'sawtooth', duration: 0.9, gain: 0.095 * gain, attack: 0.15 });
+      this._noiseBurst({ duration: 0.95, gain: 0.07 * gain, type: 'lowpass', freq: 520, endFreq: 150, q: 2.1, attack: 0.1 });
+      this._tone({ freq: 118, endFreq: 140, type: 'triangle', duration: 0.55, gain: 0.03 * gain, delay: 0.18, attack: 0.05 });
     } else if (type === 'smiler') {
       this.smilerWake(gain * 0.8);
     } else {
@@ -421,6 +443,73 @@ export class AudioEngine {
     this._tone({ freq: 180, endFreq: 32, type: 'sawtooth', duration: 1.8, gain: 0.1, attack: 0.02 });
     this._noiseBurst({ duration: 1.6, gain: 0.14, type: 'lowpass', freq: 640, endFreq: 75, q: 1.4 });
     this._tone({ freq: 96, endFreq: 36, type: 'sine', duration: 2.1, gain: 0.08, delay: 0.25 });
+  }
+
+  /** A single entity's original first-person kill sting for the kill-cam. */
+  killScare(type = 'hound') {
+    // Shared impact / lunge layer.
+    this._noiseBurst({ duration: 0.5, gain: 0.15, type: 'highpass', freq: 2200, endFreq: 620, q: 1.2, attack: 0.008 });
+    this._tone({ freq: 240, endFreq: 60, type: 'sawtooth', duration: 0.55, gain: 0.11, attack: 0.01 });
+    this._tone({ freq: 70, endFreq: 38, type: 'sine', duration: 1.45, gain: 0.14, delay: 0.15, attack: 0.02 });
+    const flavor = {
+      hound: () => {
+        this._tone({ freq: 132, endFreq: 48, type: 'sawtooth', duration: 0.85, gain: 0.085, attack: 0.015 });
+        this._noiseBurst({ duration: 0.7, gain: 0.1, type: 'bandpass', freq: 780, endFreq: 260, q: 1.4, attack: 0.01 });
+      },
+      smiler: () => {
+        this._tone({ freq: 1480, endFreq: 2160, type: 'sine', duration: 0.7, gain: 0.04, attack: 0.03 });
+        this._noiseBurst({ duration: 0.9, gain: 0.09, type: 'highpass', freq: 3200, endFreq: 1800, q: 3, attack: 0.03 });
+      },
+      skinstealer: () => {
+        this._tone({ freq: 620, endFreq: 128, type: 'sawtooth', duration: 0.8, gain: 0.09, attack: 0.015 });
+        this._noiseBurst({ duration: 0.65, gain: 0.11, type: 'bandpass', freq: 1700, endFreq: 420, q: 2.4, attack: 0.02 });
+      },
+      partygoer: () => {
+        [740, 660, 520, 420].forEach((freq, index) => {
+          this._tone({ freq, endFreq: freq * 0.72, type: 'sine', duration: 0.16, gain: 0.06, delay: index * 0.11, attack: 0.015 });
+        });
+        this._noiseBurst({ duration: 0.55, gain: 0.07, type: 'bandpass', freq: 1900, endFreq: 900, q: 3.2, attack: 0.02 });
+      },
+      faceling: () => {
+        this._noiseBurst({ duration: 1.2, gain: 0.085, type: 'bandpass', freq: 640, endFreq: 320, q: 5, attack: 0.25 });
+        this._tone({ freq: 150, endFreq: 112, type: 'sine', duration: 1.3, gain: 0.03, attack: 0.2 });
+      },
+      bacteria: () => {
+        for (let i = 0; i < 3; i += 1) {
+          this._tone({ freq: 90 + i * 44, endFreq: 58 + i * 16, type: 'square', duration: 0.8, gain: 0.065, delay: i * 0.07, attack: 0.02 });
+        }
+        this._noiseBurst({ duration: 0.95, gain: 0.1, type: 'highpass', freq: 3100, endFreq: 900, q: 1.3, attack: 0.02 });
+      },
+      clump: () => {
+        this._tone({ freq: 56, endFreq: 102, type: 'sawtooth', duration: 0.7, gain: 0.11, attack: 0.02 });
+        this._noiseBurst({ duration: 1.05, gain: 0.12, type: 'lowpass', freq: 520, endFreq: 120, q: 2.6, attack: 0.03 });
+        this._tone({ freq: 170, endFreq: 86, type: 'triangle', duration: 0.45, gain: 0.045, delay: 0.2 });
+      },
+      watcher: () => {
+        for (let i = 0; i < 5; i += 1) {
+          this._noiseBurst({ duration: 0.1, gain: 0.06, type: 'highpass', freq: 3400 + i * 180, endFreq: 1600, q: 2, delay: 0.14 + i * 0.055, attack: 0.004 });
+        }
+        this._tone({ freq: 1180, endFreq: 640, type: 'sine', duration: 0.85, gain: 0.04, delay: 0.08, attack: 0.02 });
+      },
+      scratcher: () => {
+        for (let i = 0; i < 5; i += 1) {
+          this._noiseBurst({ duration: 0.12, gain: 0.09, type: 'highpass', freq: 2900, endFreq: 800, q: 1.4, delay: i * 0.07, attack: 0.004 });
+          this._tone({ freq: 1300 - i * 90, endFreq: 280, type: 'sawtooth', duration: 0.12, gain: 0.035, delay: i * 0.07, attack: 0.004 });
+        }
+      },
+      deathmoth: () => {
+        for (let i = 0; i < 9; i += 1) {
+          this._noiseBurst({ duration: 0.075, gain: 0.08, type: 'bandpass', freq: 1200 + i * 140, endFreq: 600, q: 2.1, delay: i * 0.065, attack: 0.008 });
+        }
+        this._tone({ freq: 1720, endFreq: 980, type: 'sine', duration: 0.9, gain: 0.035, delay: 0.12, attack: 0.02 });
+      },
+      wretch: () => {
+        this._tone({ freq: 88, endFreq: 36, type: 'sawtooth', duration: 1.05, gain: 0.11, attack: 0.03 });
+        this._noiseBurst({ duration: 1.1, gain: 0.1, type: 'lowpass', freq: 540, endFreq: 110, q: 2.2, attack: 0.04 });
+        this._tone({ freq: 196, endFreq: 104, type: 'square', duration: 0.52, gain: 0.035, delay: 0.1, attack: 0.04 });
+      },
+    };
+    (flavor[type] ?? flavor.hound)();
   }
 
   win() {

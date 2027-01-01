@@ -3367,6 +3367,14 @@ function buildMonsterModel(type) {
       return buildBacteriaModel();
     case 'clump':
       return buildClumpModel();
+    case 'watcher':
+      return buildWatcherModel();
+    case 'scratcher':
+      return buildScratcherModel();
+    case 'deathmoth':
+      return buildDeathmothModel();
+    case 'wretch':
+      return buildWretchModel();
     default:
       return buildHoundOrganicModel();
   }
@@ -3697,6 +3705,275 @@ function buildClumpModel() {
   return finishModel(g, 1.95);
 }
 
+// ---------------------------------------------------------------------------
+// v1.16 entities built for the kill-cam roster: Window Watcher, Scratcher,
+// Deathmoth and Wretch. These are original procedural designs based on the
+// silhouette notes from the reference compilation, not ripped game assets.
+// ---------------------------------------------------------------------------
+function buildWatcherModel() {
+  const g = new THREE.Group();
+  const voidMat = organicMat(0x05070b, { roughness: 0.98, emissive: 0x020305, emissiveIntensity: 0.5 });
+  const dark = organicMat(0x0b1118, { roughness: 0.95, emissive: 0x05080c, emissiveIntensity: 0.4 });
+  const edge = organicMat(0x1b2531, { roughness: 0.9 });
+  const redEye = getBasic(0xff3424);
+  const redCore = getBasic(0xffc2a8);
+  addEllipsoid(g, 0, 1.45, 0, 0.27, 0.56, 0.19, dark);
+  addEllipsoid(g, 0, 1.55, 0.08, 0.2, 0.34, 0.12, edge);
+  addEllipsoid(g, 0, 2.02, -0.01, 0.36, 0.15, 0.17, dark);
+  addOrganic(g, new THREE.CylinderGeometry(0.07, 0.085, 0.24, 6), voidMat, 0, 2.25, 0);
+  const head = new THREE.Group();
+  addEllipsoid(head, 0, 0, 0, 0.21, 0.3, 0.2, voidMat);
+  addEllipsoid(head, 0, -0.16, 0.02, 0.15, 0.15, 0.16, dark);
+  for (const sx of [-1, 1]) {
+    addEllipsoid(head, sx * 0.085, 0.06, 0.185, 0.055, 0.075, 0.035, redEye);
+    addEllipsoid(head, sx * 0.085, 0.06, 0.215, 0.022, 0.036, 0.014, redCore);
+    const eyeGlow = addSprite(head, 0xff2c1d, 0.75, 0.4);
+    eyeGlow.position.set(sx * 0.085, 0.06, 0.22);
+    addOrganic(head, new THREE.ConeGeometry(0.07, 0.34, 5), dark, sx * 0.19, 0.2, -0.08, { z: sx * 0.5, x: -0.2 });
+    // The thin slit mouth.
+    for (let i = 0; i < 5; i += 1) {
+      addOrganic(head, new THREE.ConeGeometry(0.012, 0.035 + ((i * 3) % 2) * 0.012, 4), getBasic(0xd9c9b2), -0.04 + i * 0.02, -0.19, 0.2, { x: Math.PI });
+    }
+  }
+  addEllipsoid(head, 0, -0.184, 0.163, 0.055, 0.015, 0.025, organicMat(0x210609, { roughness: 0.5 }));
+  head.position.set(0, 2.5, 0.02);
+  g.add(head);
+  const arms = [];
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group();
+    addOrganic(arm, new THREE.CylinderGeometry(0.07, 0.045, 0.64, 6), dark, 0, -0.32, 0);
+    addEllipsoid(arm, 0, -0.66, 0, 0.065, 0.06, 0.07, edge);
+    addOrganic(arm, new THREE.CylinderGeometry(0.043, 0.028, 0.64, 6), edge, 0, -0.99, 0.02);
+    addEllipsoid(arm, 0, -1.33, 0.04, 0.06, 0.09, 0.05, dark);
+    for (let i = 0; i < 4; i += 1) {
+      const finger = addBox(arm, 0.025, 0.27 + (i % 2) * 0.06, 0.03, 0xb9c3c9, -0.054 + i * 0.036, -1.55 - (i % 2) * 0.03, 0.06);
+      finger.rotation.x = 0.18;
+      finger.rotation.z = (i - 1.5) * -0.08;
+    }
+    arm.position.set(sx * 0.38, 2.04, 0);
+    arm.userData.baseX = 0.04;
+    arm.userData.baseZ = sx * 0.1;
+    g.add(arm);
+    arms.push(arm);
+  }
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const leg = new THREE.Group();
+    addOrganic(leg, new THREE.CylinderGeometry(0.075, 0.05, 0.66, 6), dark, 0, -0.33, 0);
+    addOrganic(leg, new THREE.CylinderGeometry(0.042, 0.03, 0.62, 6), voidMat, 0, -0.93, 0.01);
+    addBox(leg, 0.15, 0.06, 0.28, 0x07090d, 0, -1.25, 0.07);
+    leg.position.set(sx * 0.14, 1.26, 0);
+    g.add(leg);
+    legs.push(leg);
+  }
+  g.userData = { family: 'humanoid', arms, legs, head };
+  return finishModel(g, 2.9);
+}
+
+function buildScratcherModel() {
+  const g = new THREE.Group();
+  const hide = organicMat(0x2a211c, { roughness: 0.93, emissive: 0x0b0705, emissiveIntensity: 0.4 });
+  const hideLight = organicMat(0x45372d, { roughness: 0.9 });
+  const bone = organicMat(0xb8a783, { roughness: 0.75 });
+  const mawMat = organicMat(0x1a0a0b, { roughness: 0.6 });
+  const tooth = getBasic(0xfff1d4);
+  const eyeMat = getBasic(0xff5e3a);
+  addEllipsoid(g, 0, 0.95, -0.42, 0.37, 0.3, 0.62, hide);
+  addEllipsoid(g, 0, 0.96, -0.1, 0.3, 0.29, 0.45, hideLight);
+  addEllipsoid(g, 0, 1.02, 0.2, 0.25, 0.24, 0.3, hide);
+  for (let i = 0; i < 5; i += 1) {
+    addOrganic(g, new THREE.ConeGeometry(0.055, 0.26 + (i % 3) * 0.04, 4), bone, i % 2 ? 0.08 : -0.08, 1.25 - i * 0.02, -0.55 + i * 0.2, { x: -0.35 });
+  }
+  const head = new THREE.Group();
+  addEllipsoid(head, 0, 0, 0, 0.26, 0.21, 0.3, hide);
+  addEllipsoid(head, 0, -0.07, 0.2, 0.2, 0.13, 0.22, hideLight);
+  for (const sx of [-1, 1]) {
+    addEllipsoid(head, sx * 0.1, 0.1, 0.225, 0.045, 0.05, 0.035, eyeMat);
+    addEllipsoid(head, sx * 0.19, -0.01, 0.18, 0.028, 0.03, 0.025, eyeMat);
+    const eyeGlow = addSprite(head, 0xff5a36, 0.65, 0.35);
+    eyeGlow.position.set(sx * 0.1, 0.1, 0.28);
+  }
+  const jaw = new THREE.Group();
+  addEllipsoid(jaw, 0, -0.08, 0.14, 0.17, 0.07, 0.18, mawMat);
+  for (let i = 0; i < 7; i += 1) {
+    const x = -0.12 + i * 0.04;
+    addOrganic(jaw, new THREE.ConeGeometry(0.022, 0.08 + ((i * 3) % 3) * 0.02, 4), tooth, x, 0.02, 0.28, { x: Math.PI });
+    addOrganic(jaw, new THREE.ConeGeometry(0.02, 0.06 + ((i * 2) % 2) * 0.02, 4), tooth, x, -0.04, 0.26);
+  }
+  for (const sx of [-1, 1]) {
+    addOrganic(jaw, new THREE.ConeGeometry(0.035, 0.22, 5), bone, sx * 0.17, -0.02, 0.22, { x: 1.2, z: sx * 0.4 });
+  }
+  jaw.position.set(0, -0.02, 0.24);
+  head.add(jaw);
+  head.position.set(0, 1.12, 0.46);
+  head.rotation.x = -0.08;
+  g.add(head);
+  const limbs = [];
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 4; i += 1) {
+      const leg = new THREE.Group();
+      addOrganic(leg, new THREE.CylinderGeometry(0.052, 0.036, 0.48, 5), hide, 0, -0.24, 0);
+      addEllipsoid(leg, 0, -0.49, 0, 0.07, 0.06, 0.07, hideLight);
+      addOrganic(leg, new THREE.CylinderGeometry(0.03, 0.016, 0.6, 5), hideLight, sx * 0.04, -0.79, 0, { z: sx * -0.18 });
+      addOrganic(leg, new THREE.ConeGeometry(0.028, 0.18, 4), bone, sx * 0.08, -1.16, 0, { z: sx * -0.35 });
+      leg.position.set(sx * 0.2, 0.95, -0.38 + i * 0.26);
+      leg.rotation.z = sx * (0.65 - i * 0.035);
+      leg.rotation.x = (i - 1.5) * 0.12;
+      leg.userData.baseX = leg.rotation.x;
+      leg.userData.baseZ = leg.rotation.z;
+      g.add(leg);
+      limbs.push(leg);
+    }
+  }
+  const arms = [];
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group();
+    addOrganic(arm, new THREE.CylinderGeometry(0.045, 0.03, 0.5, 5), hide, 0, -0.25, 0);
+    addOrganic(arm, new THREE.CylinderGeometry(0.03, 0.016, 0.72, 5), hideLight, sx * 0.02, -0.78, 0.18, { x: 0.5 });
+    for (let i = 0; i < 3; i += 1) {
+      addOrganic(arm, new THREE.ConeGeometry(0.02, 0.24 + i * 0.03, 4), bone, sx * (0.05 + i * 0.03), -1.14, 0.44 + i * 0.02, { x: 1.25, z: sx * 0.2 });
+    }
+    arm.position.set(sx * 0.22, 1.22, 0.25);
+    arm.rotation.z = sx * -0.55;
+    arm.rotation.x = -0.9;
+    arm.userData.baseX = -0.9;
+    arm.userData.baseZ = sx * -0.55;
+    g.add(arm);
+    arms.push(arm);
+  }
+  g.userData = { family: 'crawler', limbs, arms, head, jaw };
+  return finishModel(g, 2.0);
+}
+
+function buildDeathmothModel() {
+  const g = new THREE.Group();
+  const fur = organicMat(0x8f7658, { roughness: 0.95, emissive: 0x2a1c0e, emissiveIntensity: 0.35 });
+  const furLight = organicMat(0xcbb58e, { roughness: 0.9, flatShading: false });
+  const furDark = organicMat(0x5e4a36, { roughness: 0.92 });
+  const wingMat = organicMat(0xd8c49c, { roughness: 0.82, flatShading: false, emissive: 0x2f2414, emissiveIntensity: 0.25 });
+  const wingDark = organicMat(0x8b6f4c, { roughness: 0.86 });
+  const wingSpot = organicMat(0x3d2b1d, { roughness: 0.9 });
+  const eyeMat = getBasic(0xfff4c8);
+  const antennaMat = organicMat(0x6a543c, { roughness: 0.8 });
+  addEllipsoid(g, 0, 2.0, -0.05, 0.24, 0.38, 0.34, fur);
+  addEllipsoid(g, 0, 1.75, -0.38, 0.2, 0.26, 0.5, furDark);
+  for (let i = 0; i < 10; i += 1) {
+    const a = i * 2.399;
+    addEllipsoid(g, Math.cos(a) * 0.16, 2.02 + Math.sin(i * 1.7) * 0.2, -0.08 + Math.sin(a) * 0.18, 0.055, 0.08, 0.055, i % 2 ? furLight : furDark);
+  }
+  const head = new THREE.Group();
+  addEllipsoid(head, 0, 0, 0, 0.19, 0.17, 0.19, furLight);
+  for (const sx of [-1, 1]) {
+    addEllipsoid(head, sx * 0.09, 0.04, 0.16, 0.06, 0.075, 0.045, eyeMat);
+    addEllipsoid(head, sx * 0.09, 0.03, 0.19, 0.022, 0.035, 0.02, getBasic(0x2a160e));
+    const eyeGlow = addSprite(head, 0xffe7ad, 0.65, 0.32);
+    eyeGlow.position.set(sx * 0.09, 0.04, 0.23);
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx * 0.07, 0.14, 0.05),
+      new THREE.Vector3(sx * 0.18, 0.4, 0.1),
+      new THREE.Vector3(sx * 0.33, 0.48, 0.05),
+      new THREE.Vector3(sx * 0.44, 0.34, -0.02),
+    ]);
+    addOrganic(head, new THREE.TubeGeometry(curve, 8, 0.012, 4, false), antennaMat);
+    for (let i = 0; i < 5; i += 1) {
+      const p = curve.getPoint(0.25 + i * 0.14);
+      addOrganic(head, new THREE.ConeGeometry(0.02, 0.13, 4), antennaMat, sx * (Math.abs(p.x) + 0.035), p.y + 0.015, p.z, { z: sx * -1.1 });
+    }
+  }
+  head.position.set(0, 2.05, 0.28);
+  g.add(head);
+  const wingsL = new THREE.Group();
+  const wingsR = new THREE.Group();
+  for (const [sx, wingGroup] of [[-1, wingsL], [1, wingsR]]) {
+    wingGroup.position.set(sx * 0.14, 2.05, 0);
+    addEllipsoid(wingGroup, sx * 0.62, 0.14, 0, 0.64, 0.5, 0.045, wingMat, { z: sx * 0.12 });
+    addEllipsoid(wingGroup, sx * 0.42, -0.33, -0.05, 0.42, 0.32, 0.04, wingDark, { z: sx * -0.18 });
+    addEllipsoid(wingGroup, sx * 0.66, 0.2, 0.052, 0.19, 0.16, 0.02, wingSpot);
+    addEllipsoid(wingGroup, sx * 0.68, 0.22, 0.065, 0.085, 0.075, 0.018, wingMat);
+    addEllipsoid(wingGroup, sx * 0.42, -0.38, 0, 0.11, 0.09, 0.02, wingSpot);
+    for (let i = 0; i < 3; i += 1) {
+      addOrganic(wingGroup, new THREE.CylinderGeometry(0.012, 0.008, 0.72, 4), wingDark, sx * (0.45 + i * 0.12), 0.13 - i * 0.18, 0.055, { z: sx * (0.6 - i * 0.15) });
+    }
+    g.add(wingGroup);
+  }
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 2; i += 1) {
+      addOrganic(g, new THREE.CylinderGeometry(0.018, 0.012, 0.36, 4), furDark, sx * 0.1, 1.66, 0.1 - i * 0.15, { x: 0.4, z: sx * 0.3 });
+    }
+  }
+  g.userData = { family: 'moth', wingsL, wingsR, head };
+  return finishModel(g, 3.0);
+}
+
+function buildWretchModel() {
+  const g = new THREE.Group();
+  const flesh = organicMat(0xb23a34, { roughness: 0.55, flatShading: false, emissive: 0x3d0a08, emissiveIntensity: 0.45 });
+  const fleshDark = organicMat(0x7a2422, { roughness: 0.65, flatShading: false });
+  const fleshLight = organicMat(0xd46658, { roughness: 0.5, flatShading: false, emissive: 0x4a100d, emissiveIntensity: 0.3 });
+  const mawMat = organicMat(0x24090b, { roughness: 0.5 });
+  const tooth = getBasic(0xfff2df);
+  const eyeMat = getBasic(0xf6f0df);
+  addEllipsoid(g, 0, 1.34, 0, 0.34, 0.5, 0.23, flesh);
+  addEllipsoid(g, 0, 0.94, 0.02, 0.3, 0.3, 0.22, fleshDark);
+  addEllipsoid(g, 0, 1.55, 0.05, 0.28, 0.28, 0.2, fleshLight);
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 3; i += 1) {
+      addEllipsoid(g, sx * (0.24 - i * 0.02), 1.42 - i * 0.16, 0.13, 0.1, 0.075, 0.06, fleshLight);
+    }
+  }
+  addEllipsoid(g, 0, 1.78, 0, 0.4, 0.17, 0.19, fleshDark);
+  addOrganic(g, new THREE.CylinderGeometry(0.1, 0.12, 0.16, 6), fleshDark, 0, 1.92, 0.02);
+  const head = new THREE.Group();
+  addEllipsoid(head, 0, 0, 0, 0.24, 0.29, 0.24, flesh);
+  addEllipsoid(head, 0.06, 0.15, -0.03, 0.2, 0.17, 0.2, fleshLight);
+  addEllipsoid(head, -0.06, -0.12, 0.02, 0.17, 0.15, 0.17, fleshDark);
+  for (const sx of [-1, 1]) {
+    addEllipsoid(head, sx * 0.085, 0.08, 0.2, 0.045, 0.036, 0.034, eyeMat);
+    addEllipsoid(head, sx * 0.085, 0.08, 0.224, 0.016, 0.018, 0.012, mawMat);
+    addEllipsoid(head, sx * 0.12, -0.04, 0.16, 0.08, 0.05, 0.06, fleshLight);
+  }
+  const jaw = new THREE.Group();
+  addEllipsoid(jaw, 0, -0.13, 0.18, 0.16, 0.15, 0.11, mawMat);
+  for (let i = 0; i < 9; i += 1) {
+    const t = i / 8 - 0.5;
+    const x = t * 0.26;
+    addOrganic(jaw, new THREE.ConeGeometry(0.022, 0.06 + ((i * 3) % 3) * 0.02, 4), tooth, x, 0.04 + Math.abs(t) * 0.02, 0.27, { x: Math.PI });
+    addOrganic(jaw, new THREE.ConeGeometry(0.02, 0.05 + ((i * 2) % 2) * 0.02, 4), tooth, x * 0.85, -0.12, 0.24);
+  }
+  jaw.position.set(0, -0.1, 0.22);
+  head.add(jaw);
+  head.position.set(0, 2.17, 0.04);
+  head.rotation.x = -0.05;
+  g.add(head);
+  const arms = [];
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group();
+    addOrganic(arm, new THREE.CylinderGeometry(0.08, 0.065, 0.62, 6), fleshDark, 0, -0.31, 0);
+    addEllipsoid(arm, 0, -0.63, 0, 0.08, 0.075, 0.08, fleshLight);
+    addOrganic(arm, new THREE.CylinderGeometry(0.065, 0.05, 0.58, 6), flesh, 0, -0.94, 0.02);
+    addEllipsoid(arm, 0, -1.26, 0.05, 0.09, 0.12, 0.07, fleshDark);
+    for (let i = 0; i < 4; i += 1) {
+      addOrganic(arm, new THREE.ConeGeometry(0.022, 0.16 + (i % 2) * 0.05, 4), tooth, -0.055 + i * 0.036, -1.38 - (i % 2) * 0.02, 0.08, { x: 0.35 });
+    }
+    arm.position.set(sx * 0.4, 1.78, 0);
+    arm.userData.baseX = 0.08;
+    arm.userData.baseZ = sx * 0.12;
+    g.add(arm);
+    arms.push(arm);
+    const leg = new THREE.Group();
+    addOrganic(leg, new THREE.CylinderGeometry(0.095, 0.07, 0.56, 6), fleshDark, 0, -0.28, 0);
+    addEllipsoid(leg, 0, -0.58, 0.02, 0.085, 0.07, 0.085, fleshLight);
+    addOrganic(leg, new THREE.CylinderGeometry(0.07, 0.055, 0.52, 6), flesh, 0, -0.84, 0.02);
+    addEllipsoid(leg, 0, -1.1, 0.07, 0.09, 0.06, 0.18, fleshDark);
+    leg.position.set(sx * 0.16, 1.12, 0);
+    g.add(leg);
+    legs.push(leg);
+  }
+  g.userData = { family: 'humanoid', arms, legs, head, jaw, jawBaseX: 0.05 };
+  return finishModel(g, 2.75);
+}
+
 function animateMonster(group, type, time, phase, chasing, lit) {
   const data = group.userData;
   const family = data.family ?? (type === 'hound' ? 'hound' : type === 'smiler' ? 'smiler' : 'humanoid');
@@ -3726,7 +4003,37 @@ function animateMonster(group, type, time, phase, chasing, lit) {
         puff.material.opacity = 0.24 + Math.sin(time * 0.9 + i + phase) * 0.05;
       });
     }
-  } else if (family === 'clump') {
+    } else if (family === 'crawler') {
+      const step = time * (chasing ? 16 : 6) + phase;
+      group.position.y = Math.abs(Math.sin(step)) * (chasing ? 0.055 : 0.022);
+      if (data.limbs) {
+        data.limbs.forEach((limb, i) => {
+          limb.rotation.y = Math.sin(step * (chasing ? 1.1 : 0.7) + i * Math.PI * 0.5) * (chasing ? 0.4 : 0.12);
+          limb.rotation.z = (limb.userData.baseZ ?? 0) + Math.cos(step + i) * (chasing ? 0.07 : 0.025);
+        });
+      }
+      if (data.arms) {
+        data.arms.forEach((arm, i) => {
+          arm.rotation.x = (arm.userData.baseX ?? 0) + Math.sin(step + i * Math.PI) * (chasing ? 0.38 : 0.08);
+          arm.rotation.z = (arm.userData.baseZ ?? 0) + Math.sin(step * 0.6 + i) * (chasing ? 0.22 : 0.05);
+        });
+      }
+      if (data.head) {
+        data.head.rotation.x = -0.08 + Math.sin(step * 0.5 + phase) * 0.05;
+        data.head.rotation.y = Math.sin(time * 1.1 + phase) * 0.09;
+      }
+      if (data.jaw) data.jaw.rotation.x = 0.02 + (chasing ? 0.25 : 0.03) + Math.sin(step * 0.9 + phase) * 0.07;
+    } else if (family === 'moth') {
+      const beat = time * (chasing ? 16 : 7) + phase;
+      group.position.y = 0.72 + Math.sin(beat * 0.35) * (chasing ? 0.16 : 0.08);
+      const flap = Math.sin(beat) * (chasing ? 0.75 : 0.38);
+      if (data.wingsL) data.wingsL.rotation.y = -0.35 - flap;
+      if (data.wingsR) data.wingsR.rotation.y = 0.35 + flap;
+      if (data.head) {
+        data.head.rotation.x = Math.sin(beat * 0.2) * 0.08;
+        data.head.rotation.z = Math.sin(time * 1.3 + phase) * 0.04;
+      }
+    } else if (family === 'clump') {
     const step = time * (chasing ? 11 : 4.3) + phase;
     group.position.y = 0.1 + Math.abs(Math.sin(step)) * (chasing ? 0.08 : 0.035);
     if (data.body) data.body.rotation.z = Math.sin(step * 0.5) * 0.06;
@@ -3758,6 +4065,9 @@ function animateMonster(group, type, time, phase, chasing, lit) {
     if (data.head) {
       data.head.rotation.z = Math.sin(time * 0.67 + phase) * 0.055;
       data.head.rotation.x = (data.head.userData.baseX ?? 0) + (chasing ? 0.08 : 0);
+    }
+    if (data.jaw) {
+      data.jaw.rotation.x = (data.jawBaseX ?? 0) + (chasing ? 0.3 : 0.02) + Math.sin(time * (chasing ? 8 : 2) + phase) * 0.05;
     }
   }
 }

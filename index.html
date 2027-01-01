@@ -30,6 +30,7 @@
         <div id="damage-flash"></div>
       </div>
       <div id="grain" aria-hidden="true"></div>
+      <canvas id="kill-cam" class="kill-cam" aria-hidden="true"></canvas>
 
       <button id="global-audio-btn" class="global-audio" type="button" aria-label="切换游戏声音">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -133,7 +134,7 @@
                   <span class="eyebrow">FIELD DOSSIER / 生存档案</span>
                   <h2>已知层级</h2>
                 </div>
-                  <span class="dossier-stamp">PROTOTYPE<br />v1.15.0</span>
+                  <span class="dossier-stamp">PROTOTYPE<br />v1.16.0</span>
               </header>
 
               <div id="level-tabs" class="level-tabs" role="tablist" aria-label="选择预览层级">
@@ -605,6 +606,10 @@
                 <div><span class="entity-tag danger">剥皮者</span><p>灰白皮肤的高瘦人形，脸上没有眼睛；整条布满尖牙的长嘴从下巴一直裂到腹部。平时静止伪装成人形，只有你进入约 6 米并看到它时才会突然以极快速度暴起；保持距离、不要贴近站着不动的人影。</p></div>
                 <div><span class="entity-tag pale">无面者</span><p>穿着旧西装、整张脸是一片光滑皮肤的人形。它不会追赶或直接攻击，只会慢慢靠近并盯着你；待在 6 米内且被它看见会持续掉理智。拉开距离或用光切断接触。</p></div>
                 <div><span class="entity-tag danger">菌形巨怪（Bacteria / Howler）</span><p>高瘦灰影，双手是金属丝般的触须，胸口竖着一张满是尖牙的巨口。它靠很远的光和声音就能发现你，追击时间比潜行者更久，近身一下非常痛；别在它面前打手电或奔跑。</p></div>
+                <div><span class="entity-tag danger">窗灵（Window Watcher）</span><p>藏在黑暗里的瘦长黑影，只有两点猩红眼睛。它平时静止不动，等你靠近或对上视线就突然暴起，把脸凑到眼前。别停留在红点附近，保持移动。</p></div>
+                <div><span class="entity-tag danger">抓挠者（Scratcher）</span><p>贴地爬行的多足猎手，细长关节末端是能刮开墙面的长爪，冲刺速度极快、从侧面切入。听到墙上的刮擦声就立刻转身。</p></div>
+                <div><span class="entity-tag danger">死亡飞蛾（Deathmoth）</span><p>半空振翅的巨型飞蛾，会被手电光吸引；它冲向人脸时翅膀会占满视野。听见扑翅声就把灯关掉或换路。</p></div>
+                <div><span class="entity-tag danger">悲尸（Wretch）</span><p>通体猩红的肿胀人形，脑袋像泡发的肉块，嘴角裂到耳根。它走得不快，但一掌就能致命；别让它堵住退路。</p></div>
                 <div><span class="entity-tag danger">肢丛（Clump）</span><p>多具残肢与小头骨聚合成的巨大肉团，中央是一张夸张的大嘴。Level ! 里的这一只会一直追着你最后的位置，永远不会放弃；只有当它卡在转角或你钻进下一扇门时才甩得掉。</p></div>
               </div>
               <div class="help-note">

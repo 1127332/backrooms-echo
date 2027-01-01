@@ -70,6 +70,10 @@ test('every level has a sealed border and reachable point of interest', () => {
       assert.equal(map.monsters.filter((m) => m.type === 'skinstealer').length, config.skinstealers ?? 0);
       assert.equal(map.monsters.filter((m) => m.type === 'bacteria').length, config.bacterias ?? 0);
       assert.equal(map.monsters.filter((m) => m.type === 'clump').length, config.clumps ?? 0);
+      assert.equal(map.monsters.filter((m) => m.type === 'watcher').length, config.watchers ?? 0);
+      assert.equal(map.monsters.filter((m) => m.type === 'scratcher').length, config.scratchers ?? 0);
+      assert.equal(map.monsters.filter((m) => m.type === 'deathmoth').length, config.deathmoths ?? 0);
+      assert.equal(map.monsters.filter((m) => m.type === 'wretch').length, config.wretches ?? 0);
       assert.equal(new Set(map.items.map((item) => `${item.cellX},${item.cellZ}`)).size, map.items.length);
       for (const item of map.items) {
         assert.ok(isWalkableWorld(map.grid, item.x, item.z), 'item should sit on walkable floor');

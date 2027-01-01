@@ -58,6 +58,10 @@ const MONSTER_PROFILES = {
   skinstealer: { kind: 'ambusher', sight: 6.6, sightCrouch: 5.2, patrolSpeed: 0, chaseSpeed: 5.08, attackRange: 1.45, damage: 30, sanity: 20, alertTime: 7.5, attackCd: 1.25, hears: false, noiseScale: 0 },
   bacteria: { kind: 'hunter', sight: 12.8, sightCrouch: 9.2, patrolSpeed: 1.3, chaseSpeed: 4.12, attackRange: 1.65, damage: 32, sanity: 20, alertTime: 9, attackCd: 1.5, hears: true, noiseScale: 1.35 },
   clump: { kind: 'relentless', sight: 20, sightCrouch: 16, patrolSpeed: 1.35, chaseSpeed: 5.18, attackRange: 1.8, damage: 45, sanity: 26, alertTime: 999, attackCd: 1.35, hears: true, noiseScale: 2.4, relentless: true },
+  watcher: { kind: 'ambusher', sight: 8.4, sightCrouch: 6.8, patrolSpeed: 0, chaseSpeed: 5, attackRange: 1.5, damage: 34, sanity: 22, alertTime: 6.5, attackCd: 1.35, hears: false, noiseScale: 0 },
+  scratcher: { kind: 'hunter', sight: 10.5, sightCrouch: 7.5, patrolSpeed: 1.85, chaseSpeed: 5.05, attackRange: 1.45, damage: 26, sanity: 18, alertTime: 6.5, attackCd: 1.1, hears: true, noiseScale: 1.3 },
+  deathmoth: { kind: 'hunter', sight: 13.5, sightCrouch: 10.5, patrolSpeed: 1.9, chaseSpeed: 4.45, attackRange: 1.55, damage: 20, sanity: 16, alertTime: 7.5, attackCd: 1.2, hears: true, noiseScale: 0.7 },
+  wretch: { kind: 'hunter', sight: 10.8, sightCrouch: 8, patrolSpeed: 1.1, chaseSpeed: 3.9, attackRange: 1.7, damage: 40, sanity: 28, alertTime: 8.5, attackCd: 1.8, hears: true, noiseScale: 1.5 },
 };
 
 function monsterProfile(type) {
@@ -402,7 +406,7 @@ export class Room {
       yaw: spawn.yaw,
       homeX: spawn.x,
       homeZ: spawn.z,
-      mode: spawn.type === 'skinstealer' ? 'disguised' : spawn.type === 'smiler' ? 'idle' : 'patrol',
+      mode: spawn.type === 'skinstealer' || spawn.type === 'watcher' ? 'disguised' : spawn.type === 'smiler' ? 'idle' : 'patrol',
       targetId: null,
       lastSeenX: spawn.x,
       lastSeenZ: spawn.z,
@@ -1186,6 +1190,10 @@ export class Room {
       skinstealer: '被剥皮者披上了自己的脸',
       bacteria: '被菌形巨怪的线状触须缠住了',
       clump: '被肢丛整个吞了进去',
+      watcher: '被窗灵从黑暗里扑倒',
+      scratcher: '被抓挠者的长爪撕开',
+      deathmoth: '被死亡飞蛾扑住了脸',
+      wretch: '被悲尸按倒吞没',
       slide: '在滑梯的笑声里被集体吞没',
     };
     const causeText = causeTexts[cause] ?? '因理智崩溃而倒下';
@@ -1287,7 +1295,9 @@ export class Room {
       let noise = 0.5 * profile.noiseScale;
       if (player.moving) noise = (player.crouching ? 1.25 : player.sprinting ? 9.2 : 4.3) * profile.noiseScale;
       if (player.flash) noise += 2.2 * profile.noiseScale;
-      const sightRange = player.crouching ? profile.sightCrouch : profile.sight;
+      let sightRange = player.crouching ? profile.sightCrouch : profile.sight;
+      // The Deathmoth is drawn to torchlight, as its dossier tip says.
+      if (hound.type === 'deathmoth' && player.flash) sightRange *= 1.35;
       const sees = distance < sightRange && los;
       const hears = profile.hears && distance < noise;
       if ((sees || hears) && distance < bestDistance) {

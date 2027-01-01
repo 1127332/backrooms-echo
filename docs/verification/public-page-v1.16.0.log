@@ -1,0 +1,14 @@
+2027-01-01 public page check after the v1.16.0 build
+
+GET https://desktop-78mme3q.tail8be3c9.ts.net/
+  length = 1111624
+  contains PROTOTYPE v1.16.0 = true
+  contains id="kill-cam"     = true
+
+GET https://desktop-78mme3q.tail8be3c9.ts.net/api/health
+  {"ok":true,"name":"backrooms-echo","rooms":0,"players":0,"uptimeSeconds":2688}
+
+Public two-client smoke (before/after these checks):
+  public room joined: {"code":"B3ZB","players":2}
+  public game started with both clients in L0
+  E2E_PUBLIC_LIVE_OK

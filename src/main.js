@@ -4,6 +4,7 @@ import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 import { LocalSession, RemoteSession, getHttpHealthUrl, getStoredServerUrl, getWebSocketUrl, saveServerUrl } from './net.js';
 import { PuzzleUI } from './puzzle-ui.js';
+import { KillCam } from './kill-cam.js';
 import { makeNoiseDataUrl } from './textures.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,6 +52,7 @@ const state = {
 const audio = new AudioEngine();
 let game = null;
 let puzzleUI = null;
+let killCam = null;
 
 const ui = {};
 
@@ -58,6 +60,7 @@ function cacheUi() {
   const ids = [
     'game-canvas', 'global-audio-btn', 'audio-btn-label', 'audio-mute-slash',
     'net-badge', 'net-badge-text', 'net-detail',
+    'kill-cam',
     'landing', 'lobby', 'hud', 'pause-overlay', 'dead-overlay', 'failed-overlay', 'victory-overlay', 'help-modal', 'render-error',
     'name-input', 'solo-btn', 'create-btn', 'join-form', 'join-code', 'join-btn', 'help-btn', 'level-tabs',
     'dossier-num', 'dossier-tag', 'dossier-title', 'dossier-tagline', 'dossier-desc', 'dossier-objective', 'dossier-danger',
@@ -229,6 +232,10 @@ function fillDossier(info) {
     faceling: config.facelings ?? 0,
     bacteria: config.bacterias ?? 0,
     clump: config.clumps ?? 0,
+    watcher: config.watchers ?? 0,
+    scratcher: config.scratchers ?? 0,
+    deathmoth: config.deathmoths ?? 0,
+    wretch: config.wretches ?? 0,
   };
   const threats = [];
   for (const [type, count] of Object.entries(entityCounts)) {
@@ -869,6 +876,7 @@ async function joinRoom() {
 function leaveRun() {
   initAudio();
   audio.uiClick();
+  killCam?.stop();
   setScreen('landing');
   game.setControlActive(false);
   game.exitPointerLock();
@@ -1092,6 +1100,7 @@ function enterPlaying(message) {
   clearPendingTimer();
   resetConnectButtons();
   resetLobbyStartButton();
+  killCam?.stop();
   hidePauseOverlay();
   closeHelp();
   state.level = message.level;
@@ -1215,8 +1224,11 @@ function handleEvent(event) {
       break;
     case 'death':
       if (event.targetId === state.selfId) {
+        const killType = event.cause === 'slide' ? 'clump' : (event.cause ?? 'hound');
         audio.death();
+        audio.killScare(killType);
         handleSelfDeath();
+        killCam?.play(killType);
       }
       break;
     case 'failed':
@@ -2137,6 +2149,7 @@ function showRendererBootError(error) {
 function init() {
   cacheUi();
   puzzleUI = new PuzzleUI(ui.puzzleModal);
+  killCam = new KillCam(ui.killCam);
   applyHudMode();
   document.documentElement.style.setProperty('--noise', `url("${makeNoiseDataUrl()}")`);
   state.touch = window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches ?? false;
@@ -2209,6 +2222,7 @@ function init() {
     game,
     audio,
     state,
+    killCam,
     actions: {
       startSingle,
       setDevMode,
@@ -2221,6 +2235,7 @@ function init() {
       send: sendToSession,
       showToast,
       enterPlaying,
+      previewKillCam: (type, duration) => killCam?.play(type, duration),
     },
   };
 

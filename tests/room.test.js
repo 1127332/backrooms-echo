@@ -856,3 +856,36 @@ test('v1.15 snapshots run at 20 Hz and carry timestamps for client interpolation
   assert.ok(snaps.every((entry) => Array.isArray(entry.message.players) && entry.message.players.length === 2));
   assert.ok(snaps.every((entry) => Array.isArray(entry.message.monsters)));
 });
+
+test('v1.16 new entities spawn in their levels and follow their ambush / hunter profiles', () => {
+  const expectations = [
+    [1, 'scratcher'],
+    [2, 'watcher'],
+    [3, 'deathmoth'],
+    [6, 'wretch'],
+    [8, 'scratcher'],
+    [10, 'deathmoth'],
+    [12, 'watcher'],
+    [13, 'wretch'],
+  ];
+  for (const [levelIndex, type] of expectations) {
+    const { room } = makeRoom(0x1600 + levelIndex * 97);
+    room.addPlayer('p1', '测试员');
+    room.start('p1', levelIndex);
+    assert.ok(room.monsters.some((monster) => monster.type === type), `LEVEL ${levelIndex} should contain ${type}`);
+  }
+
+  // The Watcher waits like the Skin-Stealer, then springs when approached.
+  const { room: pool } = makeRoom(0x604ce);
+  pool.addPlayer('p1', '测试员');
+  pool.start('p1', 2);
+  const player = pool.players.get('p1');
+  player.spawnProtection = 0;
+  const watcher = pool.monsters.find((monster) => monster.type === 'watcher');
+  assert.ok(watcher);
+  assert.equal(watcher.mode, 'disguised');
+  watcher.x = player.x + 1.2;
+  watcher.z = player.z;
+  pool._updateHound(watcher, 0.1);
+  assert.equal(watcher.mode, 'chase', 'a Watcher should ambush a nearby player');
+});
