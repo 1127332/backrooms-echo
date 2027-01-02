@@ -717,6 +717,15 @@ try {
   await page.waitForTimeout(450);
   await shot('v170-l0-pit-lower');
   console.log('balance fall landed in lower section at (14,27)');
+  await page.evaluate(() => {
+    const app = window.__backrooms;
+    app.game.local.yaw = Math.PI;
+    app.game.local.pitch = -0.3;
+    app.game.forceState();
+  });
+  await page.waitForTimeout(350);
+  await shot('v175-l0-lower-arrows');
+  console.log('captured lower-section floor arrows toward the stairs');
   // Walk onto the lower section's stair cell: it comes up on the vent side
   // and completes the solo route shown in the original video.
   await page.evaluate(() => {

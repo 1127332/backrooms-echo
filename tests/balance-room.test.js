@@ -53,6 +53,10 @@ test('v1.70 Level 0 balance trap has a narrow beam lattice and a physical lower 
   assert.ok(room.lower, 'the official second-layer landing exists');
   assert.deepEqual(room.lower.start, { x: 14, z: 27 });
   assert.deepEqual(room.lower.exit, { x: 19, z: 20 });
+  assert.equal(room.lower.arrows.length, 7);
+  assert.deepEqual(room.lower.arrows[0], { x: 14, z: 25, dx: 0, dz: -1 });
+  assert.deepEqual(room.lower.arrows[2], { x: 14, z: 21, dx: 1, dz: 0 });
+  assert.equal(room.lower.arrows.some((arrow) => arrow.x === 19 && arrow.z === 21 && arrow.dz === -1), true);
   assert.equal(map.grid[room.lower.start.z][room.lower.start.x], 0);
   assert.equal(map.grid[room.lower.exit.z][room.lower.exit.x], 0);
   assert.equal(map.grid[19][13], 1, 'the lower landing is sealed from the upper maze');

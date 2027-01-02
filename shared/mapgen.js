@@ -341,6 +341,16 @@ function carveLobby0Extras(grid, size) {
     start: { x: 14, z: 27 },
     exit: { x: 19, z: 20 },
     arriveYaw: Math.PI / 2,
+    // v1.75 — the reference lower section paints arrows toward the stairs.
+    arrows: [
+      { x: 14, z: 25, dx: 0, dz: -1 },
+      { x: 14, z: 23, dx: 0, dz: -1 },
+      { x: 14, z: 21, dx: 1, dz: 0 },
+      { x: 16, z: 21, dx: 1, dz: 0 },
+      { x: 18, z: 21, dx: 1, dz: 0 },
+      { x: 19, z: 22, dx: 0, dz: -1 },
+      { x: 19, z: 21, dx: 0, dz: -1 },
+    ],
   };
 
   // v1.66 — white flashlight room east of the pillar hall. Reached by a short

@@ -1802,6 +1802,35 @@ export class VoxelDreamRenderer {
       const stepH = 0.26 * (i + 1);
       addBox(world, 1.75, stepH, 0.36, 0x82765a, ex, stepH / 2, ez - 1.25 + i * 0.34);
     }
+    // v1.75 — the painted floor arrows from the reference lower section.
+    const arrowShape = new THREE.Shape();
+    arrowShape.moveTo(0, 0.95);
+    arrowShape.lineTo(-0.38, 0.45);
+    arrowShape.lineTo(-0.13, 0.45);
+    arrowShape.lineTo(-0.13, -0.45);
+    arrowShape.lineTo(0.13, -0.45);
+    arrowShape.lineTo(0.13, 0.45);
+    arrowShape.lineTo(0.38, 0.45);
+    arrowShape.closePath();
+    const arrowGeometry = new THREE.ShapeGeometry(arrowShape);
+    const arrowMaterial = new THREE.MeshBasicMaterial({
+      color: 0xe5cf7d,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.86,
+      depthWrite: false,
+    });
+    for (const arrow of room.arrows ?? []) {
+      const pos = cellToWorld(arrow.x, arrow.z, size);
+      const group = new THREE.Group();
+      const mesh = new THREE.Mesh(arrowGeometry, arrowMaterial);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.renderOrder = 2;
+      group.add(mesh);
+      group.position.set(pos.x, 0.09, pos.z);
+      group.rotation.y = Math.atan2(-(arrow.dx ?? 0), -(arrow.dz ?? -1));
+      world.add(group);
+    }
     const lamp = new THREE.PointLight(0xffe8a3, 4, 13, 2);
     lamp.position.set(cx, h - 0.5, cz);
     world.add(lamp);
