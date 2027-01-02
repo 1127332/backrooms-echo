@@ -493,6 +493,31 @@ try {
   await hostPage.waitForFunction(() => window.__backrooms.game.objectives.tasks.done === 2);
   await guestPage.waitForFunction(() => window.__backrooms.game.objectives.tasks.done === 2);
   console.log('host balance room crossing synced to guest');
+  // v1.71 — real co-op rescue from the reference video: host is on the vent
+  // side, guest is put on the lower landing, host lowers the rope, guest climbs.
+  const lower = room.map.balanceRoom.lower;
+  const lowerSize = room.map.size;
+  const lowerX = (lower.start.x + 0.5 - lowerSize / 2) * 4;
+  const lowerZ = (lower.start.z + 0.5 - lowerSize / 2) * 4;
+  await teleportAndFace(guestPage, guestId, lowerX, lowerZ, 0, 0);
+  await sleep(250);
+  await hostPage.bringToFront();
+  await focusPlayer(hostPage);
+  await hostPage.keyboard.press('e');
+  await hostPage.waitForFunction(() => window.__backrooms.game.objectives.pitRopeLowered === true);
+  await guestPage.waitForFunction(() => window.__backrooms.game.self.ropeCanClimb === true);
+  await guestPage.bringToFront();
+  await focusPlayer(guestPage);
+  await guestPage.keyboard.press('e');
+  await guestPage.waitForFunction(() => {
+    const game = window.__backrooms.game;
+    return game.self.ropeCanLower === true
+      && game.objectives.pitRopeLowered === true
+      && game.level === 0;
+  }, null, { timeout: 5000 });
+  assert.equal(room.players.get(guestId).alive, true);
+  console.log('pit rope lowered by host; guest climbed back to the vent side');
+  await hostPage.bringToFront();
   await Promise.all([
     hostPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true && window.__backrooms.game.door.open === true),
     guestPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true && window.__backrooms.game.door.open === true),

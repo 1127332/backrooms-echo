@@ -1202,10 +1202,12 @@ export class VoxelDreamRenderer {
     });
     this.scene.remove(this.world);
     this.world = null;
+    this.balanceRope = null;
   }
 
   _buildWorld(game) {
     this._disposeWorld();
+    this.balanceRope = null;
     this.cathedralFx = null;
     const map = game.map;
     const size = map.size;
@@ -1340,6 +1342,7 @@ export class VoxelDreamRenderer {
     this._addBoilerRoom(game, world);
     this._addBalanceRoom(game, world);
     this._addPitLowerRoom(game, world);
+    this.balanceRope = this._buildBalanceRope(game, world);
     this._addLobbyRedFall(game, world);
     if (game.levelInfo?.theme === 'cathedral') this._addCathedralExtras(game, world);
     this._buildSideDoors(game, world);
@@ -1802,6 +1805,49 @@ export class VoxelDreamRenderer {
     const lamp = new THREE.PointLight(0xffe8a3, 4, 13, 2);
     lamp.position.set(cx, h - 0.5, cz);
     world.add(lamp);
+  }
+
+  // v1.71 — a rope coil on the vent side of the Level 0 pitfalls. When a
+  // player lowers it, the coil disappears and a rope stub hangs into the pit;
+  // the actual rescue (teleporting a lower teammate back up) is server-side.
+  _buildBalanceRope(game, world) {
+    const room = game.map?.balanceRoom;
+    if (!room?.lower) return null;
+    const size = game.map.size;
+    const goal = cellToWorld(room.beamX, room.goalZ, size);
+    const ropeMat = new THREE.MeshLambertMaterial({ color: 0xb59a68, emissive: 0x1c160a });
+    const group = new THREE.Group();
+    const coil = new THREE.Group();
+    for (let i = 0; i < 4; i += 1) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.30 - i * 0.025, 0.035, 5, 18), ropeMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.06 + i * 0.034;
+      coil.add(ring);
+    }
+    coil.position.set(goal.x + 0.95, 0.07, goal.z - 0.55);
+    group.add(coil);
+    const hanging = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1.0, 6), ropeMat);
+    shaft.position.set(goal.x, 0.02, goal.z - 0.45);
+    hanging.add(shaft);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), ropeMat);
+    knot.position.set(goal.x, 0.48, goal.z - 0.45);
+    hanging.add(knot);
+    const lowered = Boolean(game.objectives?.pitRopeLowered);
+    hanging.visible = lowered;
+    coil.visible = !lowered;
+    group.add(hanging);
+    group.userData = { coil, hanging };
+    world.add(group);
+    return group;
+  }
+
+  _syncBalanceRope(game) {
+    if (!this.balanceRope) return;
+    const lowered = Boolean(game.objectives?.pitRopeLowered);
+    const { coil, hanging } = this.balanceRope.userData;
+    if (hanging) hanging.visible = lowered;
+    if (coil) coil.visible = !lowered;
   }
 
   // v1.28: the dark chamber behind Level 0's double-sided portal. The room is
@@ -2997,6 +3043,7 @@ export class VoxelDreamRenderer {
     this._syncSideDoors(game, dt);
     this._syncItems(game, time);
     this._syncTasks(game, time);
+    this._syncBalanceRope(game);
     // v1.24: portal/seam gates are intentionally invisible (no models, no
     // glow, no portal surface) so crossings read as ordinary corners.
     this._syncMonsters(game, time);

@@ -418,6 +418,7 @@ export class Room {
       kingStarted: false,
       hasKeycard: !config.keycard,
       needKeycard: Boolean(config.keycard),
+      pitRopeLowered: false,
       powered: Boolean(config.escapeRun || config.chaseRun || config.autoPowered),
       tasks: this._taskSummary(),
     };
@@ -969,6 +970,7 @@ export class Room {
     };
     this._broadcast(snap);
     for (const player of this.players.values()) {
+      const rope = this._balanceRopeState(player);
       this._send(player.id, {
         t: 'you',
         hp: player.hp,
@@ -988,6 +990,9 @@ export class Room {
         hasFlashlight: Boolean(player.hasFlashlight),
         balanceActive: Boolean(player.balanceActive),
         balanceTilt: Number.isFinite(player.balanceTilt) ? player.balanceTilt : 0,
+        ropeCanLower: rope.nearTop,
+        ropeCanClimb: rope.atLower && Boolean(this.objectives.pitRopeLowered),
+        ropeLowered: Boolean(this.objectives.pitRopeLowered),
       });
     }
     this._lastSnapAt = Date.now();
@@ -1086,7 +1091,7 @@ export class Room {
       return;
     }
     if (message.t === 'interact') {
-      this._tryInteract(player, message.taskId ?? null, message.doorId ?? null);
+      this._tryInteract(player, message.taskId ?? null, message.doorId ?? null, message.rope === true);
       return;
     }
     if (message.t === 'balance') {
@@ -1271,8 +1276,11 @@ export class Room {
     });
   }
 
-  _tryInteract(player, taskId = null, doorId = null) {
+  _tryInteract(player, taskId = null, doorId = null, rope = false) {
     if (!player.alive) return;
+    if (rope && !taskId && !doorId) {
+      if (this._tryBalanceRope(player)) return;
+    }
     // v1.46: real side doors exist beyond Level ! now (Terror Hotel guest
     // rooms), so E must try a nearby door on every level before falling back
     // to exit interaction.
@@ -1741,6 +1749,66 @@ export class Room {
       z: start.z,
     });
     this._toast(player.id, message, 'danger');
+  }
+
+  // v1.71 — the far side of the official Level 0 pitfalls room has a rope.
+  // The player who crossed can lower it; a teammate on the lower landing can
+  // press E to climb back to the vent side. The rope is optional (the stair
+  // route from v1.70 still works), but it is the co-op rescue shown in P1.
+  _balanceRopeState(player) {
+    const room = this.map?.balanceRoom;
+    const lower = room?.lower;
+    if (!lower || this.level !== 0 || !player?.alive) return { nearTop: false, atLower: false };
+    const size = this.map.size;
+    const goal = cellToWorld(room.beamX, room.goalZ, size);
+    const cell = worldToCell(player.x, player.z, size);
+    const inLower = cell.x >= lower.x0 && cell.x <= lower.x1
+      && cell.z >= lower.z0 && cell.z <= lower.z1;
+    const landing = cellToWorld(lower.start.x, lower.start.z, size);
+    const taskDone = Boolean((this.tasks ?? []).find((entry) => entry.type === 'pitfalls')?.done);
+    return {
+      nearTop: taskDone && Math.hypot(player.x - goal.x, player.z - goal.z) <= 2.4,
+      atLower: inLower && Math.hypot(player.x - landing.x, player.z - landing.z) <= 2.4,
+    };
+  }
+
+  _tryBalanceRope(player) {
+    const room = this.map?.balanceRoom;
+    const lower = room?.lower;
+    if (!lower) return false;
+    const state = this._balanceRopeState(player);
+    if (state.nearTop) {
+      const lowered = !this.objectives.pitRopeLowered;
+      this.objectives.pitRopeLowered = lowered;
+      this._event({ kind: 'pitRope', playerId: player.id, lowered });
+      this._toastAll(
+        lowered
+          ? `${player.name} 把绳子放到坑里 · 掉下去的队友可按 E 顺着绳子爬上来`
+          : `${player.name} 把绳子收了回来`,
+        lowered ? 'good' : 'info',
+      );
+      this._sendSnapshots();
+      return true;
+    }
+    if (!state.atLower) return false;
+    if (!this.objectives.pitRopeLowered) {
+      this._toast(player.id, '绳梯还没放下来 · 等上面的队友放绳，或走楼梯回到通风管一侧', 'warn');
+      return true;
+    }
+    const size = this.map.size;
+    const goal = cellToWorld(room.beamX, room.goalZ, size);
+    player.x = goal.x;
+    player.z = goal.z;
+    player.balanceActive = false;
+    player.balanceTilt = 0;
+    this._clearBalanceHeld(player);
+    this._event({ kind: 'pitRopeClimb', playerId: player.id });
+    const task = (this.tasks ?? []).find((entry) => entry.type === 'pitfalls');
+    const ladder = (this.tasks ?? []).find((entry) => entry.type === 'ladder');
+    if (ladder?.done && task && !task.done) this._completeTask(player, task);
+    else this._sendSnapshots();
+    this._toastAll(`${player.name} 抓住绳子爬回了通风管一侧`, 'good');
+    return true;
   }
 
   _updateBalanceRoom(dt) {

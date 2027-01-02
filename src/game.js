@@ -220,6 +220,9 @@ export class Game {
       windowBack: 0,
       gravityFlipped: false,
       redTrap: false,
+      ropeCanLower: false,
+      ropeCanClimb: false,
+      ropeLowered: false,
     };
     this.dead = false;
     this.controlActive = false;
@@ -1315,6 +1318,9 @@ export class Game {
     if (message.gravityFlipped !== undefined) this.self.gravityFlipped = Boolean(message.gravityFlipped);
     if (message.redTrap !== undefined) this.self.redTrap = Boolean(message.redTrap);
     if (message.hasFlashlight !== undefined) this.self.hasFlashlight = Boolean(message.hasFlashlight);
+    if (message.ropeCanLower !== undefined) this.self.ropeCanLower = Boolean(message.ropeCanLower);
+    if (message.ropeCanClimb !== undefined) this.self.ropeCanClimb = Boolean(message.ropeCanClimb);
+    if (message.ropeLowered !== undefined) this.self.ropeLowered = Boolean(message.ropeLowered);
     if (!this.self.hasFlashlight) {
       this.self.wantFlash = false;
       this.self.flash = false;
@@ -1517,6 +1523,10 @@ export class Game {
   tryInteract() {
     if (this.mode !== 'playing' || this.dead || !this.self.alive) return;
     this.local.swing = 0.32;
+    if (this.self.ropeCanClimb || this.self.ropeCanLower) {
+      this.callbacks.send?.({ t: 'interact', rope: true });
+      return;
+    }
     const task = this._nearbyTask();
     if (task) {
       if (task.locked) {
@@ -1574,6 +1584,26 @@ export class Game {
 
   _computeHint() {
     if (this.mode !== 'playing' || this.dead || !this.self.alive || !this.map) return null;
+    if (this.self.ropeCanClimb) {
+      return {
+        key: 'E',
+        verb: '抓住绳子',
+        name: '绳子',
+        detail: '上面的队友已经把绳子放下来 · 按 E 爬回通风管一侧',
+        locked: false,
+      };
+    }
+    if (this.self.ropeCanLower) {
+      return {
+        key: 'E',
+        verb: this.self.ropeLowered ? '收回绳子' : '放下绳子',
+        name: '绳子',
+        detail: this.self.ropeLowered
+          ? '掉下去的队友可以顺着绳子爬上来 · 再按 E 可收回'
+          : '把绳子放到下层，让掉下去的队友能按 E 爬回来',
+        locked: false,
+      };
+    }
     const task = this._nearbyTask();
     if (task) {
       const info = TASK_INFO[task.type] ?? {};
