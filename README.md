@@ -9,6 +9,12 @@
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
 >
+> **v1.72.0（2027-01-02）：Level 1 白色钥匙房真实钥匙门**
+> - 按桌面 L1 抽帧把 `keyturn` 任务移到白色钥匙房东墙：新增锁着的 `keyturn-door`（门格 `(22,27)`），白色走廊改为从 `x=23` 起，三格开口封闭；连续快速按 E 6 次后自动解锁并打开铰链门，之后才能进入白色走廊/办公室/书架间。
+> - `TASK_INFO.keyturn` 改挂墙，新增黄铜钥匙模型；服务器保留真实门的 `opening → open` 动画与碰撞格；直接按 E 不能绕过。
+> - 单测 **130/130**；e2e-single 运行真实 `keyturn` 并记录 `completed direct task keyturn`；e2e-multiplayer 保持通过。`dist/index.html` **1,413,410 B**；play/offline **12,110,441 B**；旧 pid 22008→新 pid **26048**；公网 200、**1,352,832** 字符，含 `v1.72.0`、`v1.72 Level 1 白色钥匙门`。
+> - 记录 `docs/VERIFICATION_v1.72.0.md`。仅改白色附楼入口门锁链，不是完整 Level 1 地图重做；其它层与全流程未完成。
+>
 > **v1.71.0（2027-01-02）：Level 0 平衡梁放绳救援**
 > - 按原视频 P1 补上对岸绳子：完成 `pitfalls` 后站在通风管一侧按 E 可放绳/收绳；掉在下层落点 `(14,27)` 的队友看到提示后按 E 可顺绳爬回上层 `(7,28)`。下层楼梯路线保留，单人仍可通关。
 > - 服务器新增 `objectives.pitRopeLowered` 与 `ropeCanLower/ropeCanClimb` 快照字段；3D 对岸增加盘绳/垂下绳状态；`tests/pit-rope.test.js` 覆盖放绳门槛、爬绳、收绳与 Level 0 限定。

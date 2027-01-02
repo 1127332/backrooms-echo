@@ -828,14 +828,31 @@ try {
       await page.waitForTimeout(500);
       await shot('level1-four-keys-collected');
       console.log('collected four elevator keys; color panel unlocked');
-      // v1.58 — open the white annex doors through the server Room and take a
-      // look down the new white corridor. This is an optional wing; the exit
-      // objectives still come from the elevator and key-turn tasks.
+      // v1.72 — the white annex is gated by the key-turn door: open the white
+      // key room door, solve the six-turn lock, then the annex opens.
       await page.evaluate(() => {
         const app = window.__backrooms;
         const room = app.state.session.room;
         const player = room.players.get('solo');
-        for (const id of ['keyroom-door', 'whiteroom-office-door', 'whiteroom-library-door']) {
+        for (const id of ['keyroom-door']) {
+          const door = room.sideDoors.find((entry) => entry.id === id);
+          if (!door) throw new Error('white annex door missing: ' + id);
+          player.x = door.panelX - door.wallX * 0.7;
+          player.z = door.panelZ - door.wallZ * 0.7;
+          room.handle('solo', { t: 'interact', doorId: id });
+        }
+      });
+      await page.waitForTimeout(900);
+      await solveTask(1, 'game-task-prompt-keyturn', null);
+      await page.waitForFunction(() => {
+        const room = window.__backrooms.state.session.room;
+        return room.sideDoors.find((door) => door.id === 'keyturn-door')?.opened === true;
+      });
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        for (const id of ['whiteroom-office-door', 'whiteroom-library-door']) {
           const door = room.sideDoors.find((entry) => entry.id === id);
           if (!door) throw new Error('white annex door missing: ' + id);
           player.x = door.panelX - door.wallX * 0.7;

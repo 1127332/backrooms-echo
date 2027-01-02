@@ -1329,7 +1329,8 @@ export const TASK_INFO = {
     verb: '转动钥匙',
     detail: '连续快速按 E 转动钥匙 6 次；间隔太久会重置',
     color: '#d9d7ca',
-    mount: 'floor',
+    mount: 'wall',
+    mountY: 1.12,
     puzzle: null,
   },
   boilervalve: {

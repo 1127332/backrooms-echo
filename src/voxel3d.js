@@ -3856,6 +3856,17 @@ function buildTaskModel(type, done = false) {
     addBox(g, 0.06, 0.08, 0.06, 0xffd66b, 0, 2.0, 0.16, true);
     return finishTaskDevice(g, 0xf0b35b, 1.5, 2.05, 2.1);
   }
+  if (type === 'keyturn') {
+    // v1.72 — the Level 1 white key door: a brass key in a lock plate.
+    addBox(g, 0.34, 0.5, 0.08, 0x514b3f, 0, 0, 0.02);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.035, 6, 14), getMat(0xc4a24a));
+    ring.position.set(0, 0.12, 0.11);
+    g.add(ring);
+    addBox(g, 0.065, 0.3, 0.05, 0x9b8444, 0, -0.1, 0.11);
+    addBox(g, 0.15, 0.06, 0.05, 0x9b8444, 0.1, -0.29, 0.11);
+    addBox(g, 0.09, 0.11, 0.038, 0x17130c, 0, 0.12, 0.14, true);
+    return finishTaskDevice(g, 0xffd66b, 0.9, 0.42, 0.78);
+  }
   if (type === 'ladder') {
     if (!done) {
       // v1.64 — before the four parts are assembled this is only a loose

@@ -1439,14 +1439,16 @@ function makeGarageLayout(size) {
     x0: 15, z0: 25, x1: 21, z1: 31,
     doorX: 18, doorZ: 24,
     wallX: 0, wallZ: 1,
-    taskCell: { x: 18, z: 28 },
+    // v1.72 — the key-turn lock is on the east door to the white annex, not a
+    // desk console in the middle of the room.
+    taskCell: { x: 21, z: 27 },
   };
   // v1.58 — a small white-room annex beyond the key room: a white corridor,
   // an office and a shelf room, each behind its own real hinged door. The
   // corridor opens straight into the key room's east wall.
   const whiteCorridor = {
-    id: 'whiteCorridor', x0: 22, z0: 26, x1: 30, z1: 28,
-    openings: { west: [26, 27, 28], north: [26], south: [26] },
+    id: 'whiteCorridor', x0: 23, z0: 26, x1: 30, z1: 28,
+    openings: { west: [27], north: [26], south: [26] },
   };
   const whiteOffice = {
     id: 'whiteOffice', x0: 24, z0: 20, x1: 28, z1: 24,
@@ -1459,11 +1461,21 @@ function makeGarageLayout(size) {
   const whiteRooms = [
     {
       id: 'keyRoom', x0: keyRoom.x0, z0: keyRoom.z0, x1: keyRoom.x1, z1: keyRoom.z1,
-      openings: { north: [18], east: [26, 27, 28] },
+      openings: { north: [18], east: [27] },
     },
     whiteCorridor, whiteOffice, whiteLibrary,
   ];
   const whiteRoomDoors = [
+    {
+      id: 'keyturn-door', kind: 'keyRoom',
+      x: 22, z: 27, wallX: 1, wallZ: 0,
+      label: '钥匙门',
+      hint: '门上的钥匙还插着：连续快速按 E 转动 6 次，门才会打开',
+      locked: true,
+      unlockTaskType: 'keyturn',
+      lockMessage: '门上的钥匙还没转动 · 连续快速按 E 转动 6 次才能打开',
+      room: { x: 23, z: 26, w: 8, h: 3 },
+    },
     {
       id: 'whiteroom-office-door', kind: 'whiteRoom',
       x: 26, z: 25, wallX: 0, wallZ: -1,
@@ -1557,6 +1569,11 @@ function carveGarage(size, rand) {
   }
   for (let z = 25; z <= 29; z += 1) grid[z][31] = 1;
   clearRect(grid, 22, 26, 9, 3);
+  // v1.72 — close the three-cell opening and make the center cell the real
+  // key-turn door. The corridor interior now starts at x=23.
+  grid[26][22] = 1;
+  grid[27][22] = 1;
+  grid[28][22] = 1;
   return grid;
 }
 
@@ -1803,6 +1820,9 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
         wallZ: whiteDoor.wallZ,
         marked: false,
         opened: false,
+        locked: Boolean(whiteDoor.locked),
+        unlockTaskType: whiteDoor.unlockTaskType ?? null,
+        lockMessage: whiteDoor.lockMessage ?? null,
         target: null,
         label: whiteDoor.label,
         hint: whiteDoor.hint,

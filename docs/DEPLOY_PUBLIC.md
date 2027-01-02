@@ -1,4 +1,4 @@
-# 公网联机部署指南（v1.71.0）
+# 公网联机部署指南（v1.72.0）
 
 游戏使用同源 WebSocket（`/ws`）和一个 HTTP 健康检查（`/api/health`）。服务器可以整站托管：把公网地址发给好友，他们打开页面即可，无需安装任何东西。也可以只把静态单文件 HTML 发给好友，让他们在 **主菜单 → 联机服务器** 填入同一个公网地址。
 
@@ -577,3 +577,10 @@ npm run public
 - 服务器 `objectives.pitRopeLowered` 随存档保存；`you` 快照新增 `ropeCanLower/ropeCanClimb/ropeLowered`；客户端用现有交互提示显示“放下绳子/抓住绳子”；3D 对岸有盘绳/垂下绳状态。
 - 新增 `tests/pit-rope.test.js` 两条；联机 e2e 验证 host 放绳 → guest 爬回。单测 131/131；e2e-single / e2e-multiplayer 通过；dist/index.html 1,412,209 B；play/offline 12,109,240 B；旧 pid 17144→新 pid 22008；公网 1,351,920 字符含 v1.71.0。
 - 未做：绳子拾取、鼠标左键/F 交互、绳长物理/拉绳动画、真正双层高差、完整官方地图；其它层与全流程未完成。详见 `docs/VERIFICATION_v1.71.0.md`。
+
+## 2027-01-02 v1.72.0 内容更新（Level 1 白色钥匙房真实钥匙门）
+
+- `keyturn` 任务移到白色钥匙房东墙门旁；新增锁定的真实铰链门 `keyturn-door`（`(22,27)`，`unlockTaskType:'keyturn'`），白色附楼走廊从 `x=23` 起，三格入口封闭。
+- 连续快速按 E 6 次：门解锁并自动开始打开（`opening → open`），之后才能进入白色走廊/办公室/书架间；直接按 E 会被锁住，慢速转动仍重置。
+- `TASK_INFO.keyturn` 改为墙挂并新增黄铜钥匙模型；单测 130/130；e2e-single 记录 `completed direct task keyturn`；联机 e2e 通过；dist/index.html 1,413,410 B；play/offline 12,110,441 B；旧 pid 22008→新 pid 26048；公网 1,352,832 字符含 v1.72.0。
+- 未做：完整 Level 1 地图重排、钥匙拾取/旋转动画/音效、Floor 4/Hub 独立支线、其它层与全流程。详见 `docs/VERIFICATION_v1.72.0.md`。

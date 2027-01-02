@@ -2016,6 +2016,14 @@ export class Room {
       }
     }
     if (unlockedAny) this._sendSnapshots();
+    if (task.type === 'keyturn') {
+      const keyDoor = (this.sideDoors ?? []).find((door) => door.id === 'keyturn-door');
+      if (keyDoor && !keyDoor.locked && !keyDoor.opened) {
+        // v1.72 — the sixth quick turn opens the white-annex door, as in the
+        // Level 1 reference. No separate door E press is required.
+        this._openSideDoor(player, keyDoor);
+      }
+    }
     if (task.type === 'hotelmailbox') {
       const mailboxes = (this.tasks ?? []).filter((entry) => entry.type === 'hotelmailbox');
       const doneMailboxes = mailboxes.filter((entry) => entry.done);
