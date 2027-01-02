@@ -14,7 +14,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const QUALITY_LABELS = { low: '低配', medium: '均衡', high: '清晰' };
 const SOLO_SAVE_KEY = 'backrooms.soloSave.v1';
 const LAST_ONLINE_ROOM_KEY = 'backrooms.lastOnlineRoom.v1';
-const SOLO_SAVE_EVENTS = new Set(['pickup', 'containerOpen', 'task', 'doorOpen', 'sideDoorOpened', 'slide', 'floorFall', 'failed']);
+const SOLO_SAVE_EVENTS = new Set(['pickup', 'containerOpen', 'task', 'doorOpen', 'sideDoorOpened', 'slide', 'floorFall', 'balanceFall', 'balanceClimb', 'failed']);
 const RECONNECT_DELAYS = [400, 900, 1600, 2600, 4000, 5500];
 const RECONNECT_MAX_ATTEMPTS = 6;
 
@@ -34,6 +34,7 @@ const state = {
   paused: false,
   puzzleOpen: false,
   puzzleTaskId: null,
+  inventoryOpen: false,
   devMode: false,
   devCollision: false,
   touch: false,
@@ -118,6 +119,8 @@ function cacheUi() {
     'window-warning', 'window-warning-text',
     'anomaly-banner', 'anomaly-banner-text', 'red-room-layer',
     'meg-modal', 'meg-title', 'meg-body', 'meg-close-btn',
+    'inventory-modal', 'inventory-grid', 'inventory-sanity-bar', 'inventory-sanity-fill', 'inventory-brain',
+    'inventory-sanity-label', 'inventory-open-btn', 'inventory-close-btn',
     'touch-e', 'touch-f', 'touch-q', 'touch-r', 'touch-crouch', 'touch-sprint', 'touch-jump', 'touch-pause',
   ];
   for (const id of ids) ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = $(id);
@@ -471,6 +474,7 @@ function setScreen(screen) {
     game?.setDragLook(false);
   }
   if (screen !== 'playing' && state.puzzleOpen) puzzleUI?.close();
+  if (screen !== 'playing' && state.inventoryOpen) closeInventory({ relock: false });
 }
 
 function showPauseOverlay(reason = 'paused') {
@@ -580,6 +584,155 @@ function openHelp() {
 
 function closeHelp() {
   ui.helpModal.classList.remove('is-open');
+}
+
+// ---------------------------------------------------------------------------
+// v1.70 — official-style inventory. Press I to open; 12 slots on the left and
+// the sanity bar + brain icon on the right. Sanity is no longer a permanent
+// HUD bar: this panel is the only place it is shown.
+// ---------------------------------------------------------------------------
+const INVENTORY_ITEM_ORDER = ['almond', 'battery', 'bandage', 'sedative', 'energy'];
+
+function renderInventory(force = false) {
+  if (!ui.inventoryGrid || !game || !state.inventoryOpen) return;
+  const inv = game.self?.inv ?? {};
+  const entries = INVENTORY_ITEM_ORDER
+    .map((type) => [type, Number(inv[type]) || 0])
+    .filter(([, count]) => count > 0);
+  if (game.self?.hasFlashlight) entries.push(['flashlight', 1]);
+  const keySignature = entries
+    .map(([type]) => `${type}:${state.keybinds?.[type === 'flashlight' ? 'flash' : type] ?? ''}`)
+    .join('|');
+  const signature = `${entries.map(([type, count]) => `${type}:${count}`).join('|')}#${keySignature}#${game.self?.wantFlash ? 'on' : 'off'}`;
+  if (!force && ui.inventoryGrid.dataset.signature === signature) return;
+  ui.inventoryGrid.dataset.signature = signature;
+  ui.inventoryGrid.replaceChildren();
+  for (let index = 0; index < 12; index += 1) {
+    const entry = entries[index];
+    if (!entry) {
+      const empty = document.createElement('div');
+      empty.className = 'inventory-slot is-empty';
+      empty.setAttribute('aria-hidden', 'true');
+      ui.inventoryGrid.append(empty);
+      continue;
+    }
+    const [type, count] = entry;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `inventory-slot${type === 'flashlight' ? ' is-flashlight' : ''}`;
+    button.dataset.item = type;
+    button.title = type === 'flashlight'
+      ? `${ITEM_INFO.flashlight.name} · 点击开/关`
+      : `${ITEM_INFO[type]?.name ?? type} · 点击使用`;
+    const key = document.createElement('kbd');
+    key.textContent = keyLabel(state.keybinds?.[type === 'flashlight' ? 'flash' : type]);
+    const glyph = document.createElement('span');
+    glyph.className = `inv-glyph glyph-${type}`;
+    glyph.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    name.className = 'inventory-slot-name';
+    name.textContent = ITEM_INFO[type]?.short ?? type;
+    const amount = document.createElement('span');
+    amount.className = 'inventory-slot-count';
+    amount.textContent = type === 'flashlight' ? (game.self?.wantFlash ? 'ON' : 'OFF') : `×${count}`;
+    button.append(key, glyph, name, amount);
+    ui.inventoryGrid.append(button);
+  }
+}
+
+function updateInventorySanity(hud = null) {
+  if (!ui.inventoryBrain) return;
+  const current = hud ?? state.lastHud ?? game?.getHudState?.();
+  const sanity = clamp(Number(current?.sanity ?? game?.self?.sanity ?? 100), 0, 100);
+  const stage = sanity < 25 ? 'collapse' : sanity < 50 ? 'shaken' : 'stable';
+  ui.inventoryBrain.dataset.stage = stage;
+  ui.inventoryBrain.setAttribute('aria-label', `理智 ${Math.round(sanity)} / 100`);
+  if (ui.inventorySanityFill) ui.inventorySanityFill.style.width = `${sanity.toFixed(1)}%`;
+  if (ui.inventorySanityBar) ui.inventorySanityBar.setAttribute('aria-valuenow', String(Math.round(sanity)));
+  if (ui.inventorySanityLabel) {
+    ui.inventorySanityLabel.textContent = stage === 'collapse'
+      ? 'CRITICAL / 崩溃边缘'
+      : stage === 'shaken'
+        ? 'UNSTABLE / 开始失真'
+        : 'STABLE / 稳定';
+  }
+}
+
+function openInventory() {
+  if (state.inventoryOpen || state.screen !== 'playing' || state.paused || state.puzzleOpen || state.reconnecting) return;
+  if (!game || game.dead || !game.self?.alive) return;
+  state.inventoryOpen = true;
+  game.setControlActive(false);
+  game.setTouchMove?.(0, 0);
+  game.setTouchState?.('sprint', false);
+  game.setTouchState?.('crouch', false);
+  ui.touchCrouch?.classList.remove('is-active');
+  ui.touchSprint?.classList.remove('is-active');
+  if (document.pointerLockElement) document.exitPointerLock();
+  ui.inventoryModal?.classList.add('is-open');
+  ui.inventoryModal?.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('is-inventory-open');
+  renderInventory(true);
+  updateInventorySanity();
+}
+
+function closeInventory({ relock = true } = {}) {
+  if (!state.inventoryOpen) return;
+  state.inventoryOpen = false;
+  ui.inventoryModal?.classList.remove('is-open');
+  ui.inventoryModal?.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('is-inventory-open');
+  if (!relock) return;
+  if (state.screen !== 'playing' || state.puzzleOpen || state.paused || state.reconnecting) return;
+  if (!game || game.dead || !game.self?.alive) return;
+  if (state.touch) {
+    game.setControlActive(true);
+    audio.resume?.();
+    return;
+  }
+  if (game.dragLook) {
+    game.setControlActive(true);
+    return;
+  }
+  game.requestPointerLock();
+  window.setTimeout(() => {
+    if (state.screen === 'playing' && !state.inventoryOpen && !state.puzzleOpen
+      && !game.isPointerLocked() && !state.paused) {
+      showPauseOverlay('paused');
+    }
+  }, 520);
+}
+
+function toggleInventory() {
+  if (state.inventoryOpen) closeInventory();
+  else openInventory();
+}
+
+function setupInventoryUi() {
+  ui.inventoryOpenBtn?.addEventListener('click', () => {
+    initAudio();
+    audio.uiClick();
+    openInventory();
+  });
+  ui.inventoryCloseBtn?.addEventListener('click', () => {
+    audio.uiClick?.();
+    closeInventory();
+  });
+  ui.inventoryModal?.addEventListener('click', (event) => {
+    if (event.target.closest?.('[data-close-inventory]')) closeInventory();
+  });
+  ui.inventoryGrid?.addEventListener('click', (event) => {
+    const button = event.target.closest?.('[data-item]');
+    if (!button || !game) return;
+    const type = button.dataset.item;
+    if (type === 'flashlight') {
+      game.toggleFlash();
+    } else {
+      game.useItem(type);
+      audio.use?.(type);
+    }
+    window.setTimeout(() => renderInventory(true), 120);
+  });
 }
 
 function renderResultTeam(container, team) {
@@ -2399,7 +2552,7 @@ function updateHud(force = false) {
     ui.objectiveMain.textContent = '红室 · 无路可逃 · 饥饿与衰竭正在持续扣生命和理智，死亡是唯一出口。';
   } else if (game.balanceActive) {
     const tilt = Math.round((game.balanceTilt ?? 0) * 100);
-    ui.objectiveMain.textContent = `平衡梁 · 按 Q 向左 / E 向右校正 · 当前倾斜 ${tilt}%`;
+    ui.objectiveMain.textContent = `平衡梁 · 按住 Q 向左 / E 向右抵抗失稳 · 当前倾斜 ${tilt}%`;
   } else if (info.noEscape) {
     ui.objectiveMain.textContent = '无路可逃 · 死区 · 在红墙和霉斑之间等一次穿墙或地板裂开。';
   } else if (info.layout === 'levelfun') {
@@ -2504,6 +2657,10 @@ function updateHud(force = false) {
   ui.vitalsPanel.classList.toggle('is-hp-low', hud.hp < 35);
   ui.vitalsPanel.classList.toggle('is-battery-low', hud.battery < 18);
   ui.vitalsPanel.classList.toggle('is-chased', Boolean(hud.staminaInfinite));
+  if (state.inventoryOpen) {
+    renderInventory();
+    updateInventorySanity(hud);
+  }
   const hunted = state.screen === 'playing' && Boolean(hud.staminaInfinite) && !hud.spectating;
   document.body.classList.toggle('is-hunted', hunted);
   if (ui.huntBanner) {
@@ -2614,7 +2771,7 @@ function onPointerLockChange() {
   }
   if (state.touch) return;
   if (game.dragLook && !locked) return;
-  if (!locked && state.puzzleOpen) return;
+  if (!locked && (state.puzzleOpen || state.inventoryOpen)) return;
   if (locked) {
     clearLockFallbackTimer();
     state.lockAttemptToken += 1;
@@ -2848,6 +3005,26 @@ function setupV13Controls() {
         state.capturingKeybind = null;
         saveKeybinds();
         applyKeybindLabels();
+        return;
+      }
+      if (state.inventoryOpen && event.code === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeInventory();
+        return;
+      }
+      if (
+        event.code === 'KeyI' &&
+        !event.repeat &&
+        state.screen === 'playing' &&
+        !state.capturingKeybind &&
+        !state.puzzleOpen
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        initAudio();
+        audio.uiClick();
+        toggleInventory();
         return;
       }
       if (
@@ -3243,6 +3420,9 @@ function autoJoinInvite() {
 
 function tick(dt, frameDt = dt) {
   if (!game) return;
+  if (state.inventoryOpen && (state.screen !== 'playing' || !game.self?.alive || game.dead)) {
+    closeInventory({ relock: false });
+  }
   if (state.puzzleOpen) {
     const puzzleTask = game.tasks?.find((entry) => entry.id === state.puzzleTaskId);
     if (puzzleTask?.done) puzzleUI?.markSolved();
@@ -3348,6 +3528,7 @@ function init() {
   }
   game.setTouchMode(state.touch);
   bindEvents();
+  setupInventoryUi();
   setupV13Controls();
   setupPublicServerUI();
   initCompass();

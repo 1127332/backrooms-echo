@@ -1,0 +1,26 @@
+v1.70.0 — headless Pointer Lock vs real Windows cursor
+date: 2027-01-02 (Asia/Shanghai)
+tools: Playwright headless Chrome; user32 GetCursorPos / GetClipCursor sampled from PowerShell
+
+Native headless Pointer Lock (before the harness fix)
+  initial:                  cursor=1136,1221  clip=0,0-2160,1440
+  while pointerLockElement: cursor=378,337    clip=23,102-733,572
+  after exitPointerLock:    cursor=18,97      clip=0,0-2160,1440
+  page state:               pointerLockElement=probe, document.hasFocus()=true at lock
+  result: the hidden 720x480 test window globally clipped the physical mouse and
+          warped it to the hidden window, then warped it again on release.
+
+Page-local virtual Pointer Lock (after adding scripts/virtual-pointer-lock.mjs)
+  while pointerLockElement: cursor=18,97      clip=0,0-2160,1440
+  after exitPointerLock:    cursor=18,97      clip=0,0-2160,1440
+  page state:               pointerLockElement=probe, document.hasFocus()=true at lock
+  result: game/test logic still sees Pointer Lock, but GetClipCursor never changes
+          and the physical cursor is not moved.
+
+Full v1.70.0 e2e-single with the virtual lock
+  sampled GetClipCursor throughout: clip stayed 0,0-2160,1440
+  no non-fullscreen clip was observed
+  e2e finished E2E_SINGLE_OK
+
+All e2e runs are headless. This was not a CUA call: the session's last CUA tool
+call was on 2027-01-01; none occurred during the v1.70.0 work on 2027-01-02.

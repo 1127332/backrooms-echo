@@ -313,7 +313,9 @@ function carveLobby0Extras(grid, size) {
       // v1.64 — the reference balance room is a lattice of beams with square
       // holes, not a single strip. Beams occupy every other row/column; the
       // cells where both offsets are odd are open pits.
-      if ((x - 3) % 2 === 0 || (z - 20) % 2 === 0) beamCells.push({ x, z });
+      const h = (z - 20) % 2 === 0;
+      const v = (x - 3) % 2 === 0;
+      if (h || v) beamCells.push({ x, z, h, v });
     }
   }
   const balanceRoom = {
@@ -321,6 +323,24 @@ function carveLobby0Extras(grid, size) {
     beamX: 7, entryZ: 19, goalZ: 28,
     startCell: { x: 7, z: 19 },
     beamCells,
+  };
+
+  // v1.70 — the official Level 0 pitfalls drop a failed walker into the
+  // "second layer": an open yellow section below the beams with a staircase
+  // back up beside the vent. The engine is single-storey, so carve that lower
+  // landing as a separate sealed 8×9 room at the same elevation. Room teleports
+  // the player here after a fall and returns them to the far side at its stair
+  // cell. It is never reachable from the upper maze except through that fall.
+  for (let z = 19; z <= 29; z += 1) {
+    for (let x = 12; x <= 21; x += 1) grid[z][x] = 1;
+  }
+  clearRect(grid, 13, 20, 8, 9);
+  mark(12, 19, 10, 11);
+  balanceRoom.lower = {
+    id: 'pitLower', x0: 13, z0: 20, x1: 20, z1: 28,
+    start: { x: 14, z: 27 },
+    exit: { x: 19, z: 20 },
+    arriveYaw: Math.PI / 2,
   };
 
   // v1.66 — white flashlight room east of the pillar hall. Reached by a short

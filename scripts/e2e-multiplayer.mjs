@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { findLightsOutSolution } from '../shared/puzzles.js';
 import { startTestServer } from './test-server.mjs';
+import { installVirtualPointerLock } from './virtual-pointer-lock.mjs';
 
 const started = await startTestServer();
 const server = started.server;
@@ -21,6 +22,8 @@ const browser = await chromium.launch({
 });
 const hostContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
 const guestContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+await installVirtualPointerLock(hostContext);
+await installVirtualPointerLock(guestContext);
 const hostPage = await hostContext.newPage();
 const guestPage = await guestContext.newPage();
 const pages = { host: hostPage, guest: guestPage };

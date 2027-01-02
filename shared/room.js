@@ -40,8 +40,10 @@ export const SIDE_DOOR_CLOSE_SECONDS = 0.55;
 export const FLOOR_FALL_CHANCE = 0.018;
 export const FLOOR_FALL_LIMITED_CHANCE = 0.001;
 export const FLOOR_FALL_LEVEL_BANG_LIMIT = 2;
-const LEVEL_BANG_INDEX = LEVELS.findIndex((level) => level.escapeRun);
 const RED_ROOM_INDEX = LEVELS.findIndex((level) => level.noEscape);
+// Level 0's beams are visually narrow; the 2D collision grid is one cell wide.
+// Keep the player's centre within this band of the rendered beam centreline.
+const BALANCE_BEAM_HALF_WIDTH = 0.45;
 
 export const PLAYER_COLORS = [
   '#f2c14e',
@@ -1088,7 +1090,7 @@ export class Room {
       return;
     }
     if (message.t === 'balance') {
-      this._balanceInput(player, message.key);
+      this._balanceInput(player, message.key, message.down);
       return;
     }
     if (message.t === 'slide') {
@@ -1638,21 +1640,23 @@ export class Room {
     if (LEVELS[this.level]?.special) return;
     if (this.elapsed < (this.fallCooldown ?? 0)) return;
     this.fallCooldown = this.elapsed + 4.0;
-    // Low chance while walking: one attempt per 4 s. Normally 1.8% with the
-    // destination chosen from the special levels; after two Level ! falls in
-    // this run it becomes 0.1% and always lands in Red Room (L0.1).
+    // Low chance while walking: one attempt per 4 s. Normally 1.8%; after two
+    // unexpected falls it becomes 0.1%. v1.70: Red Room (L0.1) is NEVER a
+    // random fall destination — only the authored redFall floor pocket enters
+    // it (see _checkRedFall). If no other eligible special layer exists, the
+    // roll simply does nothing.
     const limited = this.floorFallLevelBangCount >= FLOOR_FALL_LEVEL_BANG_LIMIT;
     const chance = limited ? FLOOR_FALL_LIMITED_CHANCE : FLOOR_FALL_CHANCE;
+    const dangers = LEVELS.filter((level) =>
+      level.special
+      && level.index !== RED_ROOM_INDEX
+      && !level.excludeFromFalls
+      && !level.safeRoom
+      && !level.portalComplex)
+      .map((level) => level.index);
+    if (!dangers.length) return;
     if (this.aiRand() > chance) return;
-    let dangerIndex;
-    if (limited) {
-      dangerIndex = RED_ROOM_INDEX;
-    } else {
-      const dangers = LEVELS.filter((level) => level.special && !level.excludeFromFalls && !level.safeRoom && !level.portalComplex)
-        .map((level) => level.index);
-      dangerIndex = dangers[Math.floor(this.aiRand() * dangers.length)];
-    }
-    if (dangerIndex === LEVEL_BANG_INDEX) this.floorFallLevelBangCount += 1;
+    const dangerIndex = dangers[Math.floor(this.aiRand() * dangers.length)];
     this._event({ kind: 'floorFall', playerId: player.id, playerName: player.name, toLevel: dangerIndex });
     this._toastAll(`${player.name} 一脚踩空了地板——所有人一起掉进了 ${LEVELS[dangerIndex].subtitle}……`, 'danger');
     this._enterSpecialLevel(dangerIndex, 'fall', player.id);
@@ -1681,23 +1685,61 @@ export class Room {
     }
   }
 
-  // v1.64 — the Level 0 balance trap is a room crossing. While the player is
-  // on the beam, tilt drifts left/right; Q and E correct it. Stepping off the
-  // beam or letting the tilt overflow sends the player back to the room entry.
-  _balanceInput(player, key) {
+  // v1.70 — Q/E are held lean controls from the reference video, not tap
+  // impulses. The client sends down/up edges; the last state is authoritative.
+  _balanceInput(player, key, down = true) {
     if (!player?.alive || !player.balanceActive) return;
     if (key !== 'Q' && key !== 'E') return;
-    player.balanceTilt = clamp((player.balanceTilt ?? 0) + (key === 'Q' ? -0.55 : 0.55), -1.2, 1.2);
-    this._event({ kind: 'balanceInput', playerId: player.id, key, tilt: player.balanceTilt });
+    player.balanceHeld ??= { Q: false, E: false };
+    player.balanceHeld[key] = down !== false;
+    this._event({
+      kind: 'balanceInput',
+      playerId: player.id,
+      key,
+      down: down !== false,
+      tilt: player.balanceTilt,
+    });
   }
 
-  _resetBalancePlayer(player, room, message) {
-    const start = cellToWorld(room.startCell.x, room.startCell.z, this.map.size);
+  _clearBalanceHeld(player) {
+    player.balanceHeld = { Q: false, E: false };
+  }
+
+  _onBalanceStrip(room, cell, player) {
+    const beam = (room.beamCells ?? []).find((entry) => entry.x === cell.x && entry.z === cell.z);
+    if (!beam) return false;
+    // Backwards compatibility for hand-built test rooms with plain beam cells.
+    if (beam.h === undefined && beam.v === undefined) return true;
+    const center = cellToWorld(cell.x, cell.z, this.map.size);
+    const dx = Math.abs(player.x - center.x);
+    const dz = Math.abs(player.z - center.z);
+    return (Boolean(beam.h) && dz <= BALANCE_BEAM_HALF_WIDTH)
+      || (Boolean(beam.v) && dx <= BALANCE_BEAM_HALF_WIDTH);
+  }
+
+  _dropToPitLower(player, room, message) {
+    const lower = room.lower;
+    // A generated Level 0 map always carries the lower landing. Keep a safe
+    // fallback for old saved maps that predate it, but never use it in play.
+    const target = lower?.start ?? room.startCell ?? { x: room.beamX, z: room.entryZ };
+    const start = cellToWorld(target.x, target.z, this.map.size);
     player.x = start.x;
     player.z = start.z;
     player.balanceActive = false;
     player.balanceTilt = 0;
-    this._event({ kind: 'balanceFall', playerId: player.id, x: start.x, z: start.z });
+    this._clearBalanceHeld(player);
+    if (lower) {
+      player.yaw = lower.arriveYaw ?? Math.PI / 2;
+      player.lookX = Math.sin(player.yaw);
+      player.lookZ = Math.cos(player.yaw);
+    }
+    this._event({
+      kind: 'balanceFall',
+      playerId: player.id,
+      toLower: Boolean(lower),
+      x: start.x,
+      z: start.z,
+    });
     this._toast(player.id, message, 'danger');
   }
 
@@ -1707,45 +1749,80 @@ export class Room {
     const task = (this.tasks ?? []).find((entry) => entry.type === 'pitfalls');
     const ladder = (this.tasks ?? []).find((entry) => entry.type === 'ladder');
     if (!task) return;
-    const enabled = Boolean(ladder?.done) && !task.done;
+    const lower = room.lower;
     for (const player of this.players.values()) {
       if (!player.alive) {
         player.balanceActive = false;
+        this._clearBalanceHeld(player);
         continue;
       }
       const cell = worldToCell(player.x, player.z, this.map.size);
+      if (lower
+        && cell.x >= lower.x0 && cell.x <= lower.x1
+        && cell.z >= lower.z0 && cell.z <= lower.z1) {
+        player.balanceActive = false;
+        this._clearBalanceHeld(player);
+        if (cell.x === lower.exit.x && cell.z === lower.exit.z) {
+          // The lower section's staircase comes up on the vent side of the
+          // beams. This is the solo route shown in the reference video.
+          const goal = cellToWorld(room.beamX, room.goalZ, this.map.size);
+          player.x = goal.x;
+          player.z = goal.z;
+          player.balanceTilt = 0;
+          this._event({ kind: 'balanceClimb', playerId: player.id, x: goal.x, z: goal.z });
+          if (ladder?.done && !task.done) this._completeTask(player, task);
+          else this._sendSnapshots();
+          return;
+        }
+        continue;
+      }
       const inRoom = cell.x >= room.x0 && cell.x <= room.x1
         && cell.z >= room.z0 && cell.z <= room.z1;
-      if (!inRoom || !enabled) {
+      if (!inRoom) {
         player.balanceActive = false;
         player.balanceTilt = 0;
-        if (inRoom && enabled) continue;
+        this._clearBalanceHeld(player);
         continue;
       }
       const onBeam = Array.isArray(room.beamCells)
-        ? room.beamCells.some((beamCell) => beamCell.x === cell.x && beamCell.z === cell.z)
+        ? this._onBalanceStrip(room, cell, player)
         : cell.x === room.beamX;
       if (!onBeam) {
-        this._resetBalancePlayer(player, room, '从平衡梁上摔下去了 · 回到房间入口重新走');
+        this._dropToPitLower(player, room, '从平衡梁上摔了下去 · 落进下层，沿楼梯回到通风管一侧');
         this._sendSnapshots();
         continue;
       }
       if (!player.balanceActive) {
         player.balanceActive = true;
         player.balanceTilt = 0;
-      }
-      const direction = (Math.floor(this.elapsed / 2.2) + (player.joinOrder ?? 0)) % 2 === 0 ? 1 : -1;
-      player.balanceTilt = clamp((player.balanceTilt ?? 0) + direction * 0.58 * dt, -1.2, 1.2);
-      if (Math.abs(player.balanceTilt) > 1.0) {
-        this._resetBalancePlayer(player, room, '失衡了 · 按 Q 向左 / E 向右校正，回到房间入口');
-        this._sendSnapshots();
-        continue;
+        this._clearBalanceHeld(player);
       }
       if (cell.z >= room.goalZ) {
         player.balanceActive = false;
         player.balanceTilt = 0;
-        this._completeTask(player, task);
+        this._clearBalanceHeld(player);
+        if (ladder?.done) this._completeTask(player, task);
         return;
+      }
+      // The reference uses Q/E as held lean inputs: hold Q to lean left or E
+      // to lean right and stop the beam's unstable sway. Releasing both lets
+      // the sway build until the player falls. Holding both is not a stabiliser.
+      player.balanceHeld ??= { Q: false, E: false };
+      const q = Boolean(player.balanceHeld.Q);
+      const e = Boolean(player.balanceHeld.E);
+      if (q !== e) {
+        const target = e ? 0.78 : -0.78;
+        const delta = target - (player.balanceTilt ?? 0);
+        const step = Math.sign(delta) * Math.min(Math.abs(delta), 4.2 * dt);
+        player.balanceTilt = clamp((player.balanceTilt ?? 0) + step, -1.2, 1.2);
+      } else {
+        const swayDirection = (player.joinOrder ?? 0) % 2 === 0 ? 1 : -1;
+        player.balanceTilt = clamp((player.balanceTilt ?? 0) + swayDirection * 0.48 * dt, -1.2, 1.2);
+      }
+      if (Math.abs(player.balanceTilt) > 1.0) {
+        this._dropToPitLower(player, room, '失去平衡 · 按 Q 向左 / E 向右按住校正；已落进下层');
+        this._sendSnapshots();
+        continue;
       }
     }
   }

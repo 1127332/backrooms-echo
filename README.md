@@ -9,6 +9,14 @@
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
 >
+> **v1.70.0（2027-01-02）：Level 0 平衡陷阱按原视频重做、红室唯一入口、官方式物品栏/理智值**
+> - 红室唯一入口改为 Level 0 的塌陷地板：删除随机踩空“次数到了强制进红室”分支，随机落层候选排除红室。
+> - 平衡房改为 65 个窄梁格 / 16 个方孔：Q/E 改为**按住**倾斜，松开后累积失稳；踩出梁带或倾斜超限落到下层 `(14,27)`，沿楼梯 `(19,20)` 回到通风管一侧，不再重置入口。
+> - 隐藏常驻血条/快捷栏；按 **I** 打开 12 格物品栏，右侧是 SANITY 条 + 会随理智降低而开裂的脑图标；数字键仍可直接使用补给。
+> - 修复无头测试抢夺真实鼠标：headless Chrome 的 Pointer Lock 会调用 Windows `ClipCursor`，把物理光标限制在不可见窗口矩形并瞬移；e2e 改用页面内虚拟 Pointer Lock，完整单机 e2e 期间系统 `clip` 始终全屏。
+> - 单测 **129/129**；e2e-single（12 格物品栏、落层 `(14,27)`、楼梯完成任务）/multiplayer 通过。`dist/index.html` **1,408,470 B**；play/offline **12,105,501 B**；旧 pid 20252→新 pid **17144**；公网 200、**1,348,665** 字符，含 `v1.70.0`、`v1.70 LEVEL 0 平衡陷阱与官方物品栏`。
+> - 记录 `docs/VERIFICATION_v1.70.0.md`、截图 `174-inventory-sanity-v170.png` / `175-l0-balance-narrow-beams-v170.png` / `176-l0-pit-lower-v170.png`。下层是单层引擎里的同高度密封近似，物品栏/脑图标为结构近似而非逐像素复刻；其它层与全流程未完成。
+>
 > **v1.69.0（2027-01-02）：The Hub 统一 POWER MANAGER 五电闸**
 > - 把 v1.68 的 5 个独立 breaker 任务收束为 1 个 `hubpower` 任务 + 新 `powergate` 谜题界面：5 根竖向电闸逐根扳上，全部合上即恢复供电，再解锁电脑；Hub 总任务 6。三终端 → POWER MANAGER → 电脑 → Gate.exe 流程不变。
 > - 单测 **130/130**；e2e-single（`puzzle-hub-powergate` 截图、`solved puzzle powergate`、`枢纽 cleared`）/multiplayer 通过。dist/index.html **1,391,025 B**；play/offline **12,088,056 B**；旧 pid 14180→新 pid **20252**；公网 200、**1,332,005** 字符，含 `v1.69.0`、`v1.69 The Hub POWER MANAGER`。

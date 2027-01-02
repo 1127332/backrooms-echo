@@ -24,7 +24,14 @@ function collectLadder(room, player) {
   assert.equal(ladder.done, true);
 }
 
-test('v1.64 Level 0 balance trap is a real room with a beam lattice, not a modal puzzle', () => {
+function enterBeam(room, player, x, z) {
+  const pos = cellToWorld(x, z, room.map.size);
+  player.x = pos.x;
+  player.z = pos.z;
+  room.update(0.1);
+}
+
+test('v1.70 Level 0 balance trap has a narrow beam lattice and a physical lower landing', () => {
   const map = generateMap(424242, 0);
   const room = map.balanceRoom;
   assert.ok(room);
@@ -38,7 +45,19 @@ test('v1.64 Level 0 balance trap is a real room with a beam lattice, not a modal
   assert.deepEqual(room.startCell, { x: 7, z: 19 });
   assert.equal(room.beamCells.length, 65, 'beam lattice has 65 beam cells around 16 square holes');
   assert.equal(room.beamCells.some((cell) => cell.x === 4 && cell.z === 21), false, 'square hole cell is not a beam');
-  assert.equal(room.beamCells.some((cell) => cell.x === 7 && cell.z === 21), true, 'central beam column is walkable');
+  const central = room.beamCells.find((cell) => cell.x === 7 && cell.z === 21);
+  assert.ok(central.v && !central.h, 'the central north/south run is a narrow vertical beam');
+  const cross = room.beamCells.find((cell) => cell.x === 7 && cell.z === 22);
+  assert.ok(cross.v && cross.h, 'beam intersections carry both strips');
+
+  assert.ok(room.lower, 'the official second-layer landing exists');
+  assert.deepEqual(room.lower.start, { x: 14, z: 27 });
+  assert.deepEqual(room.lower.exit, { x: 19, z: 20 });
+  assert.equal(map.grid[room.lower.start.z][room.lower.start.x], 0);
+  assert.equal(map.grid[room.lower.exit.z][room.lower.exit.x], 0);
+  assert.equal(map.grid[19][13], 1, 'the lower landing is sealed from the upper maze');
+  assert.equal(map.grid[29][20], 1, 'the lower landing has a wall ring on the south');
+  assert.equal(map.grid[20][21], 1, 'the lower landing has a wall ring on the east');
   const pitfalls = map.tasks.find((task) => task.type === 'pitfalls');
   assert.ok(pitfalls);
   assert.equal(pitfalls.puzzle, null);
@@ -47,7 +66,7 @@ test('v1.64 Level 0 balance trap is a real room with a beam lattice, not a modal
   assert.equal(LEVELS[0].puzzle, 'balance');
 });
 
-test('v1.64 balance room: walking the beam with Q/E correction completes it', () => {
+test('v1.70 balance room: holding Q/E leans against the sway and completes the crossing', () => {
   const room = makeRoom();
   room.addPlayer('p1', 'balance tester');
   room.start('p1', 0);
@@ -58,35 +77,40 @@ test('v1.64 balance room: walking the beam with Q/E correction completes it', ()
   const pitfalls = room.tasks.find((task) => task.type === 'pitfalls');
   assert.equal(room._taskLockReason(pitfalls), null);
 
-  const start = cellToWorld(balance.beamX, balance.z0, room.map.size);
-  player.x = start.x;
-  player.z = start.z;
-  room.update(0.1);
+  enterBeam(room, player, balance.beamX, balance.z0);
   assert.equal(player.balanceActive, true, 'standing on the beam activates balance physics');
-  const tiltBefore = player.balanceTilt;
-  room.handle('p1', { t: 'balance', key: 'Q' });
-  assert.ok(player.balanceTilt < tiltBefore, 'Q pushes the beam left');
-  room.handle('p1', { t: 'balance', key: 'E' });
-  room.handle('p1', { t: 'balance', key: 'E' });
-  assert.ok(player.balanceTilt > tiltBefore, 'E pushes the beam right');
-  room.handle('p1', { t: 'balance', key: 'Q' });
-  room.handle('p1', { t: 'balance', key: 'Q' });
 
-  for (let z = balance.z0 + 1; z <= balance.goalZ; z += 1) {
+  // Holding Q is a continuous lean toward the left, not a one-off tap.
+  room.handle('p1', { t: 'balance', key: 'Q', down: true });
+  for (let i = 0; i < 20; i += 1) room.update(0.1);
+  assert.ok(player.balanceTilt < -0.7, 'holding Q settles the lean on the left side');
+  assert.equal(player.balanceActive, true, 'holding a corrective key does not fall');
+
+  // Releasing lets the sway resume; holding again can stop it.
+  room.handle('p1', { t: 'balance', key: 'Q', down: false });
+  const releasedTilt = player.balanceTilt;
+  for (let i = 0; i < 4; i += 1) room.update(0.1);
+  assert.ok(player.balanceTilt > releasedTilt, 'released sway drifts back toward the unstable side');
+  room.handle('p1', { t: 'balance', key: 'E', down: true });
+  for (let i = 0; i < 16; i += 1) room.update(0.1);
+  assert.ok(player.balanceTilt > 0.7, 'holding E settles the lean on the right side');
+
+  // Switch to a steady left hold and walk the narrow central beam to the end.
+  room.handle('p1', { t: 'balance', key: 'E', down: false });
+  room.handle('p1', { t: 'balance', key: 'Q', down: true });
+  for (let z = balance.z0; z <= balance.goalZ; z += 1) {
     const pos = cellToWorld(balance.beamX, z, room.map.size);
     player.x = pos.x;
     player.z = pos.z;
     room.update(0.1);
-    if (Math.abs(player.balanceTilt) > 0.45) {
-      room.handle('p1', { t: 'balance', key: player.balanceTilt > 0 ? 'Q' : 'E' });
-    }
   }
   assert.equal(pitfalls.done, true, 'reaching the far end of the beam completes the room');
   assert.equal(room.objectives.tasks.byType.pitfalls.done, 1);
   assert.equal(room.objectives.powered, true);
+  assert.equal(player.balanceActive, false);
 });
 
-test('v1.64 balance room: stepping off the beam or losing balance resets to the entry', () => {
+test('v1.70 balance room: leaving the narrow strip or losing balance lands in the lower section, not at the entry', () => {
   const room = makeRoom(0x16451);
   room.addPlayer('p1', 'balance fall tester');
   room.start('p1', 0);
@@ -96,24 +120,38 @@ test('v1.64 balance room: stepping off the beam or losing balance resets to the 
   const balance = room.map.balanceRoom;
   const pitfalls = room.tasks.find((task) => task.type === 'pitfalls');
 
-  const start = cellToWorld(balance.beamX, balance.z0, room.map.size);
-  player.x = start.x;
-  player.z = start.z;
-  room.update(0.1);
+  // Stay in the beam cell but miss its 0.72 m-wide rendered strip.
+  enterBeam(room, player, balance.beamX, balance.z0 + 1);
   assert.equal(player.balanceActive, true);
-  const off = cellToWorld(balance.x0 + 1, balance.z0 + 1, room.map.size);
-  player.x = off.x;
-  player.z = off.z;
+  const beamCenter = cellToWorld(balance.beamX, balance.z0 + 1, room.map.size);
+  player.x = beamCenter.x + 1.0;
   room.update(0.1);
-  const resetCell = worldToCell(player.x, player.z, room.map.size);
-  assert.deepEqual([resetCell.x, resetCell.z], [7, 19], 'off-beam falls return to the room entry');
+  let cell = worldToCell(player.x, player.z, room.map.size);
+  assert.deepEqual([cell.x, cell.z], [balance.lower.start.x, balance.lower.start.z], 'off-strip fall lands in the lower section');
+  assert.deepEqual([cell.x, cell.z], [14, 27]);
+  assert.notDeepEqual([cell.x, cell.z], [7, 19], 'the player is not reset to the upper-room entry');
   assert.equal(pitfalls.done, false);
 
-  const again = cellToWorld(balance.beamX, balance.z0, room.map.size);
-  player.x = again.x;
-  player.z = again.z;
-  for (let i = 0; i < 40; i += 1) room.update(0.1);
-  const after = worldToCell(player.x, player.z, room.map.size);
-  assert.notDeepEqual([after.x, after.z], [balance.beamX, balance.z0], 'ignoring Q/E eventually overflows the tilt and resets');
-  assert.equal(pitfalls.done, false, 'a fall never completes the balance room');
+  // The lower section is a real route back: step on its stair cell.
+  const stair = cellToWorld(balance.lower.exit.x, balance.lower.exit.z, room.map.size);
+  player.x = stair.x;
+  player.z = stair.z;
+  room.update(0.1);
+  cell = worldToCell(player.x, player.z, room.map.size);
+  assert.deepEqual([cell.x, cell.z], [balance.beamX, balance.goalZ], 'the lower stair arrives on the vent side');
+  assert.equal(pitfalls.done, true, 'the solo lower-layer route still completes the pitfalls task');
+
+  // Ignoring Q/E on the beam eventually tumbles into the same lower landing.
+  const second = makeRoom(0x16452);
+  second.addPlayer('p1', 'no input tester');
+  second.start('p1', 0);
+  const p2 = second.players.get('p1');
+  p2.spawnProtection = 9999;
+  collectLadder(second, p2);
+  const b2 = second.map.balanceRoom;
+  enterBeam(second, p2, b2.beamX, b2.z0);
+  for (let i = 0; i < 30; i += 1) second.update(0.1);
+  const dropped = worldToCell(p2.x, p2.z, second.map.size);
+  assert.deepEqual([dropped.x, dropped.z], [14, 27], 'unattended sway drops to the lower section');
+  assert.equal(second.tasks.find((task) => task.type === 'pitfalls').done, false);
 });

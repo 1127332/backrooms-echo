@@ -1,0 +1,310 @@
+developer mode started directly at selected level 5
+developer pause selector jumped to Level ! (7)
+developer mode switched off; landing preview reset to level 0
+solo started, pointer locked
+moved distance 3.67
+jump peak 0.28 m; landed
+chase adrenaline verified: exhausted=false, stamina 45.2 ∞
+carried objective item flashlight i5
+found flashlight; F enabled
+screenshot v166-l0-flashlight-room
+screenshot v170-inventory
+inventory modal: 12 slots + brain sanity meter
+carried objective item ladder_part i14
+carried objective item ladder_part i15
+carried objective item ladder_part i16
+carried objective item ladder_part i17
+collected four ladder pieces
+puzzle terminal wall mount: {"type":"ladder","groupY":0.35,"groupZ":-65.72,"wallX":0,"wallZ":-1,"clientWallX":0,"clientWallZ":-1,"yaw":0}
+screenshot game-task-prompt-ladder
+opening puzzle terminal: ladder · undefined
+completed direct task ladder
+ladder built; exit key taken
+screenshot v164-l0-ladder-built
+screenshot v164-l0-balance-room
+captured physical Level 0 balance room
+screenshot v170-l0-pit-lower
+balance fall landed in lower section at (14,27)
+lower stair completed the balance task without resetting to the entry
+level 0 ladder, key, balance pitfalls and vent opened
+screenshot game-exit-open
+screenshot game-level1-arrival
+screenshot game-level1-explore
+entered Habitable Zone garage
+screenshot level1-four-keys-collected
+collected four elevator keys; color panel unlocked
+screenshot level1-white-annex
+captured Level 1 white annex
+opening puzzle terminal: elevator · colorcopy
+screenshot puzzle-colorcopy-elevator
+solved puzzle colorcopy
+opening puzzle terminal: keyturn · undefined
+completed direct task keyturn
+宜居带 cleared
+screenshot game-level22-arrival
+screenshot game-level22-explore
+entered 枢纽 level
+opening puzzle terminal: hubterminal · matchcolumns
+screenshot puzzle-hub-matchcolumns
+solved puzzle matchcolumns
+opening puzzle terminal: hubterminal · matchcolumns
+screenshot puzzle-hub-matchcolumns
+solved puzzle matchcolumns
+opening puzzle terminal: hubterminal · matchcolumns
+screenshot puzzle-hub-matchcolumns
+solved puzzle matchcolumns
+opening puzzle terminal: hubpower · powergate
+screenshot puzzle-hub-powergate
+solved puzzle powergate
+opening puzzle terminal: hubcomputer · password
+screenshot puzzle-hub-terminal
+solved puzzle password
+opening puzzle terminal: hubgate · undefined
+completed direct task hubgate
+枢纽 cleared
+screenshot game-level2-arrival
+screenshot game-level2-explore
+entered 管道梦 level
+管道梦 cleared
+screenshot game-level3-arrival
+screenshot game-level3-explore
+entered 电力站 level
+opening puzzle terminal: breaker · undefined
+completed direct task breaker
+opening puzzle terminal: breaker · undefined
+completed direct task breaker
+opening puzzle terminal: breaker · undefined
+completed direct task breaker
+opening puzzle terminal: breaker · undefined
+completed direct task breaker
+opening puzzle terminal: breaker · undefined
+completed direct task breaker
+opening puzzle terminal: breaker · undefined
+completed direct task breaker
+opening puzzle terminal: breaker · undefined
+completed direct task breaker
+opening puzzle terminal: breaker · undefined
+completed direct task breaker
+opening puzzle terminal: breaker · undefined
+completed direct task breaker
+电力站 cleared
+screenshot game-level4-arrival
+screenshot game-level4-explore
+entered 废弃办公室 level
+screenshot level4-count-room
+captured Level 4 counting room
+opening puzzle terminal: officecode · keypad
+screenshot puzzle-keypad-office
+solved puzzle keypad
+废弃办公室 cleared
+screenshot game-level24-arrival
+screenshot game-level24-explore
+entered 恐怖旅馆 level
+screenshot v146-hotel-door-closed
+screenshot v146-hotel-door-open
+opened real 201 号客房 with E; door cell is now walkable
+screenshot v146-hotel-room-inside
+entered furnished hotel room 201
+screenshot v147-hotel-door-closing
+screenshot v147-hotel-door-closed-again
+closed 201 again; door cell restored to wall
+screenshot v148-hotel-lobby
+captured enlarged grand hotel lobby
+screenshot v151-hotel-boiler
+captured boiler room with tank/valves/gauges
+screenshot v159-hotel-deathmoth
+captured Level 5 Deathmoth in boiler room
+screenshot level5-hotel-jellies
+collected three moth jellies; hotel trade desk unlocked
+opening puzzle terminal: hoteltrade · undefined
+completed direct task hoteltrade
+opening puzzle terminal: portraitorder · ordering
+screenshot puzzle-keypad-hotel
+solved puzzle ordering
+opening puzzle terminal: hotelmailbox · undefined
+completed direct task hotelmailbox
+opening puzzle terminal: hotelmailbox · undefined
+completed direct task hotelmailbox
+opening puzzle terminal: hotelmailbox · undefined
+completed direct task hotelmailbox
+opening puzzle terminal: hotelmailbox · undefined
+completed direct task hotelmailbox
+opening puzzle terminal: hotelmailbox · undefined
+completed direct task hotelmailbox
+opening puzzle terminal: hotelmailbox · undefined
+completed direct task hotelmailbox
+opening puzzle terminal: hotelcode · keypad
+screenshot puzzle-keypad-hotel
+solved puzzle keypad
+opening puzzle terminal: boilervalve · undefined
+completed direct task boilervalve
+opening puzzle terminal: boilervalve · undefined
+completed direct task boilervalve
+screenshot v162-boiler-door-open
+opened real boiler door after hotel trade
+恐怖旅馆 cleared
+screenshot game-level5-arrival
+screenshot game-level5-explore
+entered 享乐层 level
+享乐层 cleared
+screenshot game-level25-arrival
+screenshot game-level25-explore
+entered 泳池层 level
+泳池层 cleared
+screenshot game-level7-arrival
+screenshot game-level7-explore
+entered 血红回廊 level
+血红回廊 cleared
+screenshot game-level26-arrival
+screenshot game-level26-explore
+entered 终章 level
+screenshot theend-tapes
+collected all solo VHS tapes; The End front desk unlocked
+opening puzzle terminal: enddesk · undefined
+completed direct task enddesk
+skipped The End 90s blackout for e2e
+终章 cleared
+screenshot game-level27-arrival
+screenshot game-level27-explore
+entered Motion level
+opening puzzle terminal: motioncube · undefined
+completed direct task motioncube
+opening puzzle terminal: motioncube · undefined
+completed direct task motioncube
+opening puzzle terminal: motioncube · undefined
+completed direct task motioncube
+opening puzzle terminal: motioncube · undefined
+completed direct task motioncube
+skipped Animated King 100s timer for e2e
+Motion cleared
+screenshot game-level6-arrival
+screenshot game-level6-explore
+entered 熄灯层 level
+熄灯层 cleared
+screenshot game-level8-arrival
+screenshot game-level8-explore
+entered 无尽商厦 level
+opening puzzle terminal: terminal · mastermind
+screenshot puzzle-mastermind
+solved puzzle mastermind
+无尽商厦 cleared
+screenshot game-level9-arrival
+screenshot game-level9-explore
+entered 余温停车场 level
+opening puzzle terminal: ampbox · fuses
+screenshot puzzle-fuses
+solved puzzle fuses
+余温停车场 cleared
+screenshot game-level10-arrival
+screenshot game-level10-explore
+entered 晨雾温室 level
+opening puzzle terminal: seedbed · garden
+screenshot puzzle-garden
+solved puzzle garden
+晨雾温室 cleared
+screenshot game-level28-arrival
+screenshot game-level28-explore
+entered 街机厅 level
+opening puzzle terminal: arcadepad · keypad
+screenshot puzzle-keypad-arcade
+solved puzzle keypad
+街机厅 cleared
+screenshot game-level30-arrival
+screenshot game-level30-explore
+entered 重塑混乱 level
+opening puzzle terminal: remodel · undefined
+completed direct task remodel
+opening puzzle terminal: remodel · undefined
+completed direct task remodel
+opening puzzle terminal: remodel · undefined
+completed direct task remodel
+opening puzzle terminal: remodel · undefined
+completed direct task remodel
+opening puzzle terminal: remodel · undefined
+completed direct task remodel
+重塑混乱 cleared
+screenshot game-level29-arrival
+screenshot game-level29-explore
+entered 零食间 level
+opening puzzle terminal: typewriter · keypad
+screenshot puzzle-keypad-snack
+solved puzzle keypad
+零食间 cleared
+screenshot game-level11-arrival
+screenshot game-level11-explore
+entered 空港候机厅 level
+opening puzzle terminal: gate · cipher
+screenshot puzzle-cipher
+solved puzzle cipher
+空港候机厅 cleared
+screenshot game-level12-arrival
+screenshot game-level12-explore
+entered 午夜影院 level
+opening puzzle terminal: projector · frames
+screenshot puzzle-frames
+solved puzzle frames
+午夜影院 cleared
+screenshot game-level13-arrival
+screenshot game-level13-explore
+entered 白夜医院 level
+opening puzzle terminal: infusion · pouring
+screenshot puzzle-pouring
+solved puzzle pouring
+白夜医院 cleared
+screenshot game-level15-arrival
+screenshot game-level15-explore
+entered 紫晶圣堂 level
+opening puzzle terminal: rosewindow · simon
+screenshot puzzle-simon-cathedral
+solved puzzle simon
+紫晶圣堂 cleared
+screenshot game-level16-arrival
+screenshot game-level16-explore
+entered 藏骨堂 level
+opening puzzle terminal: bonelock · keypad
+screenshot puzzle-keypad-ossuary
+solved puzzle keypad
+藏骨堂 cleared
+screenshot game-level17-arrival
+screenshot game-level17-explore
+entered 永夜派对厅 level
+opening puzzle terminal: eternalcake · sliding
+screenshot puzzle-sliding-partyhall
+solved puzzle sliding
+永夜派对厅 cleared
+screenshot game-level18-arrival
+screenshot game-level18-explore
+entered 凯蒂的玩具屋 level
+opening puzzle terminal: toypairs · pairs
+screenshot puzzle-pairs-toyroom
+solved puzzle pairs
+凯蒂的玩具屋 cleared
+screenshot game-level19-arrival
+screenshot game-level19-explore
+entered 镜中马戏团 level
+opening puzzle terminal: mirrorframes · frames
+screenshot puzzle-frames-circus
+solved puzzle frames
+镜中马戏团 cleared
+screenshot game-level20-arrival
+screenshot game-level20-explore
+entered 百叶窗 level
+carried objective item crt i13
+carried objective item crt i14
+carried objective item crt i15
+carried objective item crt i16
+screenshot level188-four-crt-collected
+collected four CRT TVs; TV wall unlocked
+opening puzzle terminal: tvwall · mastermind
+screenshot puzzle-mastermind-tvwall
+solved puzzle mastermind
+百叶窗 cleared
+screenshot game-victory
+victory overlay shown
+fresh run after victory started
+screenshot game-failed
+failure overlay shown
+retry restored level 0
+screenshot game-pause
+returned to landing
+E2E_SINGLE_OK

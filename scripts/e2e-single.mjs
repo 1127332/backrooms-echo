@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { findLightsOutSolution } from '../shared/puzzles.js';
 import { startTestServer } from './test-server.mjs';
+import { installVirtualPointerLock } from './virtual-pointer-lock.mjs';
 
 let embeddedServer = null;
 let BASE = process.env.GAME_URL;
@@ -16,6 +17,7 @@ const browser = await chromium.launch({
   args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
 });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+await installVirtualPointerLock(context);
 const page = await context.newPage();
 await page.emulateMedia({ reducedMotion: 'reduce' });
 page.setDefaultTimeout(20000);
@@ -595,6 +597,34 @@ try {
   await page.keyboard.press('f');
   await page.waitForFunction(() => window.__backrooms.game.self.wantFlash === false);
 
+  // v1.70 — the official-style inventory: twelve slots on the left and the
+  // brain/sanity bar on the right. Sanity is shown only while this panel is open.
+  await page.keyboard.press('i');
+  await page.waitForFunction(() => window.__backrooms.state.inventoryOpen === true);
+  await page.waitForTimeout(350);
+  const inventoryUi = await page.evaluate(() => {
+    const grid = document.querySelector('#inventory-grid');
+    const fill = document.querySelector('#inventory-sanity-fill');
+    const brain = document.querySelector('#inventory-brain');
+    return {
+      slots: grid?.children.length ?? 0,
+      filled: grid?.querySelectorAll('button[data-item]').length ?? 0,
+      sanityFill: fill ? Number.parseFloat(fill.style.width) : null,
+      stage: brain?.dataset.stage ?? null,
+      open: document.querySelector('#inventory-modal')?.classList.contains('is-open') ?? false,
+    };
+  });
+  assert.equal(inventoryUi.open, true);
+  assert.equal(inventoryUi.slots, 12);
+  assert.ok(inventoryUi.filled >= 1);
+  assert.ok(inventoryUi.sanityFill > 0);
+  assert.ok(['stable', 'shaken', 'collapse'].includes(inventoryUi.stage));
+  await shot('v170-inventory');
+  console.log('inventory modal: 12 slots + brain sanity meter');
+  await page.keyboard.press('i');
+  await page.waitForFunction(() => window.__backrooms.state.inventoryOpen === false);
+  await page.waitForTimeout(300);
+
   // v1.28 Stage A1 · official Level 0 flow: four ladder pieces -> build the
   // ladder -> take the key -> Q/E balance pitfalls -> vent exit.
   for (let i = 0; i < 4; i += 1) await pickupCrt(0, 'ladder_part');
@@ -656,7 +686,57 @@ try {
   await page.waitForTimeout(600);
   await shot('v164-l0-balance-room');
   console.log('captured physical Level 0 balance room');
-  await solveTask(0, 'game-task-prompt', null);
+  // v1.70 — deliberately step off the narrow strip. Falling must land in the
+  // lower section at (14,27), never reset to the upper entry at (7,19).
+  await page.evaluate(() => {
+    const app = window.__backrooms;
+    const room = app.state.session.room;
+    const player = room.players.get('solo');
+    const size = room.map.size;
+    const px = (7.5 - size / 2) * 4 + 1.0;
+    const pz = (21.5 - size / 2) * 4;
+    player.x = px;
+    player.z = pz;
+    app.game.local.x = px;
+    app.game.local.z = pz;
+    app.game.local.yaw = 0;
+    app.game.local.pitch = -0.08;
+    app.game.forceState();
+  });
+  await page.waitForFunction(() => {
+    const app = window.__backrooms;
+    const room = app.state.session.room;
+    const player = room.players.get('solo');
+    const size = room.map.size;
+    const cx = Math.floor(player.x / 4 + size / 2);
+    const cz = Math.floor(player.z / 4 + size / 2);
+    return cx === 14 && cz === 27;
+  });
+  await page.waitForTimeout(450);
+  await shot('v170-l0-pit-lower');
+  console.log('balance fall landed in lower section at (14,27)');
+  // Walk onto the lower section's stair cell: it comes up on the vent side
+  // and completes the solo route shown in the original video.
+  await page.evaluate(() => {
+    const app = window.__backrooms;
+    const room = app.state.session.room;
+    const player = room.players.get('solo');
+    const size = room.map.size;
+    const px = (19.5 - size / 2) * 4;
+    const pz = (20.5 - size / 2) * 4;
+    player.x = px;
+    player.z = pz;
+    app.game.local.x = px;
+    app.game.local.z = pz;
+    app.game.local.yaw = 0;
+    app.game.local.pitch = -0.08;
+    app.game.forceState();
+  });
+  await page.waitForFunction(() => {
+    const room = window.__backrooms.state.session.room;
+    return room.tasks.find((task) => task.type === 'pitfalls')?.done === true;
+  });
+  console.log('lower stair completed the balance task without resetting to the entry');
   await page.waitForTimeout(700);
   current = await state();
   assert.equal(current.objectives.tasks.done, 2);

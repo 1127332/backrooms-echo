@@ -1081,31 +1081,7 @@ test('v1.13.2 Red Room is a no-exit dead zone with no entities or puzzles', () =
   assert.ok(messagesOfType(sent, 'toast').some((entry) => entry.message.text.includes('无路可逃')));
 });
 
-test('v1.13.2 walking floor-fall drops the WHOLE party into Level ! or Red Room', () => {
-  const { room } = makeRoom(0xfa11);
-  room.addPlayer('p1', '甲');
-  room.addPlayer('p2', '乙');
-  room.start('p1', 0);
-  room.elapsed = 10;
-  room.aiRand = () => 0.9;
-  room.handle('p1', { t: 'fall' });
-  assert.equal(room.level, 0, 'a high roll fails the low-probability fall');
-  room.elapsed = 20;
-  let call = 0;
-  room.aiRand = () => (call++ === 0 ? 0 : 0.9);
-  room.handle('p1', { t: 'fall' });
-  assert.equal(room.level, 14, 'floor fall only chooses special dangerous layers; roll 0.9 picks Red Room');
-  assert.equal(room.returnMainLevel, 0, 'the main chapter is remembered for the way back');
-  assert.ok([...room.players.values()].every((player) => player.alive), 'all teammates are teleported together and remain alive');
-  const bothSpawnInSpecial = [...room.players.values()].every((player) => Math.hypot(player.x - room.map.start.x, player.z - room.map.start.z) < 8);
-  assert.equal(bothSpawnInSpecial, true);
-  const after = room.level;
-  room.elapsed = 30;
-  room.handle('p1', { t: 'fall' });
-  assert.equal(room.level, after, 'walking inside a special layer cannot chain-fall again');
-});
-
-test('v1.18 after Level ! becomes a main chapter, floor falls only choose Red Room', () => {
+test('v1.70 random floor falls never enter the Red Room; only the authored redFall pocket does', () => {
   const { room } = makeRoom(0xfa11);
   room.addPlayer('p1', '甲');
   room.addPlayer('p2', '乙');
@@ -1123,17 +1099,12 @@ test('v1.18 after Level ! becomes a main chapter, floor falls only choose Red Ro
     room.aiRand = typeof roll === 'function' ? roll : () => roll;
     room._triggerFall(player);
   };
-  fall(0);
-  fall(0);
-  assert.deepEqual(visited.map((entry) => entry.dangerIndex), [14, 14]);
+  for (const roll of [0, 0, 0.005, 0.5, 0.999]) fall(roll);
+  assert.deepEqual(visited, [], 'no random roll may target Red Room or any other special fall layer here');
+  assert.equal(room.level, 0);
   assert.equal(room.floorFallLevelBangCount, 0, 'Level ! is no longer a floor-fall target');
-  const before = visited.length;
-  fall(0.005);
-  assert.equal(visited.length, before + 1, 'the 1.8% band still succeeds');
-  assert.equal(visited.at(-1).dangerIndex, 14);
-  fall(0.5);
-  assert.equal(visited.length, before + 1, 'a roll above 1.8% fails');
-  assert.ok(visited.every((entry) => entry.source === 'fall'));
+  assert.ok([...room.players.values()].every((entry) => entry.alive), 'the party stays alive in the main level');
+  assert.equal(room.map.redFall.x, 30, 'the separate collapsing floor remains the only Red Room entry');
 });
 
 test('v1.13.2 Level ! is now a main chapter and its elevator advances to The End', () => {

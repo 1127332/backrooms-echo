@@ -224,6 +224,7 @@ export class Game {
     this.dead = false;
     this.controlActive = false;
     this.keys = new Set();
+    this.balanceHeld = new Set();
     // Pointer Lock is not available in every browser/webview. In that case
     // the player still enters the level and looks around by dragging with the
     // left mouse button held down (see setDragLook below).
@@ -401,6 +402,7 @@ export class Game {
   setControlActive(active) {
     this.controlActive = Boolean(active);
     if (!this.controlActive) {
+      this._releaseBalanceHeld();
       this.keys.clear();
       this.touchMove.forward = 0;
       this.touchMove.strafe = 0;
@@ -415,8 +417,18 @@ export class Game {
   // ---------------------------------------------------------------------------
 
   _onBlur() {
+    this._releaseBalanceHeld();
     this.keys.clear();
     this._endDragLook();
+  }
+
+  _releaseBalanceHeld() {
+    if (!this.balanceHeld?.size) return;
+    const held = [...this.balanceHeld];
+    this.balanceHeld.clear();
+    for (const code of held) {
+      this.callbacks.send?.({ t: 'balance', key: code === 'KeyQ' ? 'Q' : 'E', down: false });
+    }
   }
 
   _onMouseDown(event) {
@@ -453,7 +465,10 @@ export class Game {
       this.jump();
     } else if (this.balanceActive && (event.code === 'KeyQ' || event.code === 'KeyE')) {
       event.preventDefault();
-      this.callbacks.send?.({ t: 'balance', key: event.code === 'KeyQ' ? 'Q' : 'E' });
+      if (!this.balanceHeld.has(event.code)) {
+        this.balanceHeld.add(event.code);
+        this.callbacks.send?.({ t: 'balance', key: event.code === 'KeyQ' ? 'Q' : 'E', down: true });
+      }
     } else if (event.code === this.keybinds.flash) {
       event.preventDefault();
       this.toggleFlash();
@@ -482,6 +497,10 @@ export class Game {
   }
 
   _onKeyUp(event) {
+    if (this.balanceHeld?.has(event.code)) {
+      this.balanceHeld.delete(event.code);
+      this.callbacks.send?.({ t: 'balance', key: event.code === 'KeyQ' ? 'Q' : 'E', down: false });
+    }
     this.keys.delete(event.code);
   }
 
@@ -1300,8 +1319,21 @@ export class Game {
       this.self.wantFlash = false;
       this.self.flash = false;
     }
+    const wasBalanceActive = this.balanceActive;
     this.balanceActive = Boolean(message.balanceActive);
     this.balanceTilt = Number.isFinite(Number(message.balanceTilt)) ? Number(message.balanceTilt) : 0;
+    if (this.balanceActive && !wasBalanceActive) {
+      // If Q/E was already held before the beam became active, sync that hold
+      // once so the authoritative sway physics sees the corrective input.
+      for (const code of ['KeyQ', 'KeyE']) {
+        if (this.keys.has(code) && !this.balanceHeld.has(code)) {
+          this.balanceHeld.add(code);
+          this.callbacks.send?.({ t: 'balance', key: code === 'KeyQ' ? 'Q' : 'E', down: true });
+        }
+      }
+    } else if (!this.balanceActive && this.balanceHeld.size) {
+      this._releaseBalanceHeld();
+    }
     // Same-level portals are server-authoritative jumps of several metres.
     // Snap the local camera when the correction is larger than any normal
     // movement frame; sub-metre network corrections keep interpolating.

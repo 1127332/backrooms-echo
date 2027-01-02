@@ -6990,3 +6990,393 @@ body.is-red-trap .anomaly-banner i {
   outline: none;
 }
 .password-input:focus { border-color: #c5f1ff; box-shadow: 0 0 0 3px rgba(143, 211, 255, .12); }
+
+/* =========================================================== v1.70 HUD / inventory
+   The official game keeps the play screen free of permanent stat bars. Sanity
+   lives inside the inventory as a brain icon with a bar above it; the 12-slot
+   grid replaces the old always-visible quickbar. The old nodes stay in the DOM
+   for gameplay/e2e hooks but are no longer part of the visible HUD. */
+.hud .vitals,
+.hud .hotbar {
+  display: none;
+}
+
+.inventory-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 7px;
+  border: 1px solid rgba(231, 220, 188, 0.16);
+  border-radius: 3px;
+  background: rgba(13, 14, 10, 0.5);
+  color: rgba(235, 226, 201, 0.66);
+  font: 600 0.68rem/1 var(--font-mono, monospace);
+  letter-spacing: 0.07em;
+  cursor: pointer;
+  transform: translateX(-50%);
+  backdrop-filter: blur(5px);
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.inventory-hint:hover {
+  border-color: rgba(231, 220, 188, 0.38);
+  background: rgba(21, 22, 15, 0.72);
+  color: #efe5cc;
+}
+
+.inventory-hint kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 5px;
+  border: 1px solid rgba(231, 220, 188, 0.28);
+  border-radius: 2px;
+  background: rgba(8, 9, 6, 0.55);
+  color: #f2e6c5;
+  font: 700 0.64rem/1 var(--font-mono, monospace);
+}
+
+body.is-inventory-open .inventory-hint {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.inventory-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, visibility 0.18s ease;
+}
+
+.inventory-modal.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.inventory-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 6, 4, 0.7);
+  backdrop-filter: blur(4px) brightness(0.7);
+}
+
+.inventory-panel {
+  position: relative;
+  width: min(900px, 100%);
+  max-height: min(90vh, 720px);
+  margin: auto;
+  padding: 26px 30px 24px;
+  overflow-y: auto;
+  border: 1px solid rgba(224, 211, 174, 0.34);
+  border-radius: 3px;
+  background:
+    linear-gradient(152deg, rgba(55, 50, 37, 0.98), rgba(23, 22, 16, 0.985) 62%),
+    #1a1912;
+  box-shadow: 0 35px 100px rgba(0, 0, 0, 0.78), inset 0 0 0 1px rgba(255, 245, 210, 0.035);
+  color: #e9dfc5;
+  font-family: Georgia, "Times New Roman", var(--font-ui, sans-serif);
+}
+
+.inventory-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.inventory-eyebrow {
+  display: block;
+  margin-bottom: 6px;
+  color: #a99e83;
+  font: 700 0.61rem/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.22em;
+}
+
+.inventory-head h2 {
+  margin: 0;
+  color: #f0e6cc;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+
+.inventory-close-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: #b9ac8e;
+  font: 600 0.65rem/1 var(--font-mono, monospace);
+  letter-spacing: 0.07em;
+  cursor: pointer;
+}
+
+.inventory-close-hint kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 21px;
+  padding: 0 5px;
+  border: 1px solid rgba(220, 204, 166, 0.28);
+  border-radius: 2px;
+  background: rgba(9, 10, 7, 0.42);
+  color: #e8dcc0;
+  font: 700 0.64rem/1 var(--font-mono, monospace);
+}
+
+.inventory-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 218px;
+  gap: 30px;
+  align-items: stretch;
+}
+
+.inventory-left {
+  min-width: 0;
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(64px, 1fr));
+  gap: 10px;
+}
+
+.inventory-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 108px;
+  padding: 17px 6px 8px;
+  border: 1px solid rgba(219, 204, 168, 0.24);
+  border-radius: 2px;
+  background:
+    linear-gradient(150deg, rgba(33, 33, 24, 0.82), rgba(10, 12, 8, 0.64));
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.24);
+  color: #e4d8bb;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease;
+}
+
+button.inventory-slot:hover {
+  border-color: rgba(246, 225, 170, 0.6);
+  background:
+    linear-gradient(150deg, rgba(59, 55, 39, 0.9), rgba(16, 18, 12, 0.72));
+  transform: translateY(-1px);
+}
+
+button.inventory-slot:active {
+  transform: translateY(0);
+}
+
+.inventory-slot.is-empty {
+  cursor: default;
+  border-color: rgba(219, 204, 168, 0.11);
+  background: rgba(8, 10, 7, 0.3);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.18);
+}
+
+.inventory-slot kbd {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  color: #cbbf9f;
+  font: 700 0.61rem/1 var(--font-mono, monospace);
+}
+
+.inventory-slot .inv-glyph {
+  transform: scale(1.35);
+  transform-origin: center;
+}
+
+.inventory-slot-name {
+  max-width: 100%;
+  color: #e9dfc7;
+  font-size: 0.69rem;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.inventory-slot-count {
+  position: absolute;
+  right: 6px;
+  bottom: 5px;
+  color: #cfc09b;
+  font: 700 0.62rem/1 var(--font-mono, monospace);
+}
+
+.inventory-slot.is-flashlight .inventory-slot-count {
+  color: #a9c98d;
+}
+
+.inventory-foot {
+  margin: 16px 1px 0;
+  color: #9f947b;
+  font: 0.69rem/1.55 var(--font-mono, monospace);
+  letter-spacing: 0.015em;
+}
+
+.inventory-sanity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0 2px 24px;
+  border-left: 1px solid rgba(219, 204, 168, 0.18);
+}
+
+.inventory-sanity-head {
+  color: #c4b692;
+  font: 700 0.68rem/1 var(--font-mono, monospace);
+  letter-spacing: 0.32em;
+}
+
+.inventory-sanity-bar {
+  width: 100%;
+  height: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(218, 204, 168, 0.28);
+  border-radius: 1px;
+  background: rgba(6, 8, 5, 0.64);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.inventory-sanity-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #8d7e5c, #e8d6aa);
+  transition: width 0.25s ease, background 0.25s ease;
+}
+
+.inventory-brain {
+  width: min(166px, 82%);
+  color: #dfd3b6;
+  transition: color 0.25s ease, transform 0.25s ease, filter 0.25s ease;
+}
+
+.inventory-brain svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.inventory-brain .brain-shape,
+.inventory-brain .brain-cracks {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.inventory-brain .brain-shape {
+  stroke-width: 4.2;
+}
+
+.inventory-brain .brain-cracks {
+  stroke: #a16350;
+  stroke-width: 3;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.inventory-brain[data-stage="shaken"] {
+  color: #b9a986;
+  filter: blur(0.2px) contrast(1.08);
+  transform: rotate(-2.5deg) scale(0.98);
+}
+
+.inventory-brain[data-stage="shaken"] .brain-cracks {
+  opacity: 0.62;
+}
+
+.inventory-brain[data-stage="collapse"] {
+  color: #a77d6a;
+  filter: blur(0.7px) contrast(1.18) saturate(0.8);
+  transform: rotate(3.5deg) scale(0.93);
+}
+
+.inventory-brain[data-stage="collapse"] .brain-cracks {
+  opacity: 1;
+  stroke: #d07763;
+}
+
+.inventory-sanity-label {
+  margin: 0;
+  color: #bbad8d;
+  font: 600 0.64rem/1.3 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .inventory-modal {
+    padding: 10px;
+  }
+
+  .inventory-panel {
+    padding: 18px 15px 16px;
+  }
+
+  .inventory-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .inventory-sanity {
+    flex-direction: row;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: 15px 0 0;
+    border-top: 1px solid rgba(219, 204, 168, 0.18);
+    border-left: 0;
+  }
+
+  .inventory-sanity-head {
+    width: 100%;
+    text-align: center;
+  }
+
+  .inventory-sanity-bar {
+    width: 55%;
+  }
+
+  .inventory-brain {
+    width: 102px;
+  }
+
+  .inventory-sanity-label {
+    width: 100%;
+  }
+
+  .inventory-grid {
+    grid-template-columns: repeat(3, minmax(64px, 1fr));
+  }
+
+  .inventory-slot {
+    min-height: 95px;
+  }
+}

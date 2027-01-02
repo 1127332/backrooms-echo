@@ -1339,6 +1339,7 @@ export class VoxelDreamRenderer {
     this._addWhiteRooms(game, world);
     this._addBoilerRoom(game, world);
     this._addBalanceRoom(game, world);
+    this._addPitLowerRoom(game, world);
     this._addLobbyRedFall(game, world);
     if (game.levelInfo?.theme === 'cathedral') this._addCathedralExtras(game, world);
     this._buildSideDoors(game, world);
@@ -1736,8 +1737,71 @@ export class VoxelDreamRenderer {
     for (const cell of room.beamCells ?? []) {
       const bx = (cell.x + 0.5 - size / 2) * CELL;
       const bz = (cell.z + 0.5 - size / 2) * CELL;
-      addBox(world, CELL * 0.94, 0.12, CELL * 0.94, 0, bx, 0.08, bz, beamMat);
+      // v1.70 — narrow real beams like the reference, not 4 m-wide slabs.
+      // h = beam running east-west, v = beam running north-south.
+      if (cell.h === undefined && cell.v === undefined) {
+        addBox(world, CELL * 0.94, 0.12, CELL * 0.94, 0, bx, 0.08, bz, beamMat);
+        continue;
+      }
+      if (cell.h) addBox(world, CELL * 0.99, 0.11, 0.72, 0, bx, 0.075, bz, beamMat);
+      if (cell.v) addBox(world, 0.72, 0.115, CELL * 0.99, 0, bx, 0.078, bz, beamMat);
     }
+  }
+
+  // v1.70 — the "second layer" beneath the pitfalls. The server teleports a
+  // failed walker into this sealed landing; this overlay only differentiates
+  // it from the upper yellow maze and places a readable staircase at its exit.
+  _addPitLowerRoom(game, world) {
+    const room = game.map?.balanceRoom?.lower;
+    if (!room) return;
+    const size = game.map.size;
+    const x0 = (room.x0 - size / 2) * CELL;
+    const x1 = (room.x1 + 1 - size / 2) * CELL;
+    const z0 = (room.z0 - size / 2) * CELL;
+    const z1 = (room.z1 + 1 - size / 2) * CELL;
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+    const w = x1 - x0;
+    const d = z1 - z0;
+    const h = this.wallHeight || WALL_HEIGHT;
+    const floorTint = new THREE.MeshLambertMaterial({
+      color: 0x201d14,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    const ceilTint = new THREE.MeshLambertMaterial({
+      color: 0x17150f,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    addBox(world, w, 0.01, d, 0, cx, 0.055, cz, floorTint);
+    addBox(world, w, 0.01, d, 0, cx, h - 0.05, cz, ceilTint);
+    const pillarMat = new THREE.MeshLambertMaterial({ color: 0xbba974, emissive: 0x1a150b });
+    for (const [px, pz] of [[15, 22], [17, 25], [18, 22]]) {
+      addBox(
+        world,
+        0.7,
+        h,
+        0.7,
+        0,
+        (px + 0.5 - size / 2) * CELL,
+        h / 2,
+        (pz + 0.5 - size / 2) * CELL,
+        pillarMat,
+      );
+    }
+    // A short staircase rising toward the north wall at the server's exit cell.
+    const ex = (room.exit.x + 0.5 - size / 2) * CELL;
+    const ez = (room.exit.z + 0.5 - size / 2) * CELL;
+    for (let i = 0; i < 5; i += 1) {
+      const stepH = 0.26 * (i + 1);
+      addBox(world, 1.75, stepH, 0.36, 0x82765a, ex, stepH / 2, ez - 1.25 + i * 0.34);
+    }
+    const lamp = new THREE.PointLight(0xffe8a3, 4, 13, 2);
+    lamp.position.set(cx, h - 0.5, cz);
+    world.add(lamp);
   }
 
   // v1.28: the dark chamber behind Level 0's double-sided portal. The room is
