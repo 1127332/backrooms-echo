@@ -99,6 +99,8 @@
 
 **进度（2027-01-02，v1.73.0）**：The Hub 的 `hubgate` 从直接 E 改为 `gateexe` 终端窗口：登录 M.E.G. 电脑后打开旧 Windows 风格的 Gate.exe，点“运行 Gate.exe”等进度到 100% 才完成；三终端 → POWER MANAGER → 口令 → Gate.exe 链与 6 个任务不变。单测 130/130、单机（`puzzle-hub-gateexe`/`solved puzzle gateexe`/`枢纽 cleared`）与联机 e2e 通过。仍是重画的终端，不是实际可执行文件；Floor 4 往返和完整官方链路未做。
 
+**进度（2027-01-02，v1.74.0）**：The Hub 在 Gate.exe 后新增绿色门禁拨片 `huboverride`（隧道东墙 `(30,14)`）：Gate.exe 完成不再直接通电，必须走到拨片按 E，出口才打开；Hub 总任务变 7。新增绿色墙装模型、锁定提示与 Hub 测试，单测 130/130、单机/联机 e2e 通过。仍是 Hub 本地简化链路，不是 Level 1 Floor 4 闸门/往返；其它层与全流程未完成。
+
 ## 1. 官方主路线（v1.6.0）与当前工程
 
 官方主路线顺序：

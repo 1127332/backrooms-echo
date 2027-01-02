@@ -3867,6 +3867,15 @@ function buildTaskModel(type, done = false) {
     addBox(g, 0.09, 0.11, 0.038, 0x17130c, 0, 0.12, 0.14, true);
     return finishTaskDevice(g, 0xffd66b, 0.9, 0.42, 0.78);
   }
+  if (type === 'huboverride') {
+    // v1.74 — green gate-override paddle in the Hub tunnel.
+    addBox(g, 0.38, 0.48, 0.09, 0x27352b, 0, 0, 0.02);
+    addBox(g, 0.28, 0.28, 0.04, 0x4b7b52, 0, 0.02, 0.09, true);
+    addBox(g, 0.07, 0.32, 0.07, 0xc4ffd0, 0, -0.02, 0.12);
+    addBox(g, 0.16, 0.07, 0.07, 0x8fe6a1, 0.1, 0.14, 0.12, true);
+    addBox(g, 0.2, 0.06, 0.06, 0x0e160f, 0, -0.29, 0.1);
+    return finishTaskDevice(g, 0x7de28f, 0.9, 0.24, 0.62);
+  }
   if (type === 'ladder') {
     if (!done) {
       // v1.64 — before the four parts are assembled this is only a loose

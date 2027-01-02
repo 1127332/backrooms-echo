@@ -15,7 +15,7 @@ function makeRoom(seed = 0x13100) {
   return { room: new Room({ seed, code: 'HUBTEST', transport }), sent };
 }
 
-test('v1.31 Stage A3 The Hub sits between Level 1 and Level 2 with five chained tasks', () => {
+test('v1.31/v1.74 The Hub sits between Level 1 and Level 2 with seven chained tasks', () => {
   const hub = LEVELS[22];
   assert.equal(hub.displayIndex, 'HUB');
   assert.equal(hub.name, '枢纽');
@@ -28,6 +28,7 @@ test('v1.31 Stage A3 The Hub sits between Level 1 and Level 2 with five chained 
     { type: 'hubpower', count: 1 },
     { type: 'hubcomputer', count: 1 },
     { type: 'hubgate', count: 1 },
+    { type: 'huboverride', count: 1 },
   ]);
   assert.equal(MAIN_LEVEL_INDICES.indexOf(22), MAIN_LEVEL_INDICES.indexOf(1) + 1);
   assert.equal(nextMainLevelIndex(1), 22);
@@ -35,18 +36,22 @@ test('v1.31 Stage A3 The Hub sits between Level 1 and Level 2 with five chained 
   assert.equal(nextMainLevelIndex(20), null);
 
   const map = generateMap(424242, 22);
-  assert.equal(map.tasks.length, 6);
+  assert.equal(map.tasks.length, 7);
   const terminals = map.tasks.filter((task) => task.type === 'hubterminal');
   const computer = map.tasks.find((task) => task.type === 'hubcomputer');
   const gate = map.tasks.find((task) => task.type === 'hubgate');
+  const override = map.tasks.find((task) => task.type === 'huboverride');
   const powerTasks = map.tasks.filter((task) => task.type === 'hubpower');
   assert.equal(terminals.length, 3);
   assert.ok(computer);
   assert.ok(gate);
+  assert.ok(override);
   assert.equal(powerTasks.length, 1);
   assert.deepEqual(terminals.map((task) => [task.cellX, task.cellZ]), [[7, 1], [13, 1], [19, 1]]);
   assert.deepEqual([computer.cellX, computer.cellZ], [17, 1]);
   assert.deepEqual([gate.cellX, gate.cellZ], [27, 1]);
+  assert.deepEqual([override.cellX, override.cellZ], [30, 14]);
+  assert.equal(override.puzzle, null);
   assert.deepEqual(powerTasks.map((task) => [task.cellX, task.cellZ]), [[23, 5]]);
   assert.equal(powerTasks.every((task) => task.puzzle?.type === 'powergate'), true);
   assert.equal(terminals.every((task) => task.puzzle?.type === 'matchcolumns'), true);
@@ -93,10 +98,12 @@ test('v1.31 The Hub locks the M.E.G. computer behind three terminals and Gate.ex
   const terminals = room.tasks.filter((task) => task.type === 'hubterminal');
   const computer = room.tasks.find((task) => task.type === 'hubcomputer');
   const gate = room.tasks.find((task) => task.type === 'hubgate');
-  assert.ok(terminals.length === 3 && computer && gate);
+  const override = room.tasks.find((task) => task.type === 'huboverride');
+  assert.ok(terminals.length === 3 && computer && gate && override);
 
   assert.equal(room._publicTask(computer).lockReason, '枢纽校准终端还差 3 台');
   assert.equal(room._publicTask(gate).lockReason, '先登录 M.E.G. 电脑，才能运行 Gate.exe');
+  assert.equal(room._publicTask(override).lockReason, '先运行 Gate.exe，才能按下前哨门禁拨片');
   player.x = computer.x;
   player.z = computer.z;
   room.handle('p1', { t: 'solvePuzzle', taskId: computer.id, answer: 'itheardyou' });
@@ -137,5 +144,13 @@ test('v1.31 The Hub locks the M.E.G. computer behind three terminals and Gate.ex
   room.handle('p1', { t: 'solvePuzzle', taskId: gate.id, answer: expectedAnswer(gate.puzzle) });
   assert.equal(gate.done, true);
   assert.equal(room.objectives.tasks.done, 6);
-  assert.equal(room.objectives.powered, true, 'Gate.exe opens the Hub exit only after the full chain');
+  assert.equal(room.objectives.powered, false, 'Gate.exe alone no longer powers the exit; the green paddle is still locked in');
+  assert.equal(room._publicTask(override).locked, false);
+
+  player.x = override.x;
+  player.z = override.z;
+  room.handle('p1', { t: 'interact', taskId: override.id });
+  assert.equal(override.done, true);
+  assert.equal(room.objectives.tasks.done, 7);
+  assert.equal(room.objectives.powered, true, 'the Hub exit opens only after Gate.exe and the green override paddle');
 });

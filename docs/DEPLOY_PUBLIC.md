@@ -1,4 +1,4 @@
-# 公网联机部署指南（v1.73.0）
+# 公网联机部署指南（v1.74.0）
 
 游戏使用同源 WebSocket（`/ws`）和一个 HTTP 健康检查（`/api/health`）。服务器可以整站托管：把公网地址发给好友，他们打开页面即可，无需安装任何东西。也可以只把静态单文件 HTML 发给好友，让他们在 **主菜单 → 联机服务器** 填入同一个公网地址。
 
@@ -591,3 +591,9 @@ npm run public
 - 新增终端标题栏、文件图标、进度条、按钮和 CRT 样式；任务链仍为 3 终端 → POWER MANAGER → itheardyou → Gate.exe，Hub 总任务 6。
 - 单测 130/130；e2e-single 记录 `screenshot puzzle-hub-gateexe`、`solved puzzle gateexe`、`枢纽 cleared`；联机 e2e 通过；dist/index.html 1,418,204 B；play/offline 12,115,235 B；旧 pid 26048→新 pid 14984；公网 1,357,206 字符含 v1.73.0。
 - 未做：真实可执行文件/Windows 桌面、Gate.exe 与电脑同一界面的文件图标、Floor 4 往返链路、其它层与全流程。详见 `docs/VERIFICATION_v1.73.0.md`。
+
+## 2027-01-02 v1.74.0 内容更新（The Hub 绿色门禁拨片）
+
+- Hub 在 Gate.exe 之后新增 `huboverride` 绿色墙装拨片，位于隧道东墙 `(30,14)`；Gate.exe 完成后不再自动通电，走到拨片按 E 才解锁出口，Hub 总任务 7。
+- 新增拨片模型、锁定提示“先运行 Gate.exe，才能按下前哨门禁拨片”与 Hub 测试；单测 130/130；e2e-single 含 `completed direct task huboverride`、`枢纽 cleared`；联机 e2e 通过；dist/index.html 1,419,257 B；play/offline 12,116,288 B；旧 pid 14984→新 pid 11068；公网 1,357,963 字符含 v1.74.0。
+- 未做：Floor 4 闸门/往返、官方完整 Hub 隧道细节、拨片动画/音效、其它层与全流程。详见 `docs/VERIFICATION_v1.74.0.md`。

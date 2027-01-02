@@ -9,6 +9,12 @@
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
 >
+> **v1.74.0（2027-01-02）：The Hub 绿色门禁拨片**
+> - Gate.exe 完成后出口不再直接通电：按参考在 Hub 隧道东墙 `(30,14)` 加入绿色门禁拨片 `huboverride`；按 E 后出口才通电。Hub 总任务 6 → 7，前置链不变。
+> - 新增拨片绿色墙装模型、锁定提示“先运行 Gate.exe…”与 Hub 拨片测试；单测 **130/130**；e2e-single 含 `completed direct task huboverride` / `枢纽 cleared`，联机 e2e 通过。
+> - `dist/index.html` **1,419,257 B**；play/offline **12,116,288 B**；旧 pid 14984→新 pid **11068**；公网 200、**1,357,963** 字符，含 `v1.74.0`、`v1.74 The Hub 绿色门禁拨片`。
+> - 记录 `docs/VERIFICATION_v1.74.0.md`。仍是 Hub 本地拨片，不是 Floor 4 闸门/往返；其它层与全流程未完成。
+>
 > **v1.73.0（2027-01-02）：The Hub Gate.exe 终端窗口**
 > - `hubgate` 从按 E 直接完成改为 `gateexe` 终端：登录 M.E.G. 电脑后打开老式窗口，点击“运行 Gate.exe”并等覆盖进度到 100% 才完成；直接 E 不再完成，错误答案被拒。
 > - 新增 Gate.exe 窗口/图标/标题栏/进度条与专用 UI 样式；三终端 → POWER MANAGER → 口令 `itheardyou` → Gate.exe 的任务链不变，Hub 总任务仍 6。

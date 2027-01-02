@@ -788,6 +788,10 @@ export class Room {
       const computer = (this.tasks ?? []).find((entry) => entry.type === 'hubcomputer');
       if (computer && !computer.done) return '先登录 M.E.G. 电脑，才能运行 Gate.exe';
     }
+    if (task.type === 'huboverride') {
+      const gate = (this.tasks ?? []).find((entry) => entry.type === 'hubgate');
+      if (gate && !gate.done) return '先运行 Gate.exe，才能按下前哨门禁拨片';
+    }
     if (task.type === 'hoteltrade') {
       const need = this.objectives?.needMothJellies ?? 0;
       const have = this.objectives?.mothJellies ?? 0;

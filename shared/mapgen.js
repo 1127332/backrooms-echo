@@ -2630,6 +2630,7 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
         else if (definition.type === 'hubpower') cell = { x: 23 + i, z: 5 };
         else if (definition.type === 'hubcomputer') cell = { x: Math.floor(size / 2), z: 1 };
         else if (definition.type === 'hubgate') cell = { x: size - 8, z: 1 };
+        else if (definition.type === 'huboverride') cell = { x: 30, z: 14 };
         if (!cell) {
           cell = pickCell(Math.max(4, Math.floor(size * 0.18)), 5, false);
         }
