@@ -6,7 +6,7 @@ const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await page.goto(base, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__backrooms?.state.screen === 'landing');
-await page.locator('.dev-toggle').click();
+await page.locator('.dev-dock-head .dev-toggle').click();
 await page.waitForFunction(() => window.__backrooms.state.devMode === true);
 for (const [level, file] of [[2, 'exit-pool-pipe.png'], [6, 'exit-office-elevator.png'], [3, 'exit-courtyard-door.png']]) {
   if (level !== 2) {

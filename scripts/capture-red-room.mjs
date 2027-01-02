@@ -11,7 +11,7 @@ await page.waitForFunction(() => window.__backrooms?.state.screen === 'landing')
 await page.locator('.level-tab[data-level="14"]').click();
 await page.waitForTimeout(450);
 await page.screenshot({ path: 'artifacts/red-room-dossier.png' });
-await page.locator('.dev-toggle').click();
+await page.locator('.dev-dock-head .dev-toggle').click();
 await page.waitForFunction(() => window.__backrooms.state.devMode === true);
 await page.locator('#dev-start-btn').click();
 await page.waitForFunction(() => {

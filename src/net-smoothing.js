@@ -8,6 +8,14 @@ export const INTERPOLATION_DELAY_MS = 90;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+// Remote entity buffers must cover round-trip + network jitter. Local input is
+// never passed through this delay; only other players / monsters on the client.
+export function recommendedInterpolationDelay(pingMs = 0, jitterMs = 0) {
+  const rtt = Number.isFinite(Number(pingMs)) ? Math.max(0, Number(pingMs)) : 0;
+  const jitter = Number.isFinite(Number(jitterMs)) ? Math.max(0, Number(jitterMs)) : 0;
+  return Math.round(Math.min(260, Math.max(90, 90 + rtt * 0.35 + jitter * 2.2)));
+}
+
 export function wrapAngle(angle) {
   let value = angle;
   while (value > Math.PI) value -= TAU;

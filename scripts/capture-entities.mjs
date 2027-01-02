@@ -73,7 +73,7 @@ await page.evaluate(() => window.__backrooms.actions.leaveRun());
 await page.waitForFunction(() => window.__backrooms.state.screen === 'landing');
 await page.locator('.level-tab[data-level="7"]').click();
 await page.waitForFunction(() => window.__backrooms.game.attractLevel === 7);
-await page.locator('.dev-toggle').click();
+await page.locator('.dev-dock-head .dev-toggle').click();
 await page.waitForFunction(() => window.__backrooms.state.devMode === true);
 await page.locator('#dev-start-btn').click();
 await page.waitForFunction(() => {

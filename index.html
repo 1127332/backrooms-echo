@@ -142,7 +142,7 @@
                   <span class="eyebrow">FIELD DOSSIER / 生存档案</span>
                   <h2>已知层级</h2>
                 </div>
-            <span class="dossier-stamp">PROTOTYPE<br />v1.21.0</span>
+            <span class="dossier-stamp">PROTOTYPE<br />v1.62.0</span>
               </header>
 
               <div id="level-tabs" class="level-tabs" role="tablist" aria-label="选择预览层级">
@@ -153,25 +153,40 @@
                   <span class="level-tab-num">L0.1</span><span>红室</span>
                 </button>
                 <button class="level-tab" type="button" role="tab" data-level="1" aria-selected="false">
-                  <span class="level-tab-num">L1</span><span>仓库</span>
+                  <span class="level-tab-num">L1</span><span>宜居带</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="22" aria-selected="false">
+                  <span class="level-tab-num">HUB</span><span>枢纽</span>
                 </button>
                 <button class="level-tab" type="button" role="tab" data-level="2" aria-selected="false">
-                  <span class="level-tab-num">L2</span><span>泳池</span>
+                  <span class="level-tab-num">L2</span><span>管道梦</span>
                 </button>
                 <button class="level-tab" type="button" role="tab" data-level="3" aria-selected="false">
-                  <span class="level-tab-num">L3</span><span>方庭</span>
+                  <span class="level-tab-num">L3</span><span>电力站</span>
                 </button>
                 <button class="level-tab" type="button" role="tab" data-level="4" aria-selected="false">
-                  <span class="level-tab-num">L4</span><span>乐园</span>
+                  <span class="level-tab-num">L4</span><span>办公室</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="24" aria-selected="false">
+                  <span class="level-tab-num">L5</span><span>旅馆</span>
                 </button>
                 <button class="level-tab" type="button" role="tab" data-level="5" aria-selected="false">
-                  <span class="level-tab-num">L5</span><span>派对</span>
+                  <span class="level-tab-num">FUN</span><span>享乐层</span>
                 </button>
-                <button class="level-tab" type="button" role="tab" data-level="6" aria-selected="false">
-                  <span class="level-tab-num">L6</span><span>办公</span>
+                <button class="level-tab" type="button" role="tab" data-level="25" aria-selected="false">
+                  <span class="level-tab-num">L37</span><span>泳池层</span>
                 </button>
                 <button class="level-tab" type="button" role="tab" data-level="7" aria-selected="false">
                   <span class="level-tab-num">L!</span><span>回廊</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="26" aria-selected="false">
+                  <span class="level-tab-num">END</span><span>终章</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="27" aria-selected="false">
+                  <span class="level-tab-num">L94</span><span>Motion</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="6" aria-selected="false">
+                  <span class="level-tab-num">L6</span><span>办公</span>
                 </button>
                 <button class="level-tab" type="button" role="tab" data-level="8" aria-selected="false">
                   <span class="level-tab-num">L8</span><span>商厦</span>
@@ -181,6 +196,15 @@
                 </button>
                 <button class="level-tab" type="button" role="tab" data-level="10" aria-selected="false">
                   <span class="level-tab-num">L10</span><span>温室</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="28" aria-selected="false">
+                  <span class="level-tab-num">L3999</span><span>街机厅</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="30" aria-selected="false">
+                  <span class="level-tab-num">L0.2</span><span>重塑混乱</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="29" aria-selected="false">
+                  <span class="level-tab-num">L6.1</span><span>零食间</span>
                 </button>
                 <button class="level-tab" type="button" role="tab" data-level="11" aria-selected="false">
                   <span class="level-tab-num">L11</span><span>空港</span>
@@ -206,6 +230,12 @@
                 <button class="level-tab" type="button" role="tab" data-level="19" aria-selected="false">
                   <span class="level-tab-num">L18</span><span>马戏团</span>
                 </button>
+                <button class="level-tab" type="button" role="tab" data-level="20" aria-selected="false">
+                  <span class="level-tab-num">L188</span><span>百叶窗</span>
+                </button>
+                <button class="level-tab" type="button" role="tab" data-level="23" aria-selected="false">
+                  <span class="level-tab-num">L363</span><span>你作弊了</span>
+                </button>
               </div>
 
               <div id="dossier-body" class="dossier-body">
@@ -214,7 +244,7 @@
                   <div class="dossier-tag-wrap">
                     <span class="dossier-rule"></span>
                     <span id="dossier-tag" class="dossier-tag">THE LOBBY</span>
-                    <span id="dossier-index" class="dossier-index">01 / 20</span>
+                    <span id="dossier-index" class="dossier-index">01 / 24</span>
                   </div>
                 </div>
                 <h3 id="dossier-title">潮湿大厅</h3>
@@ -251,6 +281,11 @@
                   </label>
                   <span class="dev-tag">DEV</span>
                 </div>
+                <label id="dev-collision-row" class="dev-toggle dev-collision-row" title="开发者模式：显示墙体、玩家、怪物与隐藏接缝的碰撞/触发体积（B）">
+                  <input id="dev-collision-toggle" type="checkbox" />
+                  <span class="dev-switch" aria-hidden="true"></span>
+                  <span>显示碰撞箱 <small>玩家 / 墙体 / 实体 / 传送门</small></span>
+                </label>
                 <p id="dev-mode-hint" class="dev-hint">开启后可以跳过解锁进度，直接从上方档案选中的层级开始单人探索。</p>
                 <button id="dev-start-btn" class="dev-start-btn" type="button" hidden>从这个层级直接开始 <span aria-hidden="true">→</span></button>
               </div>
@@ -320,11 +355,13 @@
 
         <header class="hud-top">
           <section class="hud-level-card glass">
-              <div class="hud-level-kicker"><span>LEVEL <b id="hud-level-num">0</b></span><span id="hud-level-total" class="hud-level-sub">/ 18</span></div>
+              <div class="hud-level-kicker"><span>LEVEL <b id="hud-level-num">0</b></span><span id="hud-level-total" class="hud-level-sub">/ 19</span></div>
             <h1 id="hud-level-name">潮湿大厅</h1>
             <p id="objective-main" class="objective-main">调查这一层，让出口门重新通电。</p>
             <div class="objective-chips">
               <span id="obj-fuse" class="obj-chip"><i></i><b>保险丝</b> <span id="obj-fuse-text">0 / 2</span></span>
+              <span id="obj-tv" class="obj-chip" style="display:none"><i></i><b>CRT 电视</b> <span id="obj-tv-text">0 / 4</span></span>
+              <span id="obj-ladder" class="obj-chip" style="display:none"><i></i><b>梯子零件</b> <span id="obj-ladder-text">0 / 4</span></span>
               <span id="obj-key" class="obj-chip"><i></i><b>门禁卡</b> <span id="obj-key-text">未找到</span></span>
             </div>
             <div id="objective-tasks" class="objective-chips objective-tasks"></div>
@@ -381,6 +418,16 @@
       <div id="hunt-banner" class="hunt-banner" role="status" hidden>
         <i aria-hidden="true"></i>
         <span id="hunt-banner-text">被追猎 · 快跑</span>
+      </div>
+      <div id="glitch-layer" class="glitch-layer" aria-hidden="true"></div>
+      <div id="red-room-layer" class="red-room-layer" aria-hidden="true"></div>
+      <div id="anomaly-banner" class="anomaly-banner" role="status" hidden>
+        <i aria-hidden="true"></i>
+        <span id="anomaly-banner-text">重力翻转 · 上下颠倒</span>
+      </div>
+      <div id="window-warning" class="window-warning" role="status" hidden>
+        <span aria-hidden="true">◫</span>
+        <span id="window-warning-text">背后的百叶窗还在等 · 还剩 10.0 秒</span>
       </div>
 
         <div id="interact-prompt" class="interact-prompt" aria-live="polite">
@@ -630,7 +677,44 @@
           <div class="help-grid">
             <section class="help-section">
               <h3><span>01</span> 撤离规则</h3>
-              <p>主线十八个层级使用十三种原创谜题（后五章为其中五种换上新的主题与副本），分别是：大厅 <b>连锁配电盘</b>（翻转相邻电闸）、仓库 <b>盘点密码锁</b>（按条件推算数字）、泳池 <b>错位水泵管路</b>（旋转管件接通入水口和排水口）、方庭 <b>四色花园灯</b>（复现灯序）、乐园 <b>游园翻牌机</b>（配对十二张卡牌）、享乐层 <b>生日蜡烛滑块</b>、办公层 <b>档案排序</b>、商厦 <b>主机颜色推理</b>（位置反馈推四位密码），以及后期五层的专属机关：<b>余温停车场</b>挑选保险丝配平电流、<b>晨雾温室</b>按行列数字浇灌花圃、<b>空港候机厅</b>用等式推四个符号的登机口令、<b>午夜影院</b>在三卷胶片里找出错帧、<b>白夜医院</b>用三只量杯量出准确药液。新增的五个深层章节：<b>紫晶圣堂</b>（星辉玫瑰窗·灯序）、<b>藏骨堂</b>（骨匣密码锁）、<b>永夜派对厅</b>（不灭的蜡烛滑块）、<b>凯蒂的玩具屋</b>（玩具配对盒）、<b>镜中马戏团</b>（镜厅错帧）。L7 <b>血红回廊（Level !）</b>没有终端：这是一条约 1160 米长、4 米宽的<b>笔直医院走廊</b>，追逐节拍与 3 分 20 秒的主题曲同步；两侧共八扇侧门，其中一扇画着红叉——推开后里面挤着六只笑魇。十只追击者（派对客 ×6、潜行者 ×2、剥皮者 ×1、肢丛 ×1）加上前方埋伏的一只笑魇组成尸潮，整群追击者以一张整合全部实体的追逐画表现，从走廊起点就紧咬身后。终点是一扇撤离电梯。新增五类实体：<b>骨盗</b>会抢走你的一瓶补给再逃进黑暗；<b>派对之主</b>让附近的派对客跑得更快更疯；<b>扫兴客</b>吹熄手电并吸取理智；<b>猫灵 Kitty</b>只在你没有盯着它时移动；<b>小丑</b>会咯咯笑着闪现到你身后。靠近发光终端按 <kbd>E</kbd> 打开面板，错误可无限重试。低理智不会再直接扣血，而是进入幻觉干扰。</p>
+              <p>主线二十八个层级。已完成官方流程重做的前十六段：大厅 <b>梯子 / 出口钥匙 / 平衡陷阱 / 通风管</b>、宜居带 <b>4 把电梯钥匙 + 四色车电梯</b>、枢纽 <b>3 台校准终端 + M.E.G. 电脑口令 itheardyou + Gate.exe</b>、管道梦 <b>长管道走廊 + 左侧 Level 3 出口 + 身后 Smiler 追击</b>、电力站 <b>三区九个断路器 + 手电钉住 Hound</b>、废弃办公室 <b>计数房 6 椅 / 7 桌 / 3 饮水机 / 9 书堆 → 门码 6739</b>、恐怖旅馆 <b>3 份飞蛾果冻 → 柜台换锅炉房钥匙 → 三段门码 17564 / 05938 / 89472</b>、享乐层 <b>4 名派对客 / 16 张桌下躲藏 / 彩色滑梯</b>、泳池层 <b>41×41 淹水迷宫 → 红色短廊</b>、熄灯层 <b>黑暗迷宫 / LiDAR 雷达 / 盲眼 Wretch</b>、血红回廊 <b>1.16km 追逐 / 8 侧门 / 尸潮</b>、终章 <b>8 盒录像带 → 前台电脑 → 图书馆正门</b>、Motion <b>4 立方机关 → Animated King 100 秒生存计时 → 城堡大门</b>、街机厅 <b>电梯 keypad 931</b>、重塑混乱 <b>5 个翻新配电箱 → 翻新电梯 / Bone Thief 偷补给</b>、零食间 <b>打字机 keypad 3752</b>；之后的层级仍使用现有机制：商厦 <b>主机颜色推理</b>（位置反馈推四位密码），以及后期五层的专属机关：<b>余温停车场</b>挑选保险丝配平电流、<b>晨雾温室</b>按行列数字浇灌花圃、<b>空港候机厅</b>用等式推四个符号的登机口令、<b>午夜影院</b>在三卷胶片里找出错帧、<b>白夜医院</b>用三只量杯量出准确药液。新增的五个深层章节：<b>紫晶圣堂</b>（星辉玫瑰窗·灯序）、<b>藏骨堂</b>（骨匣密码锁）、<b>永夜派对厅</b>（不灭的蜡烛滑块）、<b>凯蒂的玩具屋</b>（玩具配对盒）、<b>镜中马戏团</b>（镜厅错帧）。最终章 <b>百叶窗（LEVEL 188）</b>按参考教程重做：暖色酒店/公寓层，木门、枝形吊灯、地毯与油画，南端电视室需要先搬来 4 台 CRT 电视机，再在电视墙调校四路频道（Mastermind 反馈）才能打开最终出口。主厅东侧玻璃长廊有管道蜘蛛彩蛋：引它下来 → 退回玻璃后蹲下 → 等它巡逻一轮 → 冲过尽头的隐藏接缝，会进入 LEVEL 363「你作弊了」的无限白色空房间。L7 <b>血红回廊（Level !）</b>没有终端：这是一条约 1160 米长、4 米宽的<b>笔直医院走廊</b>，追逐节拍与 3 分 20 秒的主题曲同步；两侧共八扇侧门，其中一扇画着红叉——推开后里面挤着六只笑魇。十只追击者（派对客 ×6、潜行者 ×2、剥皮者 ×1、肢丛 ×1）加上前方埋伏的一只笑魇组成尸潮，整群追击者以一张整合全部实体的追逐画表现，从走廊起点就紧咬身后。终点是一扇撤离电梯。新增五类实体：<b>骨盗</b>会抢走你的一瓶补给再逃进黑暗；<b>派对之主</b>让附近的派对客跑得更快更疯；<b>扫兴客</b>吹熄手电并吸取理智；<b>猫灵 Kitty</b>只在你没有盯着它时移动；<b>小丑</b>会咯咯笑着闪现到你身后。靠近发光终端按 <kbd>E</kbd> 打开面板，错误可无限重试。理智低于 50 时开始出现不存在的怪物幻觉，归零时幻觉与屏幕故障会持续干扰；低理智不会直接扣血。</p>
+              <p><b>v1.24 看不见的接缝传送（保留）</b>：隐藏接缝规则仍在；但旧的 LEVEL 0.2 马尼拉房间与 LEVEL 0.3 阈限回廊已经不再由大厅传送门进入，也不再显示为开发预览标签。自 v1.28 起，马尼拉小房间与整段阈限回廊都直接建在 LEVEL 0 的同一张地图里：马尼拉在主走廊北支、走进去即可；阈限回廊在另一条北支，木格传送墙会把玩家送进倒立镜像房，再进入同层故障长廊与双面传送门。红室仍是隐藏单向门；跨层热切换仍保留按键、视角和生命电量。</p>
+              <p><b>v1.26 碰撞箱与 LEVEL 188 重做</b>：开启<b>开发者模式</b>后，面板里会多出「显示碰撞箱」复选框，游戏中按 <kbd>B</kbd> 也能切换，偏好会记在浏览器里。青蓝色线框是玩家/实体无法穿过的墙格，橙色是逃生走廊的固定障碍，<b>黄色圆柱是全部传送门与隐藏接缝的触发体积</b>（带 portal ID 标签），绿色圆柱是玩家（本地为 YOU、远端带名字），红色圆柱是怪物（带类型）。线框关闭深度测试，隔着墙也能看见；每 260ms 随玩家所在格重建附近墙体，适合检查隐藏接缝和实体的实际判定范围。Canvas 回退模式没有 WebGL 线框，但探索雷达会画出相同的黄色接缝、玩家与怪物标记。</p>
+              <p><b>v1.27 接缝触发区与低理智流畅性</b>：开发碰撞箱里的黄色传送门/接缝触发体不再是门口的小圆柱，而是<b>铺满所在拐角的方形体积</b>——凸角（两面垂直墙）覆盖整个 2×2 格角区，死路或普通门覆盖完整格；到达点会自动移到触发盒外，再留出身体余量。所有可交互门、回廊环与隐藏接缝共用这一规则。同层“无限走廊”接缝由客户端在进入触发盒的同一帧预测：先发 portal 再发离场状态，服务器校验原位置后执行同一出发；保留视角朝向、俯仰、跳跃高度和前进动量，不弹标题、不暂停、不松鼠标。低理智/零理智在 WebGL 下改用静态扫描线与色幕（不再整屏 mix-blend 动画或晃动 WebGL 画布）；主循环把慢帧切成≤50ms 的模拟小步，单人服务端同样分段追赶，最长追 0.4 秒，低帧率不再让疾跑变成慢动作。Canvas 2D 保留原故障动画。</p>
+              <p><b>v1.28 LEVEL 0 实体重做</b>：主走廊向北的两条分支现在都能直接走到。左侧分支是一间 3×3 格、只有一扇门的<b>马尼拉小房间</b>：没有传送门、没有换层；里面有 5 个补给柜（2 杏仁水、电池、绷带、M.E.G. 文件），进入后生命/理智缓慢恢复，室外实体不会锁定房内玩家。右侧分支是<b>阈限回廊</b>：入口大厅尽头的四列三行木格墙，其中一个红色格子是“错误格子”；穿过后进入同层的倒立镜像房，重力与视角翻转，再从出口进入两端相接的故障长廊（永远向前却回到起点）；长廊北侧凹位有双面传送门，正面进、背面回，另一面是黑暗房间。以上全部是 LEVEL 0 同层实体几何与传送门，不加载旧 L0.2/L0.3。LEVEL 0 墙面统一改为 1 米见方的黄色墙纸方块、灰色踢脚线、方格地毯与格栅天花板；旧的霉斑、海报、通风口变体不再在 LEVEL 0 生成。</p>
+              <p><b>v1.29 阶段 A1 · LEVEL 0 官方主流程</b>：LEVEL 0 的主线不再是九宫连锁配电盘。新流程依照《Escape the Backrooms》：在 L0 找齐 <b>4 块梯子零件</b>（补给柜里，按 E 打开再拾取），回到主走廊的<b>梯子组装点</b>按 E 搭好梯子并取下出口钥匙；随后走上<b>平衡陷阱</b>，看准横梁当前倾斜方向，用键盘 <kbd>Q</kbd> / <kbd>E</kbd>（或面板按钮）校正六段，按错会从第一段重新开始；六段全部通过后出口通电，钻进<b>通风管</b>进入下一层。梯子/平衡陷阱在 HUD 与目标芯片上有独立进度；旧九宫配电盘仍保留为旧关卡/测试数据，但不再出现在 LEVEL 0。实体马尼拉房间与阈限回廊保留为 LEVEL 0 支线探索。阶段 A 的 Level 1 / Hub / Level 2 / Level 3 / Level 4 官方重做仍待后续版本。</p>
+              <p><b>v1.30 阶段 A2 · LEVEL 1 宜居带</b>：LEVEL 1 从原创仓库改成地下车库 Habitable Zone。车库西侧一排四辆彩车按自西向东为红、蓝、绿、黄；四个角落的 4×4 侧房各有一个储物柜，柜里各藏 1 把电梯钥匙（共 4 把）。到北侧电梯面板，先找齐 4 把钥匙解锁，再按彩车自西向东的顺序按下红/蓝/绿/黄四个按钮；按错会清空，四色全部正确才恢复电梯供电。LEVEL 1 的实体换成 Skin-Stealer 与 Smiler（不再生成 Hound/Faceling）。电梯是出口，乘电梯进入下一层。官方 Floor 4 闸门与 The Hub 的开闸联动属于阶段 A3，本版尚未接入。</p>
+              <p><b>v1.31 阶段 A3 · THE HUB</b>：LEVEL 1 的电梯现在把你送进 LEVEL 1 与 LEVEL 2 之间的 <b>M.E.G. 枢纽</b>，之后再去 Level 2。枢纽北墙依次排列 3 台校准终端（每台一个独立四位 keypad 谜题）、M.E.G. 电脑和 Gate.exe 闸门：3 台终端全部通过后电脑才解除锁定，输入小写口令 <b>itheardyou</b> 登录电脑，再按 E 运行 Gate.exe，南侧双格宽灯光走廊尽头的出口才会打开。Hub 里固定有一只笑魇在灯光走廊内守候。主线现在共 20 章（索引顺序 0 → 1 → Hub → 2 → … → 188），Hub 是第 3 章而不是终章。</p>
+              <p><b>v1.32 阶段 A4 · LEVEL 2 管道梦</b>：LEVEL 2 不再是泳池水泵解谜，而是官方 Pipe Dreams 式转移走廊：55×55 的 power 工业主题长管道，开局出口即通电；玩家从入口竖井出发，沿主廊向东跑，左侧（北侧）砖墙支路尽头是 LEVEL 3 出口，继续向东只到死路。身后有一只 Smiler 以 runChaser 方式持续追击；本层无终端、无谜题、无钥匙，靠选路和跑动通过。</p>
+              <p><b>v1.33 阶段 A5 · LEVEL 3 电力站</b>：LEVEL 3 由原创方庭改为 Electrical Station：45×45 的 power 工业主题空间，用两道带门的隔墙分成西、中、东三区；每区墙上 3 个断路器，共 9 个，全部拉下后出口通电。本层无谜题终端，两只 Hound 会巡逻并追猎；只有在这个层里，鼠标对准 Hound 并按住手电，它会被钉在原地，移开光束后恢复追击。</p>
+              <p><b>v1.34 阶段 A6 · LEVEL 4 废弃办公室</b>：LEVEL 4 由原创“余晖乐园”翻牌机改为 Abandoned Office 计数房。办公室内有一间 12×12 格（48×48 米）的封闭计数房，固定摆着 6 把办公椅、7 张桌子、3 台饮水机、9 堆书；门外的办公室门禁按“椅子 → 桌子 → 饮水机 → 书堆”的顺序输入四位门码，数字就是计数房内对应物品的数量，输对后出口通电。随机 office 主题家具已关闭，避免把走廊里的桌子误算进去。</p>
+              <p><b>v1.35 阶段 B1 · LEVEL 5 恐怖旅馆</b>：在 Level 4 与现有 Level Fun（index 5）之间插入新的主线层“恐怖旅馆”（内部 index 24，显示 LEVEL 5）。旅馆大厅里藏着 3 份飞蛾果冻：把三份带到北侧柜台交换锅炉房钥匙，再在东墙依次输入三组门码 <b>17564 → 05938 → 89472</b>；每解开一道，下一道门锁才解除。三段全部打开后，旅馆出口通电。画像墙已补齐：在旅馆中央的画像墙上，按“童年 → 少年 → 青年 → 中年 → 老年”的顺序排列五幅画像；全部正确后与柜台/三段门码一起使出口通电。更多旅馆分支仍未做。</p>
+              <p><b>v1.36 阶段 B1b · 恐怖旅馆画像墙</b>：Level 5 旅馆中央新增画像墙任务（mount=wall，`portraitorder`，复用 ordering 谜题 UI，但显示“画像 童年/少年/青年/中年/老年”与年龄线索）。玩家须按“童年 → 少年 → 青年 → 中年 → 老年”从年轻到老排序；错误顺序被拒绝，正确后与柜台换钥匙、三段门码一起解锁出口。</p>
+              <p><b>v1.37 阶段 B2 · LEVEL FUN 享乐层</b>：享乐层由原创蛋糕滑块改为官方 stealth 主线段：37×37 fun 主题派对大厅，只有 4 名派对客巡逻；固定 16 张蛋糕桌，按住 C 蹲到桌下时派对客会丢失目标，站起来会被重新发现。找不到谜题终端；大厅东南角的彩色滑梯是出口，滑下去就是 Poolrooms（Level 37）。随机 fun 主题家具已关闭，所有可躲藏的桌子都是固定摆放。</p>
+              <p><b>v1.38 阶段 B3 · LEVEL 37 泳池层</b>：在 Level Fun 与 Level 6 之间插入新的主线层“泳池层”（内部 index 25，显示 LEVEL 37）。41×41 的 pool 主题淹水迷宫，没有谜题、终端与怪物，开局出口即通电；出口是“红色短廊”，通往 Level 6。本版为浅水步行迷宫，尚未实现真正的游泳物理、黑瓷砖房与 Poolrooms 的多房间水下结构。</p>
+              <p><b>v1.39 阶段 B4 · LEVEL 6 熄灯层</b>：LEVEL 6 由原创“静默办公层”改为官方 Lights Out 主线：47×47 的 lightsout 极暗主题迷宫，没有谜题与终端，开局出口通电；只保留 1 只盲眼 Wretch。雷达揭示半径在 Level 6 提升到 7 格作为 LiDAR（M 打开），Wretch 会以红点显示；蹲下（C）不动会清除并阻止其检测目标，站起来/走动会被听见。出口是“亮灯走廊”。</p>
+              <p><b>v1.40 阶段 B5 · 血红回廊主线化 + THE END 图书馆</b>：Level ! 血红回廊从特殊层升为主线，保留 1.16km 直线走廊、8 扇侧门、红叉 Smiler 房与整群追击；Level ! 之后新增“终章”图书馆（内部 index 26，显示 END）。图书馆西/东墙书柜共 8 盒录像带，全部带回北墙前台电脑归档后，图书馆正门才通电。（历史版本的固定 8 盒与无熄灯已由 v1.56/v1.57 补齐：90 秒熄灯与 24/32/48 按人数缩放现已实现。）</p>
+              <p><b>v1.41 阶段 B6 · LEVEL 94 Motion</b>：在 The End 与 Level 6 之间新增“Motion”（内部 index 27，显示 LEVEL 94）：45×45 courtyard 露天庭院，4 个立方机关（直接 E 交互）。4 个全部启动后 Animated King 苏醒，出口锁住 100 秒；计时归零才通电。本版用现有 Hound/Smiler 代替 King 模型，未做独立 Boss、四个立方谜题与昼夜/城堡内部。</p>
+              <p><b>v1.42 阶段 B7 · LEVEL 3999 街机厅 + LEVEL 6.1 零食间</b>：在 Level 10 与 Level 11 之间新增两个官方停靠点：街机厅（内部 index 28，显示 LEVEL 3999）是无怪物迷宫，电梯 keypad 输入票根号码 931；零食间（内部 index 29，显示 LEVEL 6.1）是安全休息区，打字机 keypad 按 3→7→5→2 输入 3752。两者都只有单个 keypad 任务，尚未加入可玩的街机小游戏/打字机交互与 NPC。</p>
+              <p><b>v1.43 阶段 B8 · LEVEL 0.2 重塑混乱</b>：在街机厅（28）与零食间（29）之间新增“重塑混乱”（内部 index 30，显示 LEVEL 0.2）。lobby 主题 35×35 迷宫，5 个翻新配电箱（直接 E 交互）全部合上后“翻新电梯”通电；一只 Bone Thief 会趁乱偷补给。官方 5 扇门、5 电箱回上电、Bone Thief 拉杆与冲刺电梯尚未全部复刻。</p>
+              <p><b>v1.45 循环接缝重做 + LEVEL 5 实机走廊重做</b>：① 每层隐藏接缝现在只落在单格宽直走廊切片，触发盒 4×4m，成对朝向相同；传送后保留视线方向，到达点放在目标触发格后方 2 格（8 米），1.35 秒冷却结束时仍在触发盒内，因此直走或短跑都会持续循环，不再是两跳后逃出。没有直走廊的开放大厅或 2 格宽走廊会在生成阶段插入两条真实直走廊（大厅内独立走廊或墙体支路），不再使用凸角或墙角。② LEVEL 5 恐怖旅馆按实机走廊画面重做为 43×43：北侧大厅（柜台与画像墙）、单格宽南北走廊、两侧 6 间带门洞客房、两条横向服务支路、南端锅炉房；3 份飞蛾果冻、柜台换钥匙、画像排序、三段门码 17564→05938→89472 与锅炉房出口流程保留。仍缺实机里的邮箱 LOOK UP 谜题、Deathmoth 蜂群与喷涂罐、完整锅炉房内部，以及 Level 7/8 等楼层的完整实机地图。</p>
+              <p><b>v1.46 真门与可用客房</b>：LEVEL 5 的 6 间客房不再是墙贴图门洞，而是真实门格：门关闭时格子是实墙、房间封闭；靠近并面向门按 E 后，服务器把门格改为可走、客户端重建门洞。由于 201/202 等门隔走廊正对，交互改为按视线方向选门并把 doorId 发给服务器校验距离，避免开错对面房门。客房缩小为 3×3 格，6 间都有床、衣柜、床头灯、扶手椅；3 间放三份飞蛾果冻，另外 3 间放原先随机散落的绷带/杏仁水/电池各一份（总数不变）。酒店墙纸不再随机生成假门/假门牌贴图。仍缺邮箱 LOOK UP 谜题、Deathmoth、完整锅炉房与其它楼层的实机地图重做。</p>
+              <p><b>v1.47 铰链门与关门掩护</b>：门不再是“打开就删掉”。服务器新增 closed → opening → open → closing → closed 状态机：opening 0.55 秒内门格先变为可走、客户端门扇绕左铰链转开约 100°；open 后再按 E 进入 closing，门扇转回、期间碰撞仍开放，摆动结束才把门格恢复成实墙。关门开始与结束时都检查门口，若有玩家或实体挡在门格内就拒绝/中止关门。门关闭后 grid 恢复为墙，怪物的寻路与视线（同一格网）都会被挡住——可以进入 201 等客房后关门躲避。e2e 已实测 201 号门：关闭=墙 → E 开门进房 → E 关门 → 门格恢复为墙。B 站 36 分 P 攻略的 P6–P8 Level 5 实机画面显示原版酒店入口是带大理石柱、红地毯、吊灯、沙发和画像的豪华大堂，不只是狭长走廊；本版目前只完成了走廊+6 间客房段，完整大堂与后续楼层仍需按实机画面重做。</p>
+              <p><b>v1.48 LEVEL 5 大堂实机扩大 + L0/L1 参考核对</b>：按 B 站 P6 酒店大堂画面把北侧大堂从 15×7 扩为 19×13 格：8 个真实柱格、4 张皮沙发、4 把扶手椅、带绿色瓶子的吧台、4 个盆栽；柜台/画像墙/三轮门码/飞蛾果冻/补给坐标同步迁移，6 间真门客房、服务支路、锅炉房与接缝保持。已核对桌面 L0/L1 视频抽帧：L0 是黄墙柱廊+梯子碎片+横梁 Q/E+通风管；L1 是停车库（黄黑柱/汽车/颜色密码电梯）+白色房间取钥匙扭锁+枢纽终端/闸门。P8 锅炉房实机是管道/红色阀门/暗迷宫。仍未重做：LEVEL 5 全部多厅室/客房/邮箱 LOOK UP/Deathmoth/锅炉房完整流程，The Hub/The End/Level Fun/Level 1/Level 421 等其它层，以及全流程复刻。</p>
+              <p><b>v1.49 235 房挂锁</b>：按 B 站 P7 实机（235 房门挂锁、邮箱纸条线索）把 LEVEL 5 的 235 号客房改为默认挂锁：按 E 只提示先输入门码，唯一的旅馆门码锁移到 235 门旁的走廊格 (21,23)，输入 17564 后 235 房才解锁；原走廊三道 keypad 已移除。登记卡仍列出 17564/05938/89472 三个候选，邮箱 LOOK UP 实际拼字谜题与多间编号客房/完整酒店流程尚未实现。</p>
+              <p><b>v1.50 邮箱 LOOK UP 与 235 随机挂锁码</b>：大堂新增 6 个真实邮箱任务（纸条依次 L、O、O、K、U、P），每抽一张显示字母；六张拼出 LOOK UP 后，天花板给出 235 房挂锁门码（17564 / 05938 / 89472 按本局种子选定，不再是固定 17564）。完成邮箱前 235 门旁 keypad 会提示先拼线索；输入正确门码后 235 房才解锁并可开门。仍缺真实邮箱开箱动画/天花板块、笔记本 UI 与多间编号客房。</p>
+              <p><b>v1.51 锅炉房隔墙与设备</b>：按 B 站 P8 实机把 LEVEL 5 南端锅炉房从 9×4 空房扩为 13×5，并加两道错位隔墙形成 S 形路线；新增管道、红色罐体、红色阀轮、白色温度计与绿色出口灯等实体（WebGL 3D 模型 + 2D fallback）。仍沿用 hotel188 主题，未做 P8 的暗混凝土照明/烟雾/蜂群/温度计读数与可交互阀门，锅炉房玩法仍是原来的最远格出口。</p>
+              <p><b>v1.52 L0 起点开放柱廊大厅</b>：按桌面 Level 0 实机视频把出生点从紧凑迷宫改成 12×10 黄墙开放大厅，加入 4 个真实柱格；东侧长走廊、梯子站、平衡梁/通风管、Manila 实体小房间与阈限回廊都保留，4 块梯子零件/钥匙/QE 平衡/通风管流程不变。仍未重排 L0 全层迷宫与所有实机道具。</p>
+              <p><b>v1.53 Level 1 白色钥匙房与扭钥匙</b>：按桌面 Level 1 实机补车库南侧 7×7 白色钥匙房（真实侧门，开门后进入），内设扭钥匙任务：连续快速按 E 转动 6 次完成，间隔超过 1.2 秒重置；与四色车颜色密码电梯一起成为电平出口条件。仍缺实机白色房间/扭钥匙动画/完整枢纽隧道与更多房间。</p>
+              <p><b>v1.54 The Hub 隧道与基地</b>：The Hub 不再是开放大厅：北侧为 M.E.G. 基地（三段任务区+隔墙门洞，3 终端/电脑/Gate.exe 位置不变），南下两格通道通往 30×5 东西向地下公路隧道；隧道两侧新增 6 扇真实可开编号门及 3×3 小房间；右侧灯光出口走廊保持不变，3 终端→itheardyou→Gate.exe→灯光走廊流程不变。仍缺实机编号门牌贴图、公路标线/车辆、完整 MEG 基地与隧道探索内容。</p>
+              <p><b>v1.55 Level 2 蒸汽喷口</b>：管道梦主走廊新增 5 个蒸汽喷口实体（3D+2D）；每 5 秒循环、约 1.5 秒高温窗口，站在喷口格内每 0.65 秒扣 6 生命/4 理智并提示，可切换到另一条管道道绕开/等窗口过去。身后 Smiler 追击、左侧 Level 3 出口与主廊死路不变。</p>
+              <p><b>v1.56 The End 90 秒熄灯</b>：前台电脑归档全部 8 盒录像带后进入熄灯阶段：出口保持锁定 90 秒，目标栏显示“灯光熄灭 · 撑过剩余 N 秒”，倒计时归零才给图书馆正门通电（24/32/48 盒按人数缩放由 v1.57 补齐）。</p>
+              <p><b>v1.57 The End 录像带按人数缩放</b>：图书馆东西墙柜位扩为 48 个；开局按队伍人数决定需求并裁剪可拾取录像带：单人 24、双人 32、3–4 人 48，5–6 人按 48 封顶。前台仍需收齐本局全部录像带后才解锁，随后保留 v1.56 的 90 秒熄灯计时。未做不同人数下的地图柜位重排/额外柜体视觉变化。</p>
+              <p><b>v1.58 Level 1 白色附楼</b>：在白色钥匙房东侧新增白色走廊（x22..30,z26..28）与两间带真实铰链门的房间：白色办公室（x24..28,z20..24）和白色书架间（x24..28,z30..34）。WebGL 增加浅色墙面/地面/天花板覆层与白色门框，房内放置书架/办公桌/办公椅/书堆；开门提示也区分白色房间。全部为可选探索，不改变四把电梯钥匙/颜色密码/扭钥匙/电梯出口流程。仍缺更大型白色房间群、家具交互、白色房间专属音效与实机等价细节。</p>
+              <p><b>v1.59 Level 5 锅炉房 Deathmoth</b>：Level 5 正式加入 1 只死亡飞蛾，固定出生在锅炉房东侧（x=25,z=40）；沿用现有猎人 AI、手电光吸引、2D/3D 模型、击杀镜头与音频。酒店大堂、六间客房、三份飞蛾果冻、画像、邮箱 LOOK UP 与 235 门码流程保持不变。仍缺喷涂罐、完整 Deathmoth 蜂群/巢穴与更多锅炉房交互。</p>
+              <p><b>v1.60 Level 5 锅炉房暗混凝土</b>：WebGL 对锅炉房（x15..27,z37..41）叠加暗色混凝土墙/地/顶与隔墙覆层，走廊入口和西墙出口格留空，并加一盏绿色工业点光；断头路/红色罐体/阀门/仪表/死亡飞蛾仍保留。仍无喷气、蜂群、可交互温度计与 2D 暗色覆层（阀轮交互由 v1.61 补上）。</p>
+              <p><b>v1.61 Level 5 锅炉阀轮任务</b>：锅炉房两只阀轮成为真实直接交互任务（`boilervalve ×2`，格位 (18,39)/(22,41)）；必须先完成柜台 3 份飞蛾果冻交易、拿到锅炉房钥匙，阀轮任务才解锁；两只都转动后与其它任务一起触发出口通电。仍缺可交互温度计/仪表、喷涂罐、完整蜂群与完整 P8 流程（物理锅炉房门由 v1.62 补上）。</p>
+              <p><b>v1.62 Level 5 锅炉房挂锁门</b>：走廊/锅炉房入口 (21,37) 成为真实铰链门 `boiler-door`，初始为墙并上锁；完成柜台 3 份飞蛾果冻交易（hoteltrade）后由通用任务解锁逻辑开锁，再按 E 才能进入。锅炉房区域纳入随机缝合走廊禁区，出口固定在 (15,37)，235 门码门逻辑不变。仍缺可交互温度计/仪表、喷涂罐、完整蜂群与完整 P8 流程。</p>
               <h3><span>02</span> 基础操作</h3>
               <ul class="key-list">
                 <li><kbd>W A S D</kbd><span>移动</span></li>
@@ -645,6 +729,7 @@
                 <li><kbd>Tab</kbd><span>联机队友倒下后进入第三人称观战，按 Tab 切换活着的队友；全员倒下会在 2.4 秒后自动重启当前层</span></li>
                 <li><kbd>V</kbd><span>切换画质：低配 / 均衡 / 清晰（无需重启）</span></li>
                 <li><kbd>H</kbd><span>切换清爽（默认）/ 完整界面；暂停菜单里也能切换</span></li>
+                <li><kbd>B</kbd><span>开发者模式：开关碰撞箱显示（青色墙体 / 黄色传送门与接缝 / 绿色玩家 / 红色实体；线框只在 WebGL 模式绘制）</span></li>
               </ul>
             </section>
             <section class="help-section">
@@ -658,6 +743,8 @@
                 <div><i class="item-dot dot-bandage"></i><b>绷带</b><span>恢复 35 生命，最多带 3 个。新层级更容易刷出。</span></div>
                 <div><i class="item-dot dot-sedative"></i><b>镇静剂</b><span>恢复 40 理智，最多带 3 个。</span></div>
                 <div><i class="item-dot dot-energy"></i><b>能量饮料</b><span>立刻回满体力，并在 7 秒内让冲刺速度 +18%（被追时本来无限体力，但不会叠加加速）。</span></div>
+                <div><i class="item-dot dot-almond"></i><b>马尼拉补给</b><span>干粮、面包、曲奇、肉罐头、鱼罐头、蔬菜罐头捡到就吃，立刻恢复生命与理智，不占五个快捷栏；同一局再次进入安全屋会重新补充。</span></div>
+                <div><i class="item-dot dot-fuse"></i><b>M.E.G. 文件</b><span>安全屋里的文件只属于拾取它的玩家：打开箱子后拿起文件，会暂停并弹出文件内容；收起文件后点击“继续探索”返回。同一局里读过的文件不会第二次刷新。</span></div>
               </div>
               <h3><span>04</span> 实体</h3>
               <div class="help-entities">
@@ -676,6 +763,7 @@
               <div class="help-note">
                 <b>联机提示</b>
                 <p>公网联机：把游戏部署到一台公网服务器，或由房主用 Docker / 云平台 / 隧道把服务暴露为一个 https:// 地址；主菜单展开「联机服务器」填入该地址并保存（好友填同一个，或直接打开该 https:// 页面）。房间码只在这台服务器内有效；也可以复制邀请链接，好友打开后会自动填入并加入。任意队友解开谜题，全队都会收到完成与出口通电的同步；单人打开谜题面板时模拟会暂停，联机时服务器仍会继续运行。一人倒下后，只要还有队友活着并进入下一层，倒下的人就会一同醒来；全员倒下会在 2.4 秒后自动重启当前层。</p>
+                <p><b>v1.25 联机延迟诊断与优化</b>：右上角网络标识和暂停菜单底部会显示 RTT、往返抖动、<b>远端实体平滑缓冲</b>、快照频率、最大快照间隔、应用层下行负载与<b>本地 FPS</b>。远端玩家/怪物的插值缓冲会按各自的 RTT 与抖动自动加深（90–260 ms），自己的移动始终本地即时，不受该缓冲影响。若 RTT/抖动/最大快照间隔偏高而本地 FPS 正常，瓶颈在链路；若本地 FPS 明显偏低，则是访客设备的渲染性能问题。服务器已开启 WebSocket 快照压缩（permessage-deflate），并把同一帧广播只序列化一次，明显降低访客的下行负载。</p>
                 <p><b>自动存档与重连</b>：联机房间由服务器每 2 秒自动保存，关键事件立即保存；掉线时画面会尝试自动重连（最多 6 次），进度留在服务器。主菜单的「存档管理」可以看到这个浏览器参与过的联机存档和自己的单人存档，继续或删除它们。联机存档靠浏览器本地身份认领，换电脑、换浏览器或清除站点数据后无法恢复。</p>
               </div>
             </section>
@@ -701,6 +789,18 @@
           <footer class="puzzle-foot">
             <span id="puzzle-status" class="puzzle-status" role="status"></span>
             <button id="puzzle-submit" class="btn btn-primary puzzle-submit" type="button" hidden>验证答案</button>
+          </footer>
+        </div>
+      </div>
+
+      <div id="meg-modal" class="meg-modal" aria-hidden="true">
+        <div class="meg-card" role="dialog" aria-modal="true" aria-labelledby="meg-title">
+          <span class="eyebrow">M.E.G. ARCHIVE / 马尼拉文件</span>
+          <h2 id="meg-title">M.E.G. 文件</h2>
+          <div id="meg-body" class="meg-body"></div>
+          <footer class="meg-foot">
+            <span>文件已记下 · 只属于拾取它的那个人</span>
+            <button id="meg-close-btn" class="btn btn-primary btn-compact" type="button">收起文件</button>
           </footer>
         </div>
       </div>

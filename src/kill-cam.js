@@ -27,6 +27,7 @@ const TYPE_ALIASES = {
   killjoy: 'faceling',
   kitty: 'watcher',
   jester: 'partygoer',
+  window: 'watcher',
 };
 
 const PALETTES = {

@@ -6,7 +6,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await page.goto(base, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__backrooms?.state.screen === 'landing');
 await page.locator('.level-tab[data-level="13"]').click();
-await page.locator('.dev-toggle').click();
+await page.locator('.dev-dock-head .dev-toggle').click();
 await page.waitForFunction(() => window.__backrooms.state.devMode === true);
 await page.locator('#dev-start-btn').click();
 await page.waitForFunction(() => {

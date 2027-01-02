@@ -188,6 +188,10 @@ export class PuzzleUI {
     this.body.classList.remove('is-locked');
     this.submit.disabled = false;
     this.status.textContent = '终端没有接受这个答案 · 再检查一下线索，然后再试一次';
+    if (this.puzzle?.type === 'colorcopy') {
+      this.colorCopy = [];
+      this._updateColorCopy();
+    }
   }
 
   _clearTimers() {
@@ -222,6 +226,7 @@ export class PuzzleUI {
     else if (this.puzzle.type === 'fuses') this._submitFuses();
     else if (this.puzzle.type === 'garden') this._submitGarden();
     else if (this.puzzle.type === 'cipher') this._submitCipher();
+    else if (this.puzzle.type === 'password') this._submitPassword();
   }
 
   _onKeyDown(event) {
@@ -244,6 +249,14 @@ export class PuzzleUI {
       } else if (event.key === 'Enter') {
         event.preventDefault();
         this._submitCipher();
+      }
+      return;
+    }
+    if (this.puzzle?.type === 'balance') {
+      const key = String(event.key || '').toUpperCase();
+      if (key === 'Q' || key === 'E') {
+        event.preventDefault();
+        this._pressBalance(key);
       }
       return;
     }
@@ -303,6 +316,161 @@ export class PuzzleUI {
       this.board = this.board.map(() => 1);
       this._updateLights();
     }
+  }
+
+  // ------------------------------------------------------------------ balance
+  _render_balance() {
+    this.balanceIndex = 0;
+    const game = make('div', 'balance-game');
+    const meter = make('div', 'balance-meter');
+    const beam = make('div', 'balance-beam');
+    const needle = make('div', 'balance-needle');
+    meter.append(beam, needle);
+    const arrow = make('div', 'balance-arrow', '');
+    const steps = make('div', 'balance-steps');
+    for (let i = 0; i < this.puzzle.sequence.length; i += 1) steps.append(make('span', 'balance-step'));
+    const keys = make('div', 'balance-keys');
+    for (const [key, label] of [['Q', 'Q · 向左'], ['E', 'E · 向右']]) {
+      const button = make('button', 'balance-key', label);
+      button.type = 'button';
+      button.dataset.key = key;
+      button.addEventListener('click', () => this._pressBalance(key));
+      keys.append(button);
+    }
+    game.append(meter, arrow, steps, keys);
+    this.balanceMeter = meter;
+    this.balanceArrow = arrow;
+    this.balanceSteps = steps;
+    this.body.append(
+      game,
+      make('p', 'puzzle-note', 'Q 与 E 也可以直接用键盘按。按错会失去平衡，必须从第一段重新开始。'),
+    );
+    this._updateBalance();
+  }
+
+  _updateBalance() {
+    const expected = this.puzzle.sequence[this.balanceIndex] ?? 'Q';
+    if (this.balanceMeter) this.balanceMeter.style.setProperty('--balance-tilt', expected === 'Q' ? '-13deg' : '13deg');
+    if (this.balanceArrow) this.balanceArrow.textContent = expected === 'Q' ? '← 按 Q 向左' : '按 E 向右 →';
+    if (this.balanceSteps) {
+      [...this.balanceSteps.children].forEach((node, index) => node.classList.toggle('is-done', index < this.balanceIndex));
+    }
+    this.status.textContent = `平衡 ${this.balanceIndex} / ${this.puzzle.sequence.length} · 看准横梁倾斜方向`;
+  }
+
+  _pressBalance(key) {
+    if (this.locked || this.solved) return;
+    const expected = this.puzzle.sequence[this.balanceIndex];
+    if (key !== expected) {
+      this.balanceIndex = 0;
+      this._updateBalance();
+      this.status.textContent = '失衡了！横梁把你甩回第一段，重新来';
+      return;
+    }
+    this.balanceIndex += 1;
+    this._updateBalance();
+    if (this.balanceIndex >= this.puzzle.sequence.length) {
+      this.status.textContent = '最后一步校正完成，平衡梁稳定了…';
+      this._complete([...this.puzzle.sequence]);
+    }
+  }
+
+  // ---------------------------------------------------------------- colorcopy
+  _render_colorcopy() {
+    this.colorCopy = [];
+    this.submit.hidden = true;
+    const slots = make('div', 'colorcopy-slots');
+    for (let i = 0; i < this.puzzle.sequence.length; i += 1) slots.append(make('span', 'colorcopy-slot'));
+    const keys = make('div', 'colorcopy-keys');
+    const labels = { red: '红', blue: '蓝', green: '绿', yellow: '黄' };
+    for (const color of this.puzzle.palette) {
+      const button = make('button', 'colorcopy-key', labels[color] ?? color);
+      button.type = 'button';
+      button.dataset.color = color;
+      button.addEventListener('click', () => this._clickColorCopy(color));
+      keys.append(button);
+    }
+    const tools = make('div', 'colorcopy-tools');
+    for (const [action, label] of [['back', '← 退一格'], ['clear', '清空']]) {
+      const button = make('button', 'colorcopy-tool', label);
+      button.type = 'button';
+      button.dataset.action = action;
+      button.addEventListener('click', () => {
+        if (this.locked || this.solved) return;
+        if (action === 'clear') this.colorCopy = [];
+        else this.colorCopy.pop();
+        this._updateColorCopy();
+      });
+      tools.append(button);
+    }
+    this.colorCopySlots = slots;
+    this.body.append(
+      make('p', 'puzzle-note', '先到车库西侧，按自西向东的顺序看一遍四辆彩车的颜色；电梯只接受同一顺序。'),
+      slots,
+      keys,
+      tools,
+    );
+    this._updateColorCopy();
+  }
+
+  _clickColorCopy(color) {
+    if (this.locked || this.solved) return;
+    if (this.colorCopy.length >= this.puzzle.sequence.length) return;
+    this.colorCopy.push(color);
+    this._updateColorCopy();
+    if (this.colorCopy.length >= this.puzzle.sequence.length) {
+      this.status.textContent = '正在把四格颜色交给电梯…';
+      this._complete([...this.colorCopy]);
+    }
+  }
+
+  _updateColorCopy() {
+    if (this.colorCopySlots) {
+      [...this.colorCopySlots.children].forEach((node, index) => {
+        const color = this.colorCopy[index];
+        node.classList.toggle('is-filled', Boolean(color));
+        if (color) node.dataset.color = color;
+        else delete node.dataset.color;
+      });
+    }
+    if (!this.locked && !this.solved) {
+      this.status.textContent = `电梯颜色 ${this.colorCopy?.length ?? 0} / ${this.puzzle.sequence.length}`;
+    }
+  }
+
+  // ----------------------------------------------------------------- password
+  _render_password() {
+    this.submit.hidden = false;
+    this.submit.textContent = '登录 M.E.G. 电脑';
+    const input = make('input', 'password-input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.placeholder = '输入小写口令';
+    input.setAttribute('aria-label', 'M.E.G. 电脑口令');
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        this._submitPassword();
+      }
+    });
+    this.passwordInput = input;
+    this.body.append(
+      make('p', 'puzzle-note', '终端口令：itheardyou（小写，不带空格）。'),
+      input,
+    );
+    this.status.textContent = '等待输入 M.E.G. 口令';
+    window.setTimeout(() => input.focus(), 0);
+  }
+
+  _submitPassword() {
+    if (this.locked || this.solved) return;
+    const value = String(this.passwordInput?.value ?? '').trim().toLowerCase();
+    if (!value) {
+      this.status.textContent = '先输入口令';
+      return;
+    }
+    this._complete(value);
   }
 
   // ------------------------------------------------------------------- keypad
@@ -618,15 +786,23 @@ export class PuzzleUI {
   _render_ordering() {
     this.orderGuess = [];
     this.orderDone = new Set();
+    const portrait = this.puzzle.kind === 'portrait';
+    const noun = portrait ? '画像' : '档案';
     this.orderClues = make('ul', 'order-clues');
     for (const clue of this.puzzle.clues) {
-      this.orderClues.append(make('li', '', `档案 ${clue.before} 必须早于档案 ${clue.after}`));
+      this.orderClues.append(make(
+        'li',
+        '',
+        portrait
+          ? `画像 ${clue.before} 比 画像 ${clue.after} 年轻`
+          : `档案 ${clue.before} 必须早于档案 ${clue.after}`,
+      ));
     }
     this.orderSlots = make('div', 'order-slots');
     const items = make('div', 'order-items');
     this.orderButtons = new Map();
     for (const id of this.puzzle.items) {
-      const button = make('button', 'order-item', `档案 ${id}`);
+      const button = make('button', 'order-item', `${noun} ${id}`);
       button.type = 'button';
       button.dataset.item = id;
       button.addEventListener('click', () => this._clickOrderItem(id));
@@ -642,7 +818,10 @@ export class PuzzleUI {
       this.orderDone.clear();
       this._drawOrdering();
     });
-    this.body.append(make('span', 'puzzle-small-label', '归档线索'), this.orderClues, this.orderSlots, items, clear);
+    this.body.append(
+      make('span', 'puzzle-small-label', portrait ? '年龄线索' : '归档线索'),
+      this.orderClues, this.orderSlots, items, clear,
+    );
     this.submit.hidden = false;
     this.submit.textContent = '验证顺序';
     this._drawOrdering();

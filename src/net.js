@@ -47,7 +47,21 @@ export class LocalSession {
 
   pump(dt) {
     if (this.closed) return;
-    if (this.room.phase === 'playing') this.room.update(dt);
+    // The room's failed phase still owns the automatic restart countdown
+    // (2.4 s). Skipping update there froze solo failures forever and also
+    // blocked the red room's death-to-Lobby return.
+    // Consume a slow render frame in short simulation slices so the solo room
+    // does not run in slow motion when the browser drops below ~16 fps.
+    if (this.room.phase === 'playing' || this.room.phase === 'failed') {
+      let remaining = Math.max(0, dt);
+      let steps = 0;
+      while (remaining > 0.00001 && steps < 4) {
+        const step = Math.min(remaining, 0.12);
+        this.room.update(step);
+        remaining -= step;
+        steps += 1;
+      }
+    }
     this.flush();
   }
 
@@ -163,6 +177,54 @@ export class RemoteSession {
     this.ws = null;
     this.opened = false;
     this.closedByUser = false;
+    this.stats = {
+      messages: 0,
+      snapshots: 0,
+      bytesIn: 0,
+      snapBytesIn: 0,
+      snapshotsPerSec: 0,
+      bytesPerSec: 0,
+      gapMs: null,
+      maxGapMs: 0,
+      lastSnapAt: 0,
+      windowStart: performance.now(),
+      windowBytes: 0,
+      windowSnaps: 0,
+      windowGapMax: 0,
+    };
+  }
+
+  _recordIncoming(bytes, type, now) {
+    const s = this.stats;
+    s.messages += 1;
+    s.bytesIn += bytes;
+    s.windowBytes += bytes;
+    if (type === 'snap') {
+      s.snapshots += 1;
+      s.snapBytesIn += bytes;
+      s.windowSnaps += 1;
+      if (s.lastSnapAt) {
+        const gap = now - s.lastSnapAt;
+        s.gapMs = s.gapMs == null ? gap : s.gapMs * 0.8 + gap * 0.2;
+        s.windowGapMax = Math.max(s.windowGapMax, gap);
+      }
+      s.lastSnapAt = now;
+    }
+    const elapsed = now - s.windowStart;
+    if (elapsed >= 1000) {
+      const seconds = elapsed / 1000;
+      s.bytesPerSec = Math.round(s.windowBytes / seconds);
+      s.snapshotsPerSec = Number((s.windowSnaps / seconds).toFixed(2));
+      s.maxGapMs = Math.round(s.windowGapMax);
+      s.windowStart = now;
+      s.windowBytes = 0;
+      s.windowSnaps = 0;
+      s.windowGapMax = 0;
+    }
+  }
+
+  getStats() {
+    return { ...this.stats };
   }
 
   connect() {
@@ -202,6 +264,8 @@ export class RemoteSession {
         } catch {
           return;
         }
+        const bytes = typeof event.data === 'string' ? event.data.length : Number(event.data?.byteLength) || 0;
+        this._recordIncoming(bytes, message?.t, performance.now());
         this.onMessage?.(message);
       });
       socket.addEventListener('error', () => {

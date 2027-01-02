@@ -7,6 +7,7 @@ import {
   mulberry32,
   worldToCell,
 } from '../shared/mapgen.js';
+import { portalCenter, portalContains } from '../shared/portal-geometry.js';
 import { resolveSpectatorCamera } from '../shared/spectator.js';
 import {
   THEME_LOOKS,
@@ -27,6 +28,26 @@ const TAU = Math.PI * 2;
 const QUALITY_BUDGETS = { low: 28000, medium: 42000, high: 76000 };
 const QUALITY_LABELS = { low: '低配', medium: '均衡', high: '清晰' };
 const QUALITY_ORDER = ['low', 'medium', 'high'];
+const MONSTER_SPRITE_SIZES = {
+  hound: [1.55, 1],
+  smiler: [1.55, 1.2],
+  faceling: [2.05, 0.94],
+  partygoer: [2.45, 0.86],
+  skinstealer: [2.2, 0.9],
+  bacteria: [2.4, 0.95],
+  clump: [1.9, 1.65],
+  watcher: [2.35, 0.95],
+  scratcher: [1.55, 1.55],
+  deathmoth: [1.9, 1.6],
+  wretch: [2.2, 0.95],
+  bone_thief: [2.05, 0.95],
+  party_host: [3.0, 1.05],
+  killjoy: [2.25, 0.95],
+  kitty: [1.05, 0.65],
+  jester: [2.4, 1.0],
+  window: [2.9, 0.75],
+  spider: [2.3, 1.6],
+};
 const HFOV = (80 * Math.PI) / 180;
 const MAX_VERTICAL_TAN = Math.tan((84 * Math.PI) / 180 / 2);
 // Canvas fallback sizes/heights for the searchable item containers.
@@ -39,7 +60,6 @@ const CONTAINER_VIEW = {
   medcabinet: { worldH: 0.92, widthScale: 1.35, yOffset: 1.0, itemFootY: 1.26, itemH: 0.34 },
   crate: { worldH: 1.35, widthScale: 1.22, yOffset: 0, itemFootY: 0.4, itemH: 0.3 },
 };
-
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const damp = (current, target, lambda, dt) => target + (current - target) * Math.exp(-lambda * dt);
 
@@ -135,6 +155,15 @@ export class Game {
     this.monsterMeshes = new Map();
     this.huntLevel = 0;
     this.huntCount = 0;
+    this.glitchLevel = 0;
+    this.phantoms = new Map();
+    this.phantomSerial = 0;
+    this.phantomSpawnTimer = 0;
+    this.prefetchedMaps = new Map();
+    this._prefetchSeed = null;
+    this._prefetchQueue = [];
+    this._prefetchTimer = 0;
+    this.devCollision = false;
     this.remoteMeshes = new Map();
     this.explored = new Uint8Array(0);
     this.minimapTimer = 0;
@@ -176,7 +205,9 @@ export class Game {
       crouching: false,
       moveBlend: 0,
       swing: 0,
+      portalPredictUntil: 0,
     };
+    this.lastPortalPrediction = null;
     this.self = {
       hp: 100,
       sanity: 100,
@@ -185,6 +216,9 @@ export class Game {
       flash: false,
       wantFlash: false,
       inv: { almond: 0, battery: 0 },
+      windowBack: 0,
+      gravityFlipped: false,
+      redTrap: false,
     };
     this.dead = false;
     this.controlActive = false;
@@ -451,8 +485,9 @@ export class Game {
     if (!this.controlActive || this.isTouch || this.mode !== 'playing') return;
     if (!this.self.alive || this.dead) return;
     if (this.isPointerLocked()) {
-      this.local.yaw -= event.movementX * this.sensitivity;
-      this.local.pitch = clamp(this.local.pitch - event.movementY * this.sensitivity, -1.22, 1.22);
+      const gravitySign = this.self.gravityFlipped ? -1 : 1;
+      this.local.yaw -= event.movementX * this.sensitivity * gravitySign;
+      this.local.pitch = clamp(this.local.pitch - event.movementY * this.sensitivity * gravitySign, -1.22, 1.22);
       return;
     }
     if (this.dragLook && this.draggingLook && event.clientX !== undefined) {
@@ -464,15 +499,17 @@ export class Game {
       // Drag-look uses a slightly higher sensitivity because the cursor can
       // only travel across the window before the player has to lift it.
       const dragSensitivity = this.sensitivity * 1.35;
-      this.local.yaw -= dx * dragSensitivity;
-      this.local.pitch = clamp(this.local.pitch - dy * dragSensitivity, -1.15, 1.15);
+      const gravitySign = this.self.gravityFlipped ? -1 : 1;
+      this.local.yaw -= dx * dragSensitivity * gravitySign;
+      this.local.pitch = clamp(this.local.pitch - dy * dragSensitivity * gravitySign, -1.15, 1.15);
     }
   }
 
   addTouchLook(dx, dy) {
     if (this.mode !== 'playing' || !this.controlActive || !this.self.alive || this.dead) return;
-    this.local.yaw -= dx * 0.0042;
-    this.local.pitch = clamp(this.local.pitch - dy * 0.0035, -1.15, 1.15);
+    const gravitySign = this.self.gravityFlipped ? -1 : 1;
+    this.local.yaw -= dx * 0.0042 * gravitySign;
+    this.local.pitch = clamp(this.local.pitch - dy * 0.0035 * gravitySign, -1.15, 1.15);
   }
 
   setTouchMove(forward, strafe) {
@@ -483,6 +520,38 @@ export class Game {
   setTouchState(name, value) {
     if (name === 'crouch') this.touchState.crouch = Boolean(value);
     if (name === 'sprint') this.touchState.sprint = Boolean(value);
+  }
+
+  _applyGravityView() {
+    const flipped = Boolean(this.self.gravityFlipped)
+      && this.mode === 'playing'
+      && !this.dead
+      && this.self.alive
+      && !this.spectateTarget;
+    document.body.classList.toggle('is-gravity-flipped', flipped);
+  }
+
+  // v1.25: remote players/monsters are still interpolated in the past, but a
+  // guest on a high-latency/jittery link needs a deeper buffer than a host on
+  // loopback. main.js raises this from ping RTT + jitter; the local player's
+  // own controls are never delayed.
+  setInterpolationDelay(ms) {
+    const next = Math.round(clamp(Number(ms) || 90, 70, 280));
+    if (next === this.interpolationDelayMs) return;
+    this.interpolationDelayMs = next;
+    for (const remote of this.remoteMeshes?.values?.() ?? []) {
+      if (remote.motion) remote.motion.delayMs = next;
+    }
+    for (const monster of this.monsterMeshes?.values?.() ?? []) {
+      if (monster.motion) monster.motion.delayMs = next;
+    }
+  }
+
+  setDevCollision(enabled) {
+    this.devCollision = Boolean(enabled);
+    document.body.classList.toggle('debug-collisions', this.devCollision);
+    if (this.voxel) this.voxel.setDebugCollisions(this.devCollision);
+    if (this.devCollision) this._drawMinimap?.();
   }
 
   toggleMinimap() {
@@ -549,7 +618,18 @@ export class Game {
     // monster spawn, the start cell and the exit cell.
     this.particles = [];
     this.decor = [];
-    const propList = THEME_PROPS[this.theme] ?? [];
+    for (const prop of map.specialProps ?? []) {
+      this.decor.push({
+        x: prop.x,
+        z: prop.z,
+        type: prop.type,
+        texture: getSpriteTexture(`prop:${prop.type}`),
+        worldH: prop.worldH,
+        widthScale: prop.widthScale ?? 1,
+        phase: prop.yaw ?? 0,
+      });
+    }
+    const propList = this.levelInfo?.noThemeProps ? [] : (THEME_PROPS[this.theme] ?? []);
     if (!propList.length) return;
     const reserved = new Set(['1,1', `${map.exit.cellX},${map.exit.cellZ}`]);
     const reserveWorld = (x, z) => {
@@ -594,6 +674,9 @@ export class Game {
       partyhall: 7,
       toyroom: 9,
       circus: 7,
+      blinds: 7,
+      hotel188: 9,
+      cheat363: 0,
     };
     const count = Math.min(floorCells.length, decorCounts[this.theme] ?? 5);
     const used = new Set();
@@ -705,6 +788,10 @@ export class Game {
     this.itemMeshes.clear();
     this.monsterMeshes.clear();
     this.remoteMeshes.clear();
+    this.phantoms.clear();
+    this.glitchLevel = 0;
+    this.phantomSpawnTimer = 0;
+    document.body.classList.remove('is-gravity-flipped');
     this.decor = [];
     this.particles = [];
     this.lightSources = [];
@@ -721,6 +808,8 @@ export class Game {
 
   previewLevel(levelIndex = 0) {
     this.mode = 'attract';
+    this.self.gravityFlipped = false;
+    this.self.redTrap = false;
     this.attractLevel = levelIndex;
     this.attractTime = 0;
     this.controlActive = false;
@@ -757,10 +846,13 @@ export class Game {
     this.local.eye = 1.6;
     this.local.moveBlend = 0;
     this.local.swing = 0;
+    this.local.portalPredictUntil = 0;
+    this.lastPortalPrediction = null;
     this.local.shake = 0;
     this.self.alive = true;
     this.dead = false;
     this._updateAttractCamera(0.016, true);
+    if (this.voxel && this.devCollision) this.voxel.setDebugCollisions(true);
     this.callbacks.onPreview?.(info);
   }
 
@@ -772,7 +864,33 @@ export class Game {
     this.attractTime = 0;
   }
 
-  loadLevel(message) {
+  loadLevel(message, options = {}) {
+    const seamless = Boolean(options.seamless);
+    // Seam transitions must not drop held keys, refill stamina or flash full
+    // HP before the authoritative `you` packet arrives. Remember the tiny
+    // amount of player state that must survive the world swap.
+    const heldKeys = seamless ? new Set(this.keys) : null;
+    const heldTouch = seamless ? { ...this.touchMove } : null;
+    const heldControl = this.controlActive;
+    const heldVitals = seamless
+      ? {
+          hp: this.self.hp,
+          sanity: this.self.sanity,
+          battery: this.self.battery,
+          flash: this.self.flash,
+          wantFlash: this.self.wantFlash,
+          inv: { ...this.self.inv },
+          stamina: this.local.stamina,
+          exhausted: this.local.exhausted,
+          energyBoost: this.local.energyBoost,
+          crouch: this.local.crouch,
+          yaw: this.local.yaw,
+          pitch: this.local.pitch,
+          y: this.local.y,
+          vy: this.local.vy,
+          grounded: this.local.grounded,
+        }
+      : null;
     const map = message.map;
     const info = message.info ?? LEVELS[message.level] ?? LEVELS[0];
     this.map = map;
@@ -791,12 +909,19 @@ export class Game {
     this.tasks = (message.tasks ?? []).map((task) => ({ ...task, done: Boolean(task.done) }));
     this.slides = (message.slides ?? []).map((slide) => ({ ...slide }));
     this.slideVotes = { ...(message.slideVotes ?? {}) };
-    this.sideDoors = (message.map?.sideDoors ?? []).map((door) => ({ ...door, opened: false }));
+    this.sideDoors = (message.map?.sideDoors ?? []).map((door) => ({
+      ...door,
+      opened: Boolean(door.opened),
+      state: door.state ?? (door.opened ? 'open' : 'closed'),
+      progress: door.progress ?? (door.opened ? 1 : 0),
+    }));
     this.escapeObstacles = (message.map?.escapeObstacles ?? []).map((obstacle) => ({ ...obstacle }));
     this.entryMarker = message.entry ?? null;
     this.spectateTarget = null;
     const spawns = message.spawns ?? {};
     const spawn = spawns[this.selfId] ?? map.start;
+    this.self.gravityFlipped = Boolean(spawn.gravityFlipped);
+    this.self.redTrap = Boolean(info.redTrap);
     this.clearLevel();
     this.explored = new Uint8Array(map.size * map.size);
     this.minimapCell = '';
@@ -846,11 +971,87 @@ export class Game {
     this.touchMove.strafe = 0;
     this.stateTimer = 0;
     this.mode = 'playing';
-    if (message.level > 0) this.audio.levelDown();
+    this._applyGravityView();
+    if (seamless) {
+      this.controlActive = heldControl;
+      this.keys.clear();
+      for (const key of heldKeys ?? []) this.keys.add(key);
+      this.touchMove.forward = heldTouch?.forward ?? 0;
+      this.touchMove.strafe = heldTouch?.strafe ?? 0;
+      this.self.hp = heldVitals.hp;
+      this.self.sanity = heldVitals.sanity;
+      this.self.battery = heldVitals.battery;
+      this.self.flash = heldVitals.flash;
+      this.self.wantFlash = heldVitals.wantFlash;
+      this.self.inv = heldVitals.inv;
+      this.local.stamina = heldVitals.stamina;
+      this.local.exhausted = heldVitals.exhausted;
+      this.local.energyBoost = heldVitals.energyBoost;
+      this.local.crouch = heldVitals.crouch;
+      this.local.y = heldVitals.y;
+      this.local.vy = heldVitals.vy;
+      this.local.grounded = heldVitals.grounded;
+      if (options.preserveHeading) {
+        this.local.yaw = heldVitals.yaw;
+        this.local.pitch = heldVitals.pitch;
+      }
+    } else if (message.level > 0) {
+      this.audio.levelDown();
+    }
     this._updateCamera(0.016);
     this._updateMinimap(1);
     this._hudHint = null;
+    this._scheduleSeamPrefetch(message.worldSeed);
     this.forceState();
+    if (this.voxel && this.devCollision) this.voxel.setDebugCollisions(true);
+  }
+
+  // v1.24: prepare hidden-seam destinations (and always the red room) while
+  // the player is safely walking around the current level. One small map per
+  // idle slice; this removes map generation / texture decoding from the
+  // crossing frame. The WebGL world object itself is swapped synchronously in
+  // loadLevel() without a title card, pause menu or pointer-lock release.
+  _scheduleSeamPrefetch(worldSeed) {
+    if (!Number.isInteger(worldSeed)) return;
+    if (this._prefetchSeed !== worldSeed) {
+      this._prefetchSeed = worldSeed;
+      this.prefetchedMaps.clear();
+      this._prefetchQueue = [];
+      if (this._prefetchTimer) window.clearTimeout(this._prefetchTimer);
+      this._prefetchTimer = 0;
+    }
+    const wanted = new Set([14, 21, 22]);
+    for (const portal of this.map?.portals ?? []) {
+      if (Number.isInteger(portal.targetLevel)) wanted.add(portal.targetLevel);
+    }
+    for (const levelIndex of wanted) {
+      if (levelIndex === this.level) continue;
+      if (this.prefetchedMaps.has(levelIndex) || this._prefetchQueue.includes(levelIndex)) continue;
+      this._prefetchQueue.push(levelIndex);
+    }
+    if (!this._prefetchTimer && this._prefetchQueue.length) {
+      this._prefetchTimer = window.setTimeout(() => this._runSeamPrefetch(), 100);
+    }
+  }
+
+  _runSeamPrefetch() {
+    this._prefetchTimer = 0;
+    if (!this._prefetchSeed || !this._prefetchQueue?.length) return;
+    const levelIndex = this._prefetchQueue.find((index) => !this.prefetchedMaps.has(index));
+    if (levelIndex === undefined) return;
+    try {
+      const info = LEVELS[levelIndex];
+      if (info) {
+        // Warm the theme texture cache (especially redroom) before rendering.
+        getThemeTextures(info.theme);
+        this.prefetchedMaps.set(levelIndex, generateMap(this._prefetchSeed, levelIndex));
+      }
+    } catch {
+      // Prefetch is an optimisation only; entry still works if it fails.
+    }
+    if (this._prefetchQueue.some((index) => !this.prefetchedMaps.has(index))) {
+      this._prefetchTimer = window.setTimeout(() => this._runSeamPrefetch(), 120);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1025,10 +1226,27 @@ export class Game {
       let changed = false;
       for (const incoming of message.sideDoors) {
         const door = this.sideDoors?.find((entry) => entry.id === incoming.id);
-        if (door && incoming.opened && !door.opened) {
-          door.opened = true;
-          if (this.map?.grid?.[door.cellZ]) this.map.grid[door.cellZ][door.cellX] = 0;
+        if (!door) continue;
+        const wasOpened = Boolean(door.opened);
+        const nextOpened = Boolean(incoming.opened);
+        const nextState = incoming.state ?? (nextOpened ? 'open' : 'closed');
+        const nextProgress = incoming.progress ?? (nextOpened ? 1 : 0);
+        // Server progress is the authoritative anchor. Re-sync on state changes
+        // or large drift, but let the local leaf animation run smoothly between
+        // the 20 Hz snapshots.
+        if (door.state !== nextState || Math.abs((door.progress ?? 0) - nextProgress) > 0.25) {
+          door.progress = nextProgress;
+        }
+        door.state = nextState;
+        if ('locked' in incoming) door.locked = Boolean(incoming.locked);
+        if (nextOpened !== wasOpened) {
+          door.opened = nextOpened;
+          if (this.map?.grid?.[door.cellZ]) {
+            this.map.grid[door.cellZ][door.cellX] = nextOpened ? 0 : 1;
+          }
           changed = true;
+        } else {
+          door.opened = nextOpened;
         }
       }
       if (changed && this.voxel) this.voxel.levelKey = '';
@@ -1070,6 +1288,24 @@ export class Game {
     this.self.sanity = message.sanity;
     this.self.battery = message.battery;
     this.self.inv = { ...message.inv };
+    this.self.windowBack = Number(message.windowBack) || 0;
+    if (message.gravityFlipped !== undefined) this.self.gravityFlipped = Boolean(message.gravityFlipped);
+    if (message.redTrap !== undefined) this.self.redTrap = Boolean(message.redTrap);
+    // Same-level portals are server-authoritative jumps of several metres.
+    // Snap the local camera when the correction is larger than any normal
+    // movement frame; sub-metre network corrections keep interpolating.
+    if (Number.isFinite(message.x) && Number.isFinite(message.z)) {
+      const jump = Math.hypot(message.x - this.local.x, message.z - this.local.z);
+      if (jump > 2.5) {
+        this.local.x = message.x;
+        this.local.z = message.z;
+        this._oldX = message.x;
+        this._oldZ = message.z;
+        if (Number.isFinite(message.yaw)) this.local.yaw = message.yaw;
+        if (Number.isFinite(message.pitch)) this.local.pitch = clamp(message.pitch, -1.22, 1.22);
+        this._revealAround(this.local.x, this.local.z);
+      }
+    }
     const alive = message.alive && !this.dead;
     this.self.alive = alive;
     this.self.flash = Boolean(message.flash);
@@ -1079,6 +1315,7 @@ export class Game {
       this.self.flash = false;
     }
     if (this.self.wantFlash && this.self.battery > 0) this.self.flash = true;
+    this._applyGravityView();
     this._hudHint = null;
   }
 
@@ -1087,6 +1324,9 @@ export class Game {
     this.self.alive = false;
     this.self.wantFlash = false;
     this.self.flash = false;
+    this._applyGravityView();
+    this.phantoms.clear();
+    this.glitchLevel = 0;
     this.keys.clear();
     this.touchMove.forward = 0;
     this.touchMove.strafe = 0;
@@ -1193,13 +1433,29 @@ export class Game {
 
   _nearbySideDoor() {
     let closest = null;
-    let best = PLAYER.INTERACT_RANGE + 0.6;
+    let bestScore = -Infinity;
+    const forwardX = Math.sin(this.local.yaw ?? 0);
+    const forwardZ = Math.cos(this.local.yaw ?? 0);
     for (const door of this.sideDoors ?? []) {
-      if (door.opened) continue;
-      const panelZ = door.z - (door.wallZ || 0) * 1.992;
-      const distance = Math.hypot(door.x - this.local.x, panelZ - this.local.z);
-      if (distance <= best) {
-        best = distance;
+      if (door.state === 'opening' || door.state === 'closing') continue;
+      const panelX = Number.isFinite(door.panelX)
+        ? door.panelX
+        : door.x - (door.wallX || 0) * 1.992;
+      const panelZ = Number.isFinite(door.panelZ)
+        ? door.panelZ
+        : door.z - (door.wallZ || 0) * 1.992;
+      const dx = panelX - this.local.x;
+      const dz = panelZ - this.local.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > PLAYER.INTERACT_RANGE + 0.6) continue;
+      // Opposite doors face each other across the one-cell hotel corridor.
+      // Nearest-panel-only would offer the door behind the player; require the
+      // panel to be ahead and prefer the one the crosshair is pointing at.
+      const facing = distance > 0.001 ? (dx * forwardX + dz * forwardZ) / distance : 1;
+      if (facing < 0.15) continue;
+      const score = facing * 1.8 - distance * 0.25;
+      if (score > bestScore) {
+        bestScore = score;
         closest = door;
       }
     }
@@ -1216,6 +1472,10 @@ export class Game {
     this.local.swing = 0.32;
     const task = this._nearbyTask();
     if (task) {
+      if (task.locked) {
+        this.callbacks.onToast?.(task.lockReason ?? '还缺少条件', 'warn');
+        return;
+      }
       if (task.puzzle) {
         this.callbacks.onPuzzle?.(task);
         return;
@@ -1237,9 +1497,12 @@ export class Game {
       this.callbacks.send?.({ t: 'slide', slideId: slide.id });
       return;
     }
-    if (this.escapeRun || this.sideDoors?.some((door) => !door.opened)) {
-      if (this._nearbySideDoor()) {
-        this.callbacks.send?.({ t: 'interact' });
+    if (this.sideDoors?.length) {
+      const sideDoor = this._nearbySideDoor();
+      if (sideDoor) {
+        // Send the aimed door id; the server verifies reach. This prevents two
+        // opposite room doors from opening the wrong room in a narrow hall.
+        this.callbacks.send?.({ t: 'interact', doorId: sideDoor.id });
         return;
       }
     }
@@ -1271,8 +1534,8 @@ export class Game {
         key: 'E',
         verb: info.verb ?? '互动',
         name: info.name ?? '目标装置',
-        detail: info.detail ?? '团队目标',
-        locked: false,
+        detail: task.locked ? (task.lockReason ?? info.detail ?? '还缺少条件') : (info.detail ?? '团队目标'),
+        locked: Boolean(task.locked),
       };
     }
     const item = this._nearbyItem();
@@ -1309,19 +1572,47 @@ export class Game {
     }
     const sideDoor = this._nearbySideDoor();
     if (sideDoor) {
+      if (sideDoor.locked) {
+        return {
+          key: 'E',
+          verb: '被挂锁锁住',
+          name: sideDoor.label ?? '房门',
+          detail: sideDoor.lockMessage ?? '先抽完大堂 6 个邮箱拼出 LOOK UP，再到门边输入天花板给出的门码',
+          locked: true,
+        };
+      }
+      const labeled = Boolean(sideDoor.label);
       return {
         key: 'E',
-        verb: sideDoor.marked ? '推开画叉的门' : '打开侧门',
-        name: sideDoor.marked ? '红叉门 · 里面有东西在笑' : '走廊侧门',
-        detail: sideDoor.marked ? '门后全是笑魇——现在后悔还来得及' : '一间空的储物室，或者别的什么',
+        verb: sideDoor.opened
+          ? '关上门'
+          : (sideDoor.marked ? '推开画叉的门' : (labeled ? '推开房门' : '打开侧门')),
+        name: sideDoor.marked ? '红叉门 · 里面有东西在笑' : (sideDoor.label ?? '走廊侧门'),
+        detail: sideDoor.opened
+          ? '门已打开 · 再按 E 可关上，挡住实体视线与追击'
+          : (sideDoor.marked
+            ? '门后全是笑魇——现在后悔还来得及'
+            : (sideDoor.hint ?? '一间空的储物室，或者别的什么')),
         locked: false,
       };
     }
     if (this._nearExit()) {
       const exitKind = this.levelInfo?.exitKind ?? 'door';
-      const exitVerb = exitKind === 'elevator' ? '进入撤离电梯' : exitKind === 'pipe' ? '钻入排水管道' : '推开撤离门';
-      const exitNoun = exitKind === 'elevator' ? '电梯' : exitKind === 'pipe' ? '排水管道' : '撤离门';
-      const exitNext = exitKind === 'elevator' ? '下一层 · 楼层指示灯已亮' : exitKind === 'pipe' ? '下一层 · 管道里传来水声' : '下一层 · 门后是楼梯间';
+      const exitVerb = exitKind === 'elevator'
+        ? '进入撤离电梯'
+        : exitKind === 'pipe'
+          ? '钻入排水管道'
+          : exitKind === 'slide'
+            ? '滑入彩色滑梯'
+            : '推开撤离门';
+      const exitNoun = exitKind === 'elevator' ? '电梯' : exitKind === 'pipe' ? '排水管道' : exitKind === 'slide' ? '滑梯' : '撤离门';
+      const exitNext = exitKind === 'elevator'
+        ? '下一层 · 楼层指示灯已亮'
+        : exitKind === 'pipe'
+          ? '下一层 · 管道里传来水声'
+          : exitKind === 'slide'
+            ? '下一层 · 滑梯尽头是 Poolrooms 的水声'
+            : '下一层 · 门后是楼梯间';
       if (this.objectives.powered) {
         return {
           key: 'E',
@@ -1360,6 +1651,7 @@ export class Game {
     } else {
       for (const task of this.tasks ?? []) {
         if (task.done) continue;
+        if (task.locked) continue;
         const info = TASK_INFO[task.type] ?? {};
         candidates.push({
           x: task.x,
@@ -1375,6 +1667,21 @@ export class Game {
         }
         if (item.type === 'keycard' && this.objectives.needKeycard && !this.objectives.hasKeycard) {
           candidates.push({ x: item.x, z: item.z, label: '门禁卡', color: ITEM_INFO.keycard.color, kind: 'item' });
+        }
+        if (item.type === 'crt' && (this.objectives.tvs ?? 0) < (this.objectives.needTvs ?? 0)) {
+          candidates.push({ x: item.x, z: item.z, label: 'CRT 电视机', color: ITEM_INFO.crt.color, kind: 'item' });
+        }
+        if (item.type === 'ladder_part' && (this.objectives.ladderParts ?? 0) < (this.objectives.needLadderParts ?? 0)) {
+          candidates.push({ x: item.x, z: item.z, label: '梯子零件', color: ITEM_INFO.ladder_part.color, kind: 'item' });
+        }
+        if (item.type === 'elevator_key' && (this.objectives.elevatorKeys ?? 0) < (this.objectives.needElevatorKeys ?? 0)) {
+          candidates.push({ x: item.x, z: item.z, label: '电梯钥匙', color: ITEM_INFO.elevator_key.color, kind: 'item' });
+        }
+        if (item.type === 'moth_jelly' && (this.objectives.mothJellies ?? 0) < (this.objectives.needMothJellies ?? 0)) {
+          candidates.push({ x: item.x, z: item.z, label: '飞蛾果冻', color: ITEM_INFO.moth_jelly.color, kind: 'item' });
+        }
+        if (item.type === 'vhs' && (this.objectives.vhsTapes ?? 0) < (this.objectives.needVhsTapes ?? 0)) {
+          candidates.push({ x: item.x, z: item.z, label: '录像带', color: ITEM_INFO.vhs.color, kind: 'item' });
         }
       }
       if (!candidates.length) {
@@ -1436,6 +1743,11 @@ export class Game {
       hostId: this.hostId,
       huntLevel: this.huntLevel,
       huntCount: this.huntCount,
+      glitchLevel: this.glitchLevel,
+      phantomCount: this.phantoms?.size ?? 0,
+      windowBack: this.self.windowBack ?? 0,
+      gravityFlipped: Boolean(this.self.gravityFlipped),
+      redTrap: Boolean(this.self.redTrap),
       exhausted: this.local.exhausted,
       spectating: Boolean(this.spectateTarget) && (!this.self.alive || this.dead),
       sanityLow: !this.spectateTarget && this.self.sanity < 35,
@@ -1469,27 +1781,45 @@ export class Game {
   // ---------------------------------------------------------------------------
 
   frame(dt) {
-    const clamped = clamp(dt, 0, 0.06);
-    this.time += clamped;
-    if (this.mode === 'boot' || !this.map || !this.textures || !this.view) return;
-    if (this.mode === 'playing') {
-      this.attractTime += clamped;
-      this.updateLocal(clamped);
-    } else if (this.mode === 'attract' || this.mode === 'loading') {
-      this.attractTime += clamped;
+    const elapsed = clamp(dt, 0, 0.4);
+    if (this.mode === 'boot' || !this.map || !this.textures || !this.view) {
+      this.time += elapsed;
+      return;
     }
-    this._updateLampFrame();
-    if (this.mode === 'playing') this._updateParticles(clamped);
     if (this.mode === 'playing') {
+      // v1.27: a zero-sanity glitch or a slow GPU can drop render cadence below
+      // 16 fps. The old 60ms frame clamp made game time run slower than wall
+      // time, so a held sprint looked like a walk. Consume the real frame in
+      // short simulation steps, then render once. Input, camera and network
+      // interpolation still run at real time.
+      let remaining = elapsed;
+      let steps = 0;
+      while (remaining > 0.00001 && steps < 8) {
+        const step = Math.min(remaining, 0.06);
+        this.time += step;
+        this.attractTime += step;
+        this.updateLocal(step);
+        this._updateParticles(step);
+        this._updateThreat(step);
+        this._updatePhantoms(step);
+        remaining -= step;
+        steps += 1;
+      }
+      this._updateLampFrame();
       this._updateNetworkMotion(performance.now());
-      this._updateCamera(clamped);
-      this._updateMinimap(clamped);
-      this._updateThreat(clamped);
+      this._updateCamera(elapsed);
+      this._updateMinimap(elapsed);
     } else if (this.mode === 'attract' || this.mode === 'loading') {
-      this._updateAttractCamera(clamped);
-      this.audio.update(clamped, { threat: 0, sanity: 100 });
+      this.time += elapsed;
+      this.attractTime += elapsed;
+      this._updateLampFrame();
+      this._updateAttractCamera(elapsed);
+      this.audio.update(elapsed, { threat: 0, sanity: 100 });
+    } else {
+      this.time += elapsed;
+      this._updateLampFrame();
     }
-    this._renderScene(clamped);
+    this._renderScene(elapsed);
   }
 
   _isBeingChased() {
@@ -1530,6 +1860,12 @@ export class Game {
     if (inputLength > 1) {
       forward /= inputLength;
       strafe /= inputLength;
+    }
+    // The canvas is rotated 180° in the mirror room, so the controls are
+    // rotated with it; otherwise W would walk toward the bottom of the screen.
+    if (this.self.gravityFlipped) {
+      forward = -forward;
+      strafe = -strafe;
     }
     const movingInput = Math.abs(forward) + Math.abs(strafe) > 0.05;
     const wantsCrouch = alive && this.controlActive && (this.isTouch ? this.touchState.crouch : this.keys.has('KeyC'));
@@ -1646,6 +1982,12 @@ export class Game {
       }
     }
 
+    // A generated infinite-corridor pair is a pure translation. Move locally
+    // the instant the body enters its floor-filling trigger, then let the
+    // server validate the same departure. Waiting for the server's next tick
+    // plus RTT made an online crossing look like a network hitch.
+    if (alive && this.controlActive) this._predictLocalLoopPortal();
+
     // v1.13.2: walking on a normal floor carries a small chance to drop the
     // WHOLE party into a dangerous special layer (Level ! or Red Room). The
     // server rate-limits and picks the destination; the client only reports
@@ -1672,6 +2014,35 @@ export class Game {
         this._revealAround(local.x, local.z);
       }
     }
+  }
+
+  _predictLocalLoopPortal() {
+    const now = performance.now();
+    if (!this.map || now < (this.local.portalPredictUntil ?? 0)) return false;
+    if (this.dead || !this.self.alive || this.spectateTarget) return false;
+    const locales = this.map.portals ?? [];
+    const portal = locales.find((entry) =>
+      entry.kind === 'loop'
+      && entry.targetPortal
+      && !Number.isInteger(entry.targetLevel)
+      && !entry.gravity
+      && portalContains(entry, this.local.x, this.local.z));
+    if (!portal) return false;
+    const target = locales.find((entry) => entry.id === portal.targetPortal);
+    if (!target) return false;
+    this.local.x = target.arriveX;
+    this.local.z = target.arriveZ;
+    if (!portal.preserveHeading) {
+      this.local.yaw = target.arriveYaw ?? ((target.yaw + Math.PI) % TAU);
+    }
+    const t = performance.now();
+    this.local.portalPredictUntil = t + 420;
+    this.lastPortalPrediction = { portalId: portal.id, targetPortalId: target.id, at: t };
+    this.callbacks.send?.({ t: 'portal', level: this.level, portalId: portal.id });
+    // portal must reach the server before this post-departure state packet.
+    this.forceState();
+    this._hudHint = null;
+    return true;
   }
 
   _updateCamera(dt) {
@@ -1769,6 +2140,75 @@ export class Game {
       // would make the spectator hear low-sanity whispers and pulses forever.
       sanity: !observing ? this.self.sanity : 100,
     });
+  }
+
+  // v1.22: strange monsters that exist only for this client. They are a
+  // perceptual effect of low sanity, never part of the room simulation, so
+  // other players and the save file are unaffected.
+  _spawnPhantom(sanity = 100) {
+    if (!this.map) return;
+    const size = this.map.size;
+    const grid = this.map.grid;
+    const zero = sanity <= 0.01;
+    const pool = zero
+      ? ['window', 'watcher', 'hound', 'smiler', 'faceling', 'skinstealer', 'partygoer', 'bacteria', 'scratcher', 'deathmoth', 'wretch', 'clump']
+      : ['window', 'watcher', 'hound', 'smiler', 'faceling', 'skinstealer', 'partygoer', 'bacteria', 'scratcher', 'deathmoth', 'wretch'];
+    const type = pool[Math.floor(Math.random() * pool.length)];
+    const baseYaw = this.local.yaw;
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      const spread = zero ? (attempt === 0 ? 0.25 : Math.PI) : attempt < 3 ? 0.55 : 1.05;
+      const angle = baseYaw + (attempt === 0 && zero ? 0 : (Math.random() * 2 - 1) * spread);
+      const distance = 4.2 + Math.random() * 5.8;
+      const x = this.local.x + Math.sin(angle) * distance;
+      const z = this.local.z + Math.cos(angle) * distance;
+      const cell = worldToCell(x, z, size);
+      if (grid[cell.z]?.[cell.x] !== 0) continue;
+      if (!hasLineOfSight(grid, this.local.x, this.local.z, x, z)) continue;
+      const id = `phantom-${this.phantomSerial += 1}`;
+      const life = zero ? 0.8 + Math.random() * 0.8 : 0.8 + Math.random() * 1.1;
+      this.phantoms.set(id, {
+        id,
+        type,
+        x,
+        z,
+        yaw: angle + Math.PI,
+        life,
+        maxLife: life,
+        phase: Math.random() * TAU,
+        mode: 'chase',
+        phantom: true,
+      });
+      return;
+    }
+  }
+
+  _updatePhantoms(dt) {
+    const observing = this.mode !== 'playing' || this.dead || !this.self.alive || Boolean(this.spectateTarget);
+    const sanity = Math.max(0, Math.min(100, Number(this.self.sanity) || 0));
+    if (observing || sanity >= 50) {
+      if (this.phantoms.size) this.phantoms.clear();
+      this.phantomSpawnTimer = 0;
+      this.glitchLevel = 0;
+      return;
+    }
+    const zero = sanity <= 0.01;
+    // Below 50 the screen starts to tear; at zero the distortion is constant.
+    this.glitchLevel = zero ? 1 : 0.16 + ((50 - sanity) / 50) * 0.74;
+    for (const [id, phantom] of this.phantoms) {
+      phantom.life -= dt;
+      if (phantom.life <= 0) this.phantoms.delete(id);
+    }
+    const maxPhantoms = zero ? 3 : 1;
+    this.phantomSpawnTimer -= dt;
+    const interval = zero ? 0.2 : 1.7 + (sanity / 50) * 2.2;
+    if (this.phantomSpawnTimer <= 0 && this.phantoms.size < maxPhantoms) {
+      this._spawnPhantom(sanity);
+      this.phantomSpawnTimer = interval * (0.75 + Math.random() * 0.5);
+    }
+    if (zero && this.phantoms.size === 0) {
+      this._spawnPhantom(0);
+      this.phantomSpawnTimer = 0.18;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2236,18 +2676,7 @@ export class Game {
           phase: monster.phase,
         });
       } else {
-        const fallbackSizes = {
-          faceling: [2.05, 0.94],
-          partygoer: [2.45, 0.86],
-          skinstealer: [2.2, 0.9],
-          bacteria: [2.4, 0.95],
-          clump: [1.9, 1.65],
-          watcher: [2.35, 0.95],
-          scratcher: [1.55, 1.55],
-          deathmoth: [1.9, 1.6],
-          wretch: [2.2, 0.95],
-        };
-        const [height, width] = fallbackSizes[monster.type] ?? [2.0, 0.95];
+        const [height, width] = MONSTER_SPRITE_SIZES[monster.type] ?? [2.0, 0.95];
         addSprite(target.x, target.z, getSpriteTexture(monster.type), height, width, 0, {
           bias: 0,
           kind: monster.type,
@@ -2262,6 +2691,19 @@ export class Game {
         kind: 'horde',
         chasing: hordeChasing,
         phase: 0.7,
+      });
+    }
+    // v1.22: low-sanity phantoms drawn only on this client. They are added
+    // after the real monsters so they inherit the same occlusion and lighting
+    // and cannot be distinguished by depth sorting alone.
+    for (const phantom of this.phantoms.values()) {
+      const [height, width] = MONSTER_SPRITE_SIZES[phantom.type] ?? [2.0, 0.95];
+      addSprite(phantom.x, phantom.z, getSpriteTexture(phantom.type), height, width, 0, {
+        bias: 0,
+        kind: phantom.type,
+        chasing: true,
+        phase: phantom.phase,
+        phantom: true,
       });
     }
     for (const remote of this.remoteMeshes.values()) {
@@ -2325,6 +2767,10 @@ export class Game {
         bobWorld = Math.abs(Math.sin(time * 11 + sprite.phase)) * 0.045;
         screenX += Math.sin(time * 29 + sprite.phase) * focal * 0.0016;
       }
+      if (sprite.phantom) {
+        screenX += Math.sin(time * 31 + sprite.phase) * focal * 0.0026;
+        bobWorld += Math.sin(time * 9 + sprite.phase) * 0.04;
+      }
       const heightPx = (focal * sprite.worldH) / depth;
       const widthPx = heightPx * (tw / th) * sprite.widthScale;
       if (widthPx < 0.5 || heightPx < 0.5) continue;
@@ -2359,6 +2805,7 @@ export class Game {
         if (tx < 0) tx = 0;
         else if (tx >= tw) tx = tw - 1;
         for (let y = y0; y <= y1; y += 1) {
+          if (sprite.phantom && (y + Math.floor(time * 24 + sprite.phase)) % 5 === 0) continue;
           let ty = Math.floor(((y + 0.5 - top) / heightPx) * th);
           if (ty < 0) ty = 0;
           else if (ty >= th) ty = th - 1;
@@ -2440,7 +2887,7 @@ export class Game {
     if (!this.map) return;
     const size = this.map.size;
     const cell = worldToCell(x, z, size);
-    const radius = 3;
+    const radius = this.levelInfo?.lidarReveal ?? 3;
     for (let dz = -radius; dz <= radius; dz += 1) {
       for (let dx = -radius; dx <= radius; dx += 1) {
         if (dx * dx + dz * dz > radius * radius + 1) continue;
@@ -2641,6 +3088,58 @@ export class Game {
       ctx.beginPath();
       ctx.arc(p.x, p.y, monster.mode === 'chase' ? 4.2 : 3, 0, TAU);
       ctx.fill();
+    }
+
+    if (this.devCollision) {
+      // Canvas fallback: the in-world collision boxes are WebGL-only, so the
+      // radar carries the same developer information for portals/entities.
+      for (const portal of map.portals ?? []) {
+        ctx.strokeStyle = '#ffd24a';
+        ctx.fillStyle = 'rgba(255, 210, 74, 0.2)';
+        ctx.lineWidth = 1.3;
+        if (portal.trigger) {
+          const corners = [
+            [portal.trigger.x0, portal.trigger.z0],
+            [portal.trigger.x1, portal.trigger.z0],
+            [portal.trigger.x1, portal.trigger.z1],
+            [portal.trigger.x0, portal.trigger.z1],
+          ];
+          ctx.beginPath();
+          corners.forEach(([x, z], index) => {
+            const p = toScreen(x, z);
+            if (index === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          const center = portalCenter(portal);
+          const p = clampToRadar(toScreen(center.x, center.z), 7);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(2.6, portal.radius * ppm), 0, TAU);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      for (const remote of this.remoteMeshes.values()) {
+        if (!remote.target.alive) continue;
+        const p = clampToRadar(toScreen(remote.target.x, remote.target.z), 7);
+        ctx.strokeStyle = '#b4ff7e';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(2.8, PLAYER.RADIUS * ppm), 0, TAU);
+        ctx.stroke();
+      }
+      for (const monster of this.monsterMeshes.values()) {
+        if (monster.hidden) continue;
+        const p = clampToRadar(toScreen(monster.target.x, monster.target.z), 7);
+        ctx.strokeStyle = '#ff6957';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 5, 0, TAU);
+        ctx.stroke();
+      }
     }
 
     ctx.save();

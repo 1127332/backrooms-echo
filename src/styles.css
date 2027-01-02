@@ -6334,6 +6334,110 @@ body.is-hunted .hunt-layer { opacity: 1; animation: hunt-pulse 1.05s ease-in-out
 @keyframes hunt-dot {
   50% { opacity: .25; transform: scale(.75); }
 }
+.glitch-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .055) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(255, 0, 80, .035) 0 2px, transparent 2px 7px);
+  transition: opacity .15s linear;
+}
+.glitch-layer::before,
+.glitch-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.glitch-layer::before {
+  background: linear-gradient(90deg, rgba(255, 40, 90, .26), transparent 18%, rgba(60, 255, 255, .2) 42%, transparent 62%, rgba(255, 60, 60, .18));
+  clip-path: polygon(0 9%, 100% 9%, 100% 15%, 0 15%, 0 40%, 100% 40%, 100% 45%, 0 45%, 0 67%, 100% 67%, 100% 74%, 0 74%, 0 91%, 100% 91%, 100% 95%, 0 95%);
+}
+.glitch-layer::after {
+  background: repeating-linear-gradient(0deg, transparent 0 11px, rgba(255, 255, 255, .16) 11px 12px, transparent 12px 23px);
+}
+body.is-glitching .glitch-layer {
+  opacity: calc(.32 + .45 * var(--glitch, .5));
+  animation: glitch-flicker .32s steps(2, end) infinite;
+}
+body.is-glitching .glitch-layer::before {
+  opacity: .72;
+  animation: glitch-slice 1.1s steps(2, end) infinite;
+}
+body.is-glitching .glitch-layer::after {
+  opacity: .5;
+  animation: glitch-scan .55s linear infinite;
+}
+body.is-glitch-zero .glitch-layer {
+  opacity: .94;
+  animation-duration: .17s;
+}
+body.is-glitch-zero .glitch-layer::before {
+  opacity: 1;
+  animation-duration: .42s;
+}
+body.is-glitch-zero #game-canvas {
+  animation: glitch-canvas .16s steps(2, end) infinite;
+}
+/* v1.27: WebGL keeps the low-sanity scanline/colour veil, but uses normal
+   compositing and a static layer. Full-screen mix-blend-mode plus animated
+   pseudo-elements were dropping zero-sanity render cadence hard enough to
+   trigger the old short-frame slow motion. Canvas 2D keeps the original FX. */
+body.is-webgl.is-glitching .glitch-layer,
+body.is-webgl.is-glitching .glitch-layer::before,
+body.is-webgl.is-glitching .glitch-layer::after {
+  mix-blend-mode: normal;
+  animation: none;
+}
+body.is-webgl.is-glitch-zero #game-canvas {
+  animation: none;
+}
+.window-warning {
+  position: fixed;
+  left: 50%;
+  bottom: 112px;
+  z-index: 67;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 15px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(233, 190, 107, .55);
+  border-radius: 3px;
+  background: rgba(27, 20, 10, .82);
+  color: #ffe6ad;
+  font-size: .76rem;
+  letter-spacing: .04em;
+  box-shadow: 0 0 26px rgba(180, 130, 40, .28);
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+@keyframes glitch-flicker {
+  0%, 100% { filter: brightness(1); transform: translate(0, 0); }
+  33% { filter: brightness(1.35) contrast(1.14); transform: translate(-2px, 1px); }
+  66% { filter: brightness(.82); transform: translate(2px, -1px); }
+}
+@keyframes glitch-slice {
+  0% { transform: translateX(-6%); }
+  50% { transform: translateX(5%); }
+  100% { transform: translateX(-3%); }
+}
+@keyframes glitch-scan {
+  from { background-position: 0 0; }
+  to { background-position: 0 46px; }
+}
+@keyframes glitch-canvas {
+  0%, 100% { transform: translate(0, 0) scale(1.002); }
+  33% { transform: translate(-1.5px, 1px) scale(1.004); }
+  66% { transform: translate(1px, -1.5px) scale(1.002); }
+}
 @keyframes alarm-beacon {
   0% { filter: brightness(1.15); }
   50% { filter: brightness(.65); }
@@ -6469,3 +6573,271 @@ body.is-hunted .hunt-layer { opacity: 1; animation: hunt-pulse 1.05s ease-in-out
 .server-test-result { margin: .25rem 0 0; min-height: 1em; opacity: .85; }
 .server-test-result.is-ok { color: #91e8b5; }
 .server-test-result.is-error { color: #ff9b84; }
+
+.dev-collision-row {
+  display: none;
+  width: fit-content;
+}
+.dev-dock[data-on='true'] .dev-collision-row {
+  display: inline-flex;
+}
+.dev-collision-row small {
+  opacity: .66;
+  font-size: .64rem;
+}
+body.debug-collisions .minimap-caption::after {
+  content: ' · COLLISION';
+  color: #ffd24a;
+}
+
+/* v1.23 · spatial portals, red-room trap and M.E.G. documents */
+.red-room-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 57;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 48%, transparent 24%, rgba(122, 0, 0, .32) 68%, rgba(38, 0, 0, .84) 100%),
+    repeating-linear-gradient(0deg, rgba(255, 62, 40, .035) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 150px 34px rgba(176, 14, 12, .46);
+  transition: opacity .35s ease;
+}
+body.is-red-trap .red-room-layer {
+  opacity: 1;
+  animation: red-room-breathe 3.6s ease-in-out infinite;
+}
+body.is-red-trap #game-canvas {
+  filter: sepia(.28) saturate(1.8) hue-rotate(-25deg) contrast(1.08) brightness(.92);
+}
+@keyframes red-room-breathe {
+  0%, 100% { opacity: .82; box-shadow: inset 0 0 130px 26px rgba(176, 14, 12, .38); }
+  50% { opacity: 1; box-shadow: inset 0 0 180px 52px rgba(220, 20, 16, .58); }
+}
+
+body.is-gravity-flipped #game-canvas {
+  transform: rotate(180deg) scale(1.004);
+  transition: transform .32s cubic-bezier(.2, .8, .2, 1);
+}
+body.is-gravity-flipped.is-glitch-zero #game-canvas {
+  animation-name: glitch-canvas-flipped;
+}
+@keyframes glitch-canvas-flipped {
+  0%, 100% { transform: rotate(180deg) translate(0, 0) scale(1.004); }
+  33% { transform: rotate(180deg) translate(-1.5px, 1px) scale(1.006); }
+  66% { transform: rotate(180deg) translate(1px, -1.5px) scale(1.004); }
+}
+
+.anomaly-banner {
+  position: fixed;
+  top: 58px;
+  right: 22px;
+  z-index: 66;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(360px, calc(100vw - 44px));
+  padding: 8px 15px;
+  border: 1px solid rgba(185, 166, 255, .55);
+  border-radius: 3px;
+  background: rgba(18, 14, 38, .82);
+  color: #ded4ff;
+  font-size: .76rem;
+  letter-spacing: .04em;
+  box-shadow: 0 0 26px rgba(121, 92, 255, .28);
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+.anomaly-banner[hidden] { display: none; }
+.anomaly-banner i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 2px;
+  background: #b9a6ff;
+  box-shadow: 0 0 10px rgba(185, 166, 255, .95);
+  animation: anomaly-pulse 1.4s ease-in-out infinite;
+}
+body.is-red-trap .anomaly-banner {
+  border-color: rgba(255, 104, 86, .62);
+  background: rgba(40, 4, 6, .86);
+  color: #ffc6b9;
+  box-shadow: 0 0 26px rgba(190, 30, 26, .36);
+}
+body.is-red-trap .anomaly-banner i {
+  background: #ff6857;
+  box-shadow: 0 0 10px rgba(255, 104, 87, .95);
+}
+@keyframes anomaly-pulse {
+  50% { opacity: .35; transform: scale(.75) rotate(45deg); }
+}
+
+.meg-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 74;
+  display: none;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 5, 4, .68);
+  backdrop-filter: blur(8px);
+}
+.meg-modal.is-open { display: grid; }
+.meg-card {
+  width: min(640px, 94vw);
+  max-height: 84vh;
+  overflow: auto;
+  padding: 28px 30px 22px;
+  border: 1px solid rgba(224, 192, 123, .5);
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(0deg, rgba(76, 53, 27, .05) 0 1px, transparent 1px 28px),
+    linear-gradient(145deg, #3b2e1d, #21180f 72%);
+  color: #f1e1bb;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, .65), inset 0 0 70px rgba(201, 142, 48, .08);
+}
+.meg-card .eyebrow { color: #d9aa5f; }
+.meg-card h2 {
+  margin: 8px 0 18px;
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  line-height: 1.25;
+  letter-spacing: .02em;
+}
+.meg-body {
+  white-space: pre-wrap;
+  font: 0.95rem/1.9 "Consolas", "Noto Sans SC", "Microsoft YaHei", monospace;
+  color: #e8d5ac;
+}
+.meg-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px dashed rgba(219, 181, 103, .35);
+  font-size: .76rem;
+  color: #b6a27e;
+}
+@media (max-width: 720px) {
+  .anomaly-banner { top: 50px; right: 10px; font-size: .68rem; padding: 6px 10px; }
+  .meg-card { padding: 22px 18px 18px; }
+  .meg-foot { align-items: flex-start; flex-direction: column; }
+}
+
+/* v1.28 Stage A1 · LEVEL 0 pitfalls balance beam */
+.balance-game { display: grid; gap: 14px; justify-items: center; margin: 12px auto 4px; max-width: 460px; }
+.balance-meter {
+  --balance-tilt: 0deg;
+  position: relative;
+  width: min(340px, 74vw);
+  height: 92px;
+  border: 1px solid rgba(143, 211, 255, .24);
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 100%, rgba(143, 211, 255, .12), transparent 62%), rgba(6, 12, 14, .72);
+  overflow: hidden;
+}
+.balance-meter::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border: 9px solid transparent;
+  border-bottom-color: #8fd3ff;
+  transform: translateX(-50%);
+}
+.balance-beam {
+  position: absolute;
+  left: 50%;
+  top: 46px;
+  width: 72%;
+  height: 8px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #b7874e, #f3d58a, #b7874e);
+  box-shadow: 0 0 16px rgba(243, 213, 138, .25);
+  transform: translateX(-50%) rotate(var(--balance-tilt));
+  transform-origin: 50% 50%;
+  transition: transform .16s ease;
+}
+.balance-needle {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 3px;
+  height: 60px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #8fd3ff, transparent);
+  transform: translateX(-50%) rotate(var(--balance-tilt));
+  transform-origin: 50% 100%;
+  transition: transform .16s ease;
+}
+.balance-arrow { color: #ffe2a0; font-family: var(--font-mono, monospace); font-size: 1rem; letter-spacing: .1em; }
+.balance-steps { display: flex; gap: 8px; }
+.balance-step { width: 26px; height: 5px; border-radius: 4px; background: rgba(255,255,255,.13); transition: background .14s ease; }
+.balance-step.is-done { background: #8fd3ff; box-shadow: 0 0 8px rgba(143, 211, 255, .55); }
+.balance-keys { display: flex; gap: 12px; }
+.balance-key {
+  min-width: 124px;
+  padding: 11px 18px;
+  border: 1px solid rgba(143, 211, 255, .45);
+  border-radius: 6px;
+  background: rgba(143, 211, 255, .08);
+  color: #d9f4ff;
+  font: inherit;
+  font-family: var(--font-mono, monospace);
+  cursor: pointer;
+}
+.balance-key:hover, .balance-key:focus-visible { background: rgba(143, 211, 255, .18); outline: none; }
+
+/* v1.30 · LEVEL 1 elevator colour copy */
+.colorcopy-slots { display: flex; justify-content: center; gap: 10px; margin: 8px auto; }
+.colorcopy-slot {
+  width: 52px;
+  height: 52px;
+  border: 2px solid rgba(255,255,255,.16);
+  border-radius: 10px;
+  background: rgba(4, 8, 10, .5);
+}
+.colorcopy-slot.is-filled[data-color="red"], .colorcopy-key[data-color="red"] { background: #b84b3e; border-color: #f39b8f; }
+.colorcopy-slot.is-filled[data-color="blue"], .colorcopy-key[data-color="blue"] { background: #3f7fae; border-color: #9cd6ff; }
+.colorcopy-slot.is-filled[data-color="green"], .colorcopy-key[data-color="green"] { background: #47875a; border-color: #9be8ad; }
+.colorcopy-slot.is-filled[data-color="yellow"], .colorcopy-key[data-color="yellow"] { background: #cfa947; border-color: #fff0a8; }
+.colorcopy-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.colorcopy-key {
+  min-width: 84px;
+  padding: 12px 18px;
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 8px;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.colorcopy-tools { display: flex; justify-content: center; gap: 10px; }
+.colorcopy-tool {
+  padding: 7px 14px;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 5px;
+  background: rgba(255,255,255,.05);
+  color: #c8d3d4;
+  font: inherit;
+  cursor: pointer;
+}
+.password-input {
+  display: block;
+  width: min(360px, 78vw);
+  margin: 14px auto 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(143, 211, 255, .4);
+  border-radius: 6px;
+  background: rgba(4, 10, 12, .7);
+  color: #e5f7ff;
+  font: inherit;
+  font-family: var(--font-mono, monospace);
+  text-align: center;
+  letter-spacing: .08em;
+  outline: none;
+}
+.password-input:focus { border-color: #c5f1ff; box-shadow: 0 0 0 3px rgba(143, 211, 255, .12); }

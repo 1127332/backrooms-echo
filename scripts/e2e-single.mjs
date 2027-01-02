@@ -123,6 +123,41 @@ async function pickup(type, index = 0) {
   console.log(`picked ${type}`, info.item.id);
 }
 
+async function pickupCrt(index = 0, type = 'crt') {
+  const info = await teleportNearItem(type, index);
+  const needsOpen = await page.evaluate((itemId) => {
+    const item = window.__backrooms.state.session.room.items.find((entry) => entry.id === itemId);
+    return Boolean(item?.container && !item.container.opened);
+  }, info.item.id);
+  await page.keyboard.press('e');
+  if (needsOpen) {
+    await page.waitForFunction((itemId) => {
+      const item = window.__backrooms.state.session.room.items.find((entry) => entry.id === itemId);
+      return item?.container?.opened === true;
+    }, info.item.id);
+    await page.keyboard.press('e');
+  }
+  await page.waitForFunction((itemId) => {
+    const room = window.__backrooms.state.session?.room;
+    return room?.items.find((item) => item.id === itemId)?.taken === true;
+  }, info.item.id);
+  console.log('carried objective item', type, info.item.id);
+}
+
+async function pickupDirect(type, index = 0) {
+  const info = await teleportNearItem(type, index);
+  await page.evaluate((itemId) => {
+    const app = window.__backrooms;
+    app.state.session.send({ t: 'openContainer', itemId });
+    app.state.session.send({ t: 'pickup', itemId });
+  }, info.item.id);
+  await page.waitForFunction((itemId) => {
+    const room = window.__backrooms.state.session?.room;
+    return room?.items.find((item) => item.id === itemId)?.taken === true;
+  }, info.item.id);
+  console.log('direct-carried objective item', type, info.item.id);
+}
+
 async function solveTask(index = 0, captureWorld = null, capturePuzzle = null) {
   const info = await page.evaluate(
     (taskIndex) => {
@@ -172,6 +207,26 @@ async function solveTask(index = 0, captureWorld = null, capturePuzzle = null) {
   if (captureWorld) await shot(captureWorld);
   console.log('opening puzzle terminal:', info.type, '·', info.puzzle?.type);
   await page.keyboard.press('e');
+  if (!info.puzzle) {
+    if (info.type === 'keyturn') {
+      for (let i = 0; i < 10; i += 1) {
+        const done = await page.evaluate(
+          (taskId) => window.__backrooms.state.session.room.tasks.find((task) => task.id === taskId)?.done === true,
+          info.id,
+        );
+        if (done) break;
+        await page.waitForTimeout(140);
+        await page.keyboard.press('e');
+      }
+    }
+    await page.waitForFunction(
+      (taskId) => window.__backrooms.state.session.room.tasks.find((task) => task.id === taskId)?.done === true,
+      info.id,
+    );
+    await page.waitForTimeout(450);
+    console.log('completed direct task', info.type);
+    return info;
+  }
   await page.waitForFunction(() => document.getElementById('puzzle-modal')?.classList.contains('is-open'));
   await page.waitForFunction(() => (document.getElementById('puzzle-body')?.children.length ?? 0) > 0);
   if (capturePuzzle) {
@@ -229,6 +284,19 @@ async function solveTask(index = 0, captureWorld = null, capturePuzzle = null) {
     for (const color of puzzle.secret) {
       await page.locator(`#puzzle-body .mm-color[data-color="${color}"]`).click();
     }
+    await page.locator('#puzzle-submit').click();
+  } else if (puzzle.type === 'balance') {
+    for (const key of puzzle.sequence) {
+      await page.locator(`#puzzle-body .balance-key[data-key="${key}"]`).click();
+      await page.waitForTimeout(80);
+    }
+  } else if (puzzle.type === 'colorcopy') {
+    for (const color of puzzle.sequence) {
+      await page.locator(`#puzzle-body .colorcopy-key[data-color="${color}"]`).click();
+      await page.waitForTimeout(80);
+    }
+  } else if (puzzle.type === 'password') {
+    await page.locator('#puzzle-body .password-input').fill(puzzle.answer);
     await page.locator('#puzzle-submit').click();
   } else if (puzzle.type === 'fuses') {
     for (const index of puzzle.solution) await page.locator(`#puzzle-body .fuse-tile[data-fuse="${index}"]`).click();
@@ -342,14 +410,14 @@ try {
   // Preview tabs and help dialog.
   await page.locator('.level-tab[data-level="1"]').click();
   await page.waitForFunction(
-    () => window.__backrooms.game.attractLevel === 1 && document.getElementById('dossier-title').textContent === '废弃仓库',
+    () => window.__backrooms.game.attractLevel === 1 && document.getElementById('dossier-title').textContent === '宜居带',
   );
-  assert.equal(await page.locator('#dossier-title').textContent(), '废弃仓库');
+  assert.equal(await page.locator('#dossier-title').textContent(), '宜居带');
   await page.locator('.level-tab[data-level="2"]').click();
   await page.waitForFunction(
-    () => window.__backrooms.game.attractLevel === 2 && document.getElementById('dossier-title').textContent === '静谧泳池',
+    () => window.__backrooms.game.attractLevel === 2 && document.getElementById('dossier-title').textContent === '管道梦',
   );
-  assert.equal(await page.locator('#dossier-title').textContent(), '静谧泳池');
+  assert.equal(await page.locator('#dossier-title').textContent(), '管道梦');
   await page.locator('.level-tab[data-level="0"]').click();
   await page.waitForFunction(() => window.__backrooms.game.attractLevel === 0);
   await page.locator('#help-btn').click();
@@ -362,10 +430,10 @@ try {
   await page.locator('.level-tab[data-level="5"]').click();
   await page.waitForFunction(() => window.__backrooms.game.attractLevel === 5);
   assert.equal(await page.locator('#dev-start-btn').isVisible(), false, 'dev start stays hidden while developer mode is off');
-  await page.locator('.dev-toggle').click();
+  await page.locator('.dev-dock-head .dev-toggle').click();
   await page.waitForFunction(() => window.__backrooms.state.devMode === true);
   assert.equal(await page.locator('#dev-start-btn').isVisible(), true);
-  assert.match(await page.locator('#dev-start-btn').textContent(), /L5/);
+  assert.match(await page.locator('#dev-start-btn').textContent(), /L7/);
   assert.match(await page.locator('#dev-start-btn').textContent(), /享乐层/);
   await page.locator('#dev-start-btn').click();
   await page.waitForFunction(() => {
@@ -374,7 +442,10 @@ try {
   });
   await page.waitForFunction(() => window.__backrooms.game.controlActive);
   assert.equal(await page.locator('#hud-level-name').textContent(), '享乐层');
-  assert.equal(await page.evaluate(() => window.__backrooms.game.tasks[0]?.puzzle?.type), 'sliding');
+  assert.equal(await page.evaluate(() => window.__backrooms.game.levelInfo?.layout), 'levelfun');
+  assert.equal(await page.evaluate(() => window.__backrooms.game.levelInfo?.exitKind), 'slide');
+  assert.equal(await page.evaluate(() => window.__backrooms.game.tasks.length), 0);
+  assert.equal(await page.evaluate(() => window.__backrooms.game.objectives.powered), true);
   console.log('developer mode started directly at selected level 5');
   await page.evaluate(() => document.exitPointerLock());
   await page.waitForFunction(() => document.getElementById('pause-overlay')?.classList.contains('is-open'));
@@ -391,7 +462,7 @@ try {
   console.log('developer pause selector jumped to Level ! (7)');
   await page.evaluate(() => window.__backrooms.actions.leaveRun());
   await page.waitForFunction(() => window.__backrooms.state.screen === 'landing');
-  await page.locator('.dev-toggle').click();
+  await page.locator('.dev-dock-head .dev-toggle').click();
   await page.waitForFunction(() => window.__backrooms.state.devMode === false);
   assert.equal(await page.locator('#dev-start-btn').isVisible(), false);
   await page.locator('.level-tab[data-level="0"]').click();
@@ -506,7 +577,17 @@ try {
   await page.keyboard.press('f');
   await page.waitForFunction(() => window.__backrooms.game.self.wantFlash === false);
 
-  // The puzzle terminal is a wall-mounted console, at chest/eye height.
+  // v1.28 Stage A1 · official Level 0 flow: four ladder pieces -> build the
+  // ladder -> take the key -> Q/E balance pitfalls -> vent exit.
+  for (let i = 0; i < 4; i += 1) await pickupCrt(0, 'ladder_part');
+  await page.waitForFunction(() => {
+    const room = window.__backrooms.state.session.room;
+    return room.objectives.ladderParts === 4 && room.objectives.needLadderParts === 4;
+  });
+  await page.waitForFunction(() => window.__backrooms.game.tasks.find((task) => task.type === 'ladder')?.locked === false);
+  console.log('collected four ladder pieces');
+
+  // The ladder station is wall-mounted at the first Level 0 corridor branch.
   const mountInfo = await page.evaluate(() => {
     const { game, state } = window.__backrooms;
     const task = state.session.room.tasks.find((entry) => !entry.done);
@@ -524,23 +605,28 @@ try {
     };
   });
   console.log('puzzle terminal wall mount:', JSON.stringify(mountInfo));
-  assert.equal(mountInfo.type, 'panel');
-  assert.ok(mountInfo.groupY > 0.5, 'the puzzle console should be mounted above floor level');
+  assert.equal(mountInfo.type, 'ladder');
+  assert.ok(mountInfo.groupY > 0.2, 'the ladder station should be mounted above floor level');
   assert.equal(Math.abs(mountInfo.wallX) + Math.abs(mountInfo.wallZ), 1, 'task should record its wall normal');
   assert.equal(Math.abs(mountInfo.clientWallX) + Math.abs(mountInfo.clientWallZ), 1, 'client should receive wall normal');
 
-  // Level 0 is a real lights-out logic puzzle: the test solves the 3×3 grid
-  // by clicking its cells in the overlay, not by pressing E on a fetch target.
-  await solveTask(0, 'game-task-prompt', 'puzzle-lightsout');
+  await solveTask(0, 'game-task-prompt-ladder', null);
+  await page.waitForFunction(() => {
+    const room = window.__backrooms.state.session.room;
+    return room.tasks.find((task) => task.type === 'ladder')?.done === true && room.objectives.hasKeycard === true;
+  });
+  console.log('ladder built; exit key taken');
+  await solveTask(0, 'game-task-prompt', 'puzzle-balance');
   await page.waitForTimeout(700);
   current = await state();
-  assert.equal(current.objectives.tasks.done, 1);
-  assert.equal(current.objectives.tasks.byType.panel.need, 1);
+  assert.equal(current.objectives.tasks.done, 2);
+  assert.equal(current.objectives.tasks.byType.ladder.need, 1);
+  assert.equal(current.objectives.tasks.byType.pitfalls.need, 1);
   assert.equal(current.objectives.powered, true);
   assert.equal(current.doorOpen, true);
   assert.ok(await page.locator('#exit-chip').evaluate((el) => el.classList.contains('is-open')));
   assert.ok(await page.locator('#objective-tasks .obj-chip').first().evaluate((el) => el.classList.contains('is-done')));
-  console.log('level 0 lights-out solved, door opened');
+  console.log('level 0 ladder, key, balance pitfalls and vent opened');
   await page.waitForTimeout(4000);
 
   // Look at the open door, then go through it.
@@ -549,30 +635,35 @@ try {
   assert.equal(current.level, 1);
   assert.equal(current.screen, 'playing');
   assert.equal(current.objectives.needKeycard, false);
-  assert.equal(await page.locator('#hud-level-name').textContent(), '废弃仓库');
-  assert.equal(await page.evaluate(() => window.__backrooms.game.tasks[0].puzzle.type), 'keypad');
+  assert.equal(await page.locator('#hud-level-name').textContent(), '宜居带');
+  assert.equal(await page.evaluate(() => window.__backrooms.game.tasks[0].puzzle.type), 'colorcopy');
   await page.waitForTimeout(600);
   await shot('game-level1-arrival');
   await page.waitForTimeout(2800);
   await shot('game-level1-explore');
-  console.log('entered warehouse level');
+  console.log('entered Habitable Zone garage');
 
-  // Continue through every remaining level: warehouse, poolrooms, courtyard,
-  // dusk carnival and endless mall, then the five v1.21 late chapters.
+  // Continue through every remaining level: garage, Hub, Pipe Dreams, courtyard,
+  // dusk carnival and endless mall, then the five v1.21 late chapters and the
+  // v1.22 final chapter Level 188.
   // Level ! (7) and the Red Room (14) are special detours; the mainline now
-  // has 18 chapters and skips indices 7 and 14 entirely.
-  const mainIndices = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19];
+  // has 19 chapters and skips indices 7 and 14 entirely.
+  const mainIndices = [0, 1, 22, 2, 3, 4, 24, 5, 25, 7, 26, 27, 6, 8, 9, 10, 28, 30, 29, 11, 12, 13, 15, 16, 17, 18, 19, 20];
   const levelNames = {
-    0: '潮湿大厅', 1: '废弃仓库', 2: '静谧泳池', 3: '青草方庭', 4: '余晖乐园', 5: '享乐层',
-    6: '静默办公层', 8: '无尽商厦', 9: '余温停车场', 10: '晨雾温室', 11: '空港候机厅', 12: '午夜影院', 13: '白夜医院',
+    0: '潮湿大厅', 1: '宜居带', 22: '枢纽', 2: '管道梦', 3: '电力站', 4: '废弃办公室', 24: '恐怖旅馆', 5: '享乐层', 25: '泳池层',
+    7: '血红回廊', 26: '终章', 27: 'Motion', 6: '熄灯层', 8: '无尽商厦', 9: '余温停车场', 10: '晨雾温室',
+    28: '街机厅', 30: '重塑混乱', 29: '零食间', 11: '空港候机厅', 12: '午夜影院', 13: '白夜医院',
     15: '紫晶圣堂', 16: '藏骨堂', 17: '永夜派对厅', 18: '凯蒂的玩具屋', 19: '镜中马戏团',
+    20: '百叶窗',
   };
   const puzzleShots = {
-    0: 'puzzle-lightsout', 1: 'puzzle-keypad', 2: 'puzzle-pipes', 3: 'puzzle-simon', 4: 'puzzle-pairs',
-    5: 'puzzle-sliding', 6: 'puzzle-ordering', 8: 'puzzle-mastermind', 9: 'puzzle-fuses',
-    10: 'puzzle-garden', 11: 'puzzle-cipher', 12: 'puzzle-frames', 13: 'puzzle-pouring',
+    0: 'puzzle-lightsout', 1: 'puzzle-colorcopy-elevator', 22: 'puzzle-hub-terminal', 4: 'puzzle-keypad-office',
+    24: 'puzzle-keypad-hotel',
+    5: 'puzzle-sliding', 8: 'puzzle-mastermind', 9: 'puzzle-fuses',
+    10: 'puzzle-garden', 28: 'puzzle-keypad-arcade', 29: 'puzzle-keypad-snack', 11: 'puzzle-cipher', 12: 'puzzle-frames', 13: 'puzzle-pouring',
     15: 'puzzle-simon-cathedral', 16: 'puzzle-keypad-ossuary', 17: 'puzzle-sliding-partyhall',
     18: 'puzzle-pairs-toyroom', 19: 'puzzle-frames-circus',
+    20: 'puzzle-mastermind-tvwall',
   };
   for (let step = 1; step < mainIndices.length; step += 1) {
     const levelIndex = mainIndices[step];
@@ -580,11 +671,379 @@ try {
       const room = window.__backrooms.state.session.room;
       room.players.get('solo').spawnProtection = 9999;
     });
+    if (levelIndex === 20) {
+      // v1.26: the hotel TV wall is locked until all four CRT sets have been
+      // carried from the guest rooms. Pickups go through real E-key presses.
+      for (let i = 0; i < 4; i += 1) await pickupCrt(0);
+      await page.waitForFunction(() => {
+        const objectives = window.__backrooms.state.session.room.objectives;
+        return objectives.tvs === 4 && objectives.needTvs === 4;
+      });
+      await page.waitForTimeout(600);
+      await shot('level188-four-crt-collected');
+      console.log('collected four CRT TVs; TV wall unlocked');
+    }
+    if (levelIndex === 1) {
+      // v1.30 Stage A2: the Habitable Zone elevator stays locked until each of
+      // the four side-room lockers has been opened and its key carried.
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        for (const item of room.items.filter((entry) => entry.type === 'elevator_key' && !entry.taken)) {
+          player.x = item.x;
+          player.z = item.z;
+          if (item.container) item.container.opened = true;
+          room.handle('solo', { t: 'pickup', itemId: item.id });
+        }
+        app.game.local.x = player.x;
+        app.game.local.z = player.z;
+        app.game.forceState();
+      });
+      await page.waitForFunction(() => {
+        const objectives = window.__backrooms.state.session.room.objectives;
+        return objectives.elevatorKeys === 4 && objectives.needElevatorKeys === 4;
+      });
+      await page.waitForFunction(() => window.__backrooms.game.tasks[0]?.locked === false);
+      await page.waitForTimeout(500);
+      await shot('level1-four-keys-collected');
+      console.log('collected four elevator keys; color panel unlocked');
+      // v1.58 — open the white annex doors through the server Room and take a
+      // look down the new white corridor. This is an optional wing; the exit
+      // objectives still come from the elevator and key-turn tasks.
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        for (const id of ['keyroom-door', 'whiteroom-office-door', 'whiteroom-library-door']) {
+          const door = room.sideDoors.find((entry) => entry.id === id);
+          if (!door) throw new Error('white annex door missing: ' + id);
+          player.x = door.panelX - door.wallX * 0.7;
+          player.z = door.panelZ - door.wallZ * 0.7;
+          room.handle('solo', { t: 'interact', doorId: id });
+        }
+      });
+      await page.waitForTimeout(900);
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        const size = room.map.size;
+        const x = (23.5 - size / 2) * 4;
+        const z = (27.5 - size / 2) * 4;
+        player.x = x;
+        player.z = z;
+        app.game.local.x = x;
+        app.game.local.z = z;
+        app.game.local.yaw = Math.PI / 2;
+        app.game.local.pitch = -0.04;
+        app.game.forceState();
+      });
+      await page.waitForTimeout(800);
+      await shot('level1-white-annex');
+      console.log('captured Level 1 white annex');
+    }
+    if (levelIndex === 4) {
+      // v1.34 Stage A6: look into the counting room so the screenshot proves
+      // the chairs/desks/coolers/book stacks really exist in the world.
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        const meta = room.map.officeCount;
+        const cx = 10;
+        const cz = 22;
+        const x = (cx + 0.5 - room.map.size / 2) * 4;
+        const z = (cz + 0.5 - room.map.size / 2) * 4;
+        player.x = x;
+        player.z = z;
+        app.game.local.x = x;
+        app.game.local.z = z;
+        app.game.local.yaw = Math.PI;
+        app.game.local.pitch = -0.05;
+        app.game.forceState();
+        return meta?.counts;
+      });
+      await page.waitForTimeout(900);
+      await shot('level4-count-room');
+      console.log('captured Level 4 counting room');
+    }
+    if (levelIndex === 24) {
+      // v1.46 real rooms: prove the guest-room door is a real interactive door.
+      // Stand in the corridor facing 201, verify its cell is solid wall, press
+      // E, wait for the server to open the cell, then enter and photograph the
+      // furnished room.
+      const doorInfo = await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        const door = room.sideDoors.find((entry) => entry.label === '201 号客房');
+        if (!door) throw new Error('hotel door 201 missing');
+        const cx = door.panelX - door.wallX * 2.2;
+        const cz = door.panelZ - door.wallZ * 2.2;
+        player.x = cx;
+        player.z = cz;
+        app.game.local.x = cx;
+        app.game.local.z = cz;
+        app.game.local.yaw = Math.atan2(door.panelX - cx, door.panelZ - cz);
+        app.game.local.pitch = -0.04;
+        app.game.forceState();
+        return {
+          id: door.id,
+          opened: door.opened,
+          cellBlocked: room.map.grid[door.cellZ][door.cellX] === 1,
+          label: door.label,
+        };
+      });
+      assert.equal(doorInfo.opened, false, 'guest-room door starts closed');
+      assert.equal(doorInfo.cellBlocked, true, 'closed door cell is solid wall');
+      await page.waitForTimeout(650);
+      await shot('v146-hotel-door-closed');
+      await page.waitForFunction(() => window.__backrooms.game.controlActive === true, null, { timeout: 6000 });
+      await page.keyboard.press('e');
+      await page.waitForFunction(
+        (doorId) => {
+          const room = window.__backrooms.state.session.room;
+          const door = room.sideDoors.find((entry) => entry.id === doorId);
+          return door?.opened === true && room.map.grid[door.cellZ][door.cellX] === 0;
+        },
+        doorInfo.id,
+      );
+      await page.waitForTimeout(600);
+      await shot('v146-hotel-door-open');
+      console.log(`opened real ${doorInfo.label} with E; door cell is now walkable`);
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        const size = room.map.size;
+        const hotelRoom = room.map.hotel.rooms.find((entry) => entry.id === 'w1');
+        const px = (hotelRoom.x + 2.5 - size / 2) * 4;
+        const pz = (hotelRoom.z + 1.5 - size / 2) * 4;
+        const bed = room.map.specialProps.find((prop) => prop.type === 'bed');
+        player.x = px;
+        player.z = pz;
+        app.game.local.x = px;
+        app.game.local.z = pz;
+        app.game.local.yaw = Math.atan2(bed.x - px, bed.z - pz);
+        app.game.local.pitch = -0.22;
+        app.game.forceState();
+      });
+      await page.waitForTimeout(700);
+      await shot('v146-hotel-room-inside');
+      console.log('entered furnished hotel room 201');
+      // v1.47 — go back to the corridor, press E again to close the door, and
+      // wait for the swing to finish and the wall cell to return.
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        const door = room.sideDoors.find((entry) => entry.label === '201 号客房');
+        const cx = door.panelX - door.wallX * 2.2;
+        const cz = door.panelZ - door.wallZ * 2.2;
+        player.x = cx;
+        player.z = cz;
+        app.game.local.x = cx;
+        app.game.local.z = cz;
+        app.game.local.yaw = Math.atan2(door.panelX - cx, door.panelZ - cz);
+        app.game.local.pitch = -0.04;
+        app.game.forceState();
+      });
+      await page.waitForTimeout(350);
+      await page.keyboard.press('e');
+      await page.waitForTimeout(180);
+      await shot('v147-hotel-door-closing');
+      await page.waitForFunction(
+        (doorId) => {
+          const room = window.__backrooms.state.session.room;
+          const door = room.sideDoors.find((entry) => entry.id === doorId);
+          return door?.state === 'closed' && door.opened === false
+            && room.map.grid[door.cellZ][door.cellX] === 1;
+        },
+        doorInfo.id,
+      );
+      await page.waitForTimeout(400);
+      await shot('v147-hotel-door-closed-again');
+      console.log('closed 201 again; door cell restored to wall');
+      // v1.48 — photograph the enlarged grand lobby (columns, sofas, bar).
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        const size = room.map.size;
+        const px = (21.5 - size / 2) * 4;
+        const pz = (10.5 - size / 2) * 4;
+        const bar = room.map.specialProps.find((prop) => prop.type === 'hotelBar');
+        player.x = px;
+        player.z = pz;
+        app.game.local.x = px;
+        app.game.local.z = pz;
+        app.game.local.yaw = Math.atan2(bar.x - px, bar.z - pz);
+        app.game.local.pitch = -0.04;
+        app.game.forceState();
+      });
+      await page.waitForTimeout(750);
+      await shot('v148-hotel-lobby');
+      console.log('captured enlarged grand hotel lobby');
+      // v1.51 — photograph the P8 boiler room (partition maze, tank, valves,
+      // pipes, thermometers and the green exit lamp).
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        const size = room.map.size;
+        const px = (25.5 - size / 2) * 4;
+        const pz = (40.5 - size / 2) * 4;
+        const tank = room.map.specialProps.find((prop) => prop.type === 'boilerTank');
+        player.x = px;
+        player.z = pz;
+        app.game.local.x = px;
+        app.game.local.z = pz;
+        app.game.local.yaw = Math.atan2(tank.x - px, tank.z - pz);
+        app.game.local.pitch = -0.05;
+        app.game.forceState();
+      });
+      await page.waitForTimeout(700);
+      await shot('v151-hotel-boiler');
+      console.log('captured boiler room with tank/valves/gauges');
+      // v1.59 — photograph the Deathmoth hunter at its fixed boiler-room spawn.
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        const moth = room.monsters.find((monster) => monster.type === 'deathmoth');
+        if (!moth) throw new Error('Level 5 Deathmoth missing');
+        const size = room.map.size;
+        moth.x = (25.5 - size / 2) * 4;
+        moth.z = (40.5 - size / 2) * 4;
+        moth.mode = 'idle';
+        moth.targetId = null;
+        moth.alert = 0;
+        moth.wait = 999999;
+        moth.path = [];
+        const px = (24.5 - size / 2) * 4;
+        const pz = (40.5 - size / 2) * 4;
+        player.x = px;
+        player.z = pz;
+        app.game.local.x = px;
+        app.game.local.z = pz;
+        app.game.local.yaw = Math.atan2(moth.x - px, moth.z - pz);
+        app.game.local.pitch = -0.08;
+        app.game.forceState();
+      });
+      await page.waitForTimeout(350);
+      await shot('v159-hotel-deathmoth');
+      console.log('captured Level 5 Deathmoth in boiler room');
+    }
+    if (levelIndex === 24) {
+      // Stage B1: collect the three Moth Jelly objective items through the
+      // server Room (same deterministic pattern as the Level 1 elevator keys).
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        for (const item of room.items.filter((entry) => entry.type === 'moth_jelly' && !entry.taken)) {
+          player.x = item.x;
+          player.z = item.z;
+          if (item.container) item.container.opened = true;
+          room.handle('solo', { t: 'pickup', itemId: item.id });
+        }
+        app.game.local.x = player.x;
+        app.game.local.z = player.z;
+        app.game.forceState();
+      });
+      await page.waitForFunction(() => {
+        const objectives = window.__backrooms.state.session.room.objectives;
+        return objectives.mothJellies === 3 && objectives.needMothJellies === 3;
+      });
+      await page.waitForFunction(() =>
+        window.__backrooms.game.tasks.find((task) => task.type === 'hoteltrade')?.locked === false);
+      await page.waitForTimeout(500);
+      await shot('level5-hotel-jellies');
+      console.log('collected three moth jellies; hotel trade desk unlocked');
+    }
+    if (levelIndex === 26) {
+      // v1.57: collect the 24 VHS objective items for a solo party through the Room.
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        for (const item of room.items.filter((entry) => entry.type === 'vhs' && !entry.taken)) {
+          player.x = item.x;
+          player.z = item.z;
+          if (item.container) item.container.opened = true;
+          room.handle('solo', { t: 'pickup', itemId: item.id });
+        }
+        app.game.local.x = player.x;
+        app.game.local.z = player.z;
+        app.game.forceState();
+      });
+      await page.waitForFunction(() => {
+        const objectives = window.__backrooms.state.session.room.objectives;
+        return objectives.needVhsTapes >= 24 && objectives.vhsTapes === objectives.needVhsTapes;
+      });
+      await page.waitForFunction(() =>
+        window.__backrooms.game.tasks.find((task) => task.type === 'enddesk')?.locked === false);
+      await page.waitForTimeout(500);
+      await shot('theend-tapes');
+      console.log('collected all solo VHS tapes; The End front desk unlocked');
+    }
     while ((await page.evaluate(() => window.__backrooms.state.session.room.tasks.filter((task) => !task.done).length)) > 0) {
       await solveTask(0, null, puzzleShots[levelIndex]);
     }
+    if (levelIndex === 24) {
+      // v1.62 — after the hotel trade unlocked the boiler door, press E and
+      // confirm the real door cell becomes floor before leaving the level.
+      await page.evaluate(() => {
+        const app = window.__backrooms;
+        const room = app.state.session.room;
+        const player = room.players.get('solo');
+        const door = room.sideDoors.find((entry) => entry.id === 'boiler-door');
+        if (!door) throw new Error('boiler door missing');
+        player.x = door.panelX - door.wallX * 0.7;
+        player.z = door.panelZ - door.wallZ * 0.7;
+        room.handle('solo', { t: 'interact', doorId: door.id });
+        app.game.local.x = player.x;
+        app.game.local.z = player.z;
+        app.game.local.yaw = Math.atan2(door.x - player.x, door.z - player.z);
+        app.game.local.pitch = -0.04;
+        app.game.forceState();
+      });
+      await page.waitForFunction(() => {
+        const room = window.__backrooms.state.session.room;
+        const door = room.sideDoors.find((entry) => entry.id === 'boiler-door');
+        return door?.opened === true && room.map.grid[door.cellZ][door.cellX] === 0;
+      });
+      await page.waitForTimeout(500);
+      await shot('v162-boiler-door-open');
+      console.log('opened real boiler door after hotel trade');
+    }
+    if (levelIndex === 26) {
+      await page.waitForFunction(() =>
+        window.__backrooms.state.session.room.objectives.endBlackoutStarted === true);
+      await page.evaluate(() => {
+        const room = window.__backrooms.state.session.room;
+        room.objectives.endBlackoutRemaining = 0;
+        room._checkPower(true);
+        room._sendSnapshots();
+      });
+      await page.waitForTimeout(350);
+      console.log('skipped The End 90s blackout for e2e');
+    }
+    if (levelIndex === 27) {
+      await page.waitForFunction(() =>
+        window.__backrooms.state.session.room.objectives.kingStarted === true);
+      await page.evaluate(() => {
+        const room = window.__backrooms.state.session.room;
+        room.objectives.kingRemaining = 0;
+        room._checkPower(true);
+        room._sendSnapshots();
+      });
+      await page.waitForTimeout(400);
+      console.log('skipped Animated King 100s timer for e2e');
+    }
     await page.waitForFunction(() => window.__backrooms.state.session.room.objectives.powered === true);
-    console.log(`${levelNames[levelIndex]} puzzle solved`);
+    console.log(`${levelNames[levelIndex]} cleared`);
     await useExit();
     if (step === mainIndices.length - 1) break;
     const nextLevel = mainIndices[step + 1];

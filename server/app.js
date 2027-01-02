@@ -44,6 +44,16 @@ function sendJson(ws, message) {
   }
 }
 
+function sendText(ws, text, type) {
+  if (ws?.readyState !== WebSocket.OPEN) return;
+  if (type === 'snap' && ws.bufferedAmount > 96 * 1024) return;
+  try {
+    ws.send(text);
+  } catch {
+    // Closed/back-pressured sockets are cleaned up by the heartbeat.
+  }
+}
+
 function sendHttpJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -167,7 +177,10 @@ export function createGameServer({
     return {
       send(targetId, message) {
         if (targetId === null) {
-          for (const client of entry.clients.values()) sendJson(client, message);
+          // Broadcast objects (20 Hz snapshots especially) are serialised once
+          // and reused for every client instead of JSON.stringify per guest.
+          const text = JSON.stringify(message);
+          for (const client of entry.clients.values()) sendText(client, text, message?.t);
         } else {
           sendJson(entry.clients.get(targetId), message);
         }
@@ -257,6 +270,9 @@ export function createGameServer({
     slot.crouching = false;
     slot.wantFlash = false;
     slot.flash = false;
+    // v1.22: never resume a stale LEVEL 188 back-turned timer from a previous
+    // level / connection; window monsters are identified by per-level ids.
+    slot.windowWatch = {};
     // If the party advanced to another level while this player was away,
     // bring them in the same way a level transition treats a present player:
     // alive, full vitals, at the new level start, inventory kept. Restoring
@@ -520,7 +536,23 @@ export function createGameServer({
       else res.end();
     });
   });
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 64 * 1024 });
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: '/ws',
+    maxPayload: 64 * 1024,
+    // Snapshots are repetitive JSON (4–6 KB raw) and are sent 20 times a
+    // second to every player. Guest links (especially Tailscale Funnel over
+    // WAN/DERP) paid for that full payload while the host on loopback did not.
+    // Per-message deflate at low CPU level cuts snapshots to roughly 25–30%;
+    // tiny control packets stay uncompressed via the threshold.
+    perMessageDeflate: {
+      threshold: 512,
+      zlibDeflateOptions: { level: 1 },
+      zlibInflateOptions: { chunkSize: 4096 },
+      serverNoContextTakeover: true,
+      clientNoContextTakeover: true,
+    },
+  });
 
   wss.on('connection', (ws) => {
     ws.id = `p${instanceTag}_${nextClientId++}`;

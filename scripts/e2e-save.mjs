@@ -187,13 +187,30 @@ try {
 
   // Host migration: closing the host's page hands the room to the guest, and
   // host-only controls must update live without a reload.
+  await guestPage.evaluate(() => {
+    window.__migrationToastSeen = false;
+    const root = document.getElementById('toasts');
+    const scan = () => {
+      if (/你现在是房主/.test(root?.innerText ?? '')) window.__migrationToastSeen = true;
+    };
+    if (root) new MutationObserver(scan).observe(root, { childList: true, subtree: true, characterData: true });
+    scan();
+  });
   await hostPage.close();
   hostPage = null;
-  await guestPage.waitForFunction(() => {
-    const app = window.__backrooms;
-    return app.state.hostId === app.state.selfId && !document.getElementById('restart-level-btn').hidden;
-  }, null, { timeout: 8000 });
-  assert.match(await guestPage.locator('#toasts').innerText(), /你现在是房主/);
+  // Register both waits together: the host-change toast is short-lived, and
+  // waiting for the controls first could let it expire before the second poll.
+  await Promise.all([
+    guestPage.waitForFunction(() => {
+      const app = window.__backrooms;
+      return app.state.hostId === app.state.selfId && !document.getElementById('restart-level-btn').hidden;
+    }, null, { timeout: 8000 }),
+    guestPage.waitForFunction(
+      () => window.__migrationToastSeen === true,
+      null,
+      { timeout: 8000 },
+    ),
+  ]);
   console.log('host migrated to guest', await guestPage.evaluate(() => window.__backrooms.state.selfId));
   await guestPage.close();
   guestPage = null;

@@ -622,6 +622,41 @@ export function mastermindScore(secret, guess) {
   return { exact, misplaced: misplaced - exact };
 }
 
+function createBalance(rand) {
+  const sequence = [];
+  let last = '';
+  let run = 0;
+  for (let i = 0; i < 6; i += 1) {
+    let side = rand() < 0.5 ? 'Q' : 'E';
+    if (side === last) run += 1;
+    else {
+      last = side;
+      run = 1;
+    }
+    if (run > 2) {
+      side = side === 'Q' ? 'E' : 'Q';
+      last = side;
+      run = 1;
+    }
+    sequence.push(side);
+  }
+  return { type: 'balance', sequence, steps: sequence.length };
+}
+
+function createColorCopy(rand) {
+  const palette = ['red', 'blue', 'green', 'yellow'];
+  const sequence = palette.slice();
+  for (let i = sequence.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand() * (i + 1));
+    [sequence[i], sequence[j]] = [sequence[j], sequence[i]];
+  }
+  return { type: 'colorcopy', sequence, palette };
+}
+
+function createPassword() {
+  return { type: 'password', answer: 'itheardyou' };
+}
+
 const CREATORS = {
   lightsout: createLightsOut,
   keypad: createKeypad,
@@ -636,6 +671,9 @@ const CREATORS = {
   cipher: createCipher,
   frames: createFrames,
   pouring: createPouring,
+  balance: createBalance,
+  colorcopy: createColorCopy,
+  password: createPassword,
 };
 
 export const PUZZLE_TYPES = Object.keys(CREATORS);
@@ -677,6 +715,12 @@ export function expectedAnswer(puzzle) {
       for (const move of puzzle.solution) state = pourTransition(puzzle.caps, state, move);
       return state;
     }
+    case 'balance':
+      return [...puzzle.sequence];
+    case 'colorcopy':
+      return [...puzzle.sequence];
+    case 'password':
+      return puzzle.answer;
     default:
       return null;
   }
@@ -725,6 +769,16 @@ export function checkPuzzle(puzzle, answer) {
         if (!answer.every((value, index) => Number.isInteger(value) && value >= 0 && value <= puzzle.caps[index])) return false;
         if (!answer.includes(puzzle.amount)) return false;
         return enumeratePouring(puzzle.caps).some((entry) => entry.state.every((value, index) => value === answer[index]));
+      case 'balance':
+        return Array.isArray(answer)
+          && answer.length === puzzle.sequence.length
+          && answer.every((value, index) => value === puzzle.sequence[index]);
+      case 'colorcopy':
+        return Array.isArray(answer)
+          && answer.length === puzzle.sequence.length
+          && answer.every((value, index) => value === puzzle.sequence[index]);
+      case 'password':
+        return String(answer ?? '').trim().toLowerCase() === puzzle.answer;
       default:
         return false;
     }

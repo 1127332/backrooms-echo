@@ -9,6 +9,340 @@
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
 >
+> **v1.62.0（2027-01-02）：Level 5 锅炉房物理挂锁门**
+> - 走廊/锅炉房入口 (21,37) 变成真实 `boiler-door` 铰链门：初始墙格并上锁，完成柜台 3 份飞蛾果冻交易（hoteltrade）后由通用任务解锁逻辑开锁，再按 E 才能进入；出口固定在 (15,37)，锅炉房纳入随机缝合走廊禁区；235 门码门逻辑不变。
+> - 单测 **124/124**；e2e-single（真实 E 开 201、两次 boilervalve、真实 E 开锅炉门、恐怖旅馆 cleared）/multiplayer 通过。dist/index.html **1,375,963 B**；play/offline **12,072,994 B**；旧 pid 25384→新 pid **22228**；公网 200、**1,319,235** 字符，含 `v1.62.0`、`v1.62 Level 5 锅炉房挂锁门`。
+> - 记录 `docs/VERIFICATION_v1.62.0.md`、截图 `docs/screenshots/165-level5-boiler-door-open-v162.png`。未做锅炉门独立金属美术/音效、可交互温度计/仪表、喷涂罐/蜂群/完整 P8 流程；其它层与全流程未完成。
+>
+> **v1.61.0（2027-01-02）：Level 5 锅炉房双阀轮任务**
+> - 锅炉房两只阀轮成为真实直接交互任务 `boilervalve ×2`，格位 (18,39)/(22,41)；必须先完成 3 份飞蛾果冻柜台交易拿到锅炉房钥匙，阀轮才解锁；两只都转动后与其余任务一起让出口通电。任务总数 11；无压力谜题/新动画/新音效。
+> - 单测 **123/123**（新增锅炉钥匙锁与双阀轮完成用例，更新酒店任务链）；e2e-single（两次 completed direct task boilervalve、恐怖旅馆 cleared）/multiplayer 通过（首次联机 Level 0 跳跃 3s 时序超时，原样重跑通过）。dist/index.html **1,374,580 B**；play/offline **12,071,611 B**；旧 pid 5504→新 pid **2392**；公网 200、**1,318,221** 字符，含 `v1.61.0`、`v1.61 Level 5 锅炉阀轮任务`。
+> - 记录 `docs/VERIFICATION_v1.61.0.md`、截图 `docs/screenshots/164-level5-boiler-valves-v161.png`。未做调压/温度计交互、阀门动画音效、物理锅炉房门；其它层与全流程未完成。
+>
+> **v1.60.0（2027-01-02）：Level 5 锅炉房暗混凝土覆层**
+> - WebGL 对锅炉房（x15..27,z37..41）叠加暗色墙/地/顶与两列隔墙立方，按走廊入口 (21,37) 与出口墙格 (15,37) 留空；加一盏绿色工业点光。红罐/阀轮/仪表/管道/Deathmoth 保留，任务/门/碰撞不变。
+> - 单测 **122/122**（新增 dark/entrance/exit 元数据与开口用例）；e2e-single（暗锅炉房与暗色 Deathmoth 截图）/multiplayer 通过。dist/index.html **1,373,550 B**；play/offline **12,070,581 B**；旧 pid 25388→新 pid **5504**；公网 200、**1,317,604** 字符，含 `v1.60.0`、`v1.60 Level 5 锅炉房暗混凝土`。
+> - 记录 `docs/VERIFICATION_v1.60.0.md`、截图 `docs/screenshots/162-level5-boiler-dark-v160.png`、`163-level5-deathmoth-dark-v160.png`。未做 2D 暗色覆层/独立光照/喷气/蜂群/可交互阀门；其它层与全流程未完成。
+>
+> **v1.59.0（2027-01-02）：Level 5 锅炉房 Deathmoth**
+> - Level 5 新增 `deathmoths: 1`；mapgen 固定出生在锅炉房东侧 (25,40)，位置在红色罐体附近。复用既有 Deathmoth hunter AI（手电光下 sight ×1.35）、3D/2D 模型、振翅音频与击杀镜头；酒店大堂/客房/飞蛾果冻/画像/邮箱/235 门码/出口流程不变。
+> - 单测 **121/121**（新增 Level 5 Deathmoth 放置与 Room live monster 用例）；e2e-single（含锅炉房 Deathmoth 截图）/multiplayer 通过。dist/index.html **1,371,885 B**；play/offline **12,068,916 B**；旧 pid 13032→新 pid **25388**；公网 200、**1,316,149** 字符，含 `v1.59.0`、`v1.59 Level 5 锅炉房 Deathmoth`。
+> - 记录 `docs/VERIFICATION_v1.59.0.md`、截图 `docs/screenshots/161-level5-deathmoth-v159.png`。未做蜂群/巢穴/喷涂罐/暗锅炉房光照/专属新 AI；其它层与全流程未完成。
+>
+> **v1.58.0（2027-01-02）：Level 1 白色附楼（走廊 + 办公室 + 书架间）**
+> - 白色钥匙房东侧新增白色走廊（x22..30,z26..28）与两间真实铰链门房间：白色办公室（x24..28,z20..24）、白色书架间（x24..28,z30..34）；WebGL 加浅色墙/地/顶覆层与白色门框，房内放书架/办公桌/办公椅/书堆；Room 开门提示区分白色房间。可选探索，不改变四钥匙/颜色密码/扭钥匙/电梯流程。
+> - 单测 **120/120**（新增地图级 + Room 级白色附楼用例）；e2e-single（含白色附楼截图）与 e2e-multiplayer 通过。dist/index.html **1,371,225 B**；play/offline **12,068,256 B**；旧 pid 17980→新 pid **13032**；公网 200、**1,315,795** 字符，含 `v1.58.0`、`v1.58 Level 1 白色附楼`。
+> - 记录 `docs/VERIFICATION_v1.58.0.md`、截图 `docs/screenshots/160-level1-white-annex-v158.png`。未做完整白色房间群/家具交互/2D 白色覆层/专属音效与 Level 1 其余段；其它层与全流程未完成。
+>
+> **v1.57.0（2027-01-02）：The End 录像带按人数缩放**
+> - 官方/社区资料确认单人 24、双人 32、3–4 人 48；图书馆东西墙扩为 48 个柜位（z4..27 两侧），Room 在进入 The End 时按队伍人数保留 24/32/48 盒并设置 `needVhsTapes`（5–6 人按 48 封顶）；v1.56 的 90 秒熄灯保留。
+> - 单测 **118/118**（新增 1/2/3/4/6 人 → 24/32/48/48/48 用例）；e2e-single/multiplayer 通过。dist/index.html **1,367,755 B**；play/offline **12,064,786 B**；旧 pid 11128→新 pid **17980**；公网 200、**1,312,849** 字符，含 `v1.57.0`、`v1.57 The End 录像带按人数缩放`。
+> - 未完成：进层后人员变动不重算、空柜保留/重排、90s 熄灭视觉/实体/音效、完整 The End 迷宫；其它层与全流程未完成。记录 `docs/VERIFICATION_v1.57.0.md`。
+>
+> **v1.56.0（2027-01-02）：The End 90 秒熄灯阶段**
+> - The End 归档全部 VHS 后进入 90 秒黑屏计时：`endBlackoutStarted/endBlackoutRemaining`，出口锁定，HUD 显示“灯光熄灭 · 撑过剩余 N 秒”；归零才通电。e2e 跳过等待；unittests/co-op helper 已适配。
+> - 单测 **117/117**；e2e-single/multiplayer 通过。dist/index.html **1,367,049 B**；play/offline **12,064,080 B**；旧 pid 26592→新 pid **11128**；公网 200、**1,312,379** 字符，含 `v1.56.0`、`v1.56 The End 90 秒熄灯`。
+> - 未完成：熄灭视觉/追逐实体/音效、24/32/48 盒人数缩放、完整 The End 书架迷宫；其它层与全流程未完成。
+>
+> **v1.55.0（2027-01-02）：Level 2 蒸汽喷口周期伤害**
+> - 管道梦主走廊新增 5 个 `steamVent` 实体（x=12/20/28/36/44，z 在两条管道道交替），5s 循环/前 1.5s 高温窗口；站在喷口格每 0.65s 扣 6HP/4 理智并提示，切到另一条管道道或等窗口即可躲开。Level 2 走廊/侧出口/死路/Smiler 追击不变。
+> - 单测 **117/117**；e2e-single/multiplayer 通过。dist/index.html **1,365,834 B**；play/offline **12,062,865 B**；旧 pid 21480→新 pid **26592**；公网 200、**1,311,409** 字符，含 `v1.55.0`、`v1.55 Level 2 蒸汽喷口`。
+> - 记录 `docs/VERIFICATION_v1.55.0.md`。仍未做喷射粒子/声效/独立节奏与 Level 2 其余实机段；其它层与全流程未完成。
+>
+> **v1.54.0（2027-01-02）：The Hub 改为 M.E.G. 基地 + 地下公路隧道 + 编号门**
+> - Hub 地图重做：北侧基地（3 终端/电脑/Gate.exe 坐标不变）+ x=10/29 隔墙门洞、南下两格通道、30×5 公路隧道（x1..30,z12..16）、6 扇真实编号门与 3×3 alcove、右侧灯光出口走廊保持；3 终端→itheardyou→Gate.exe→灯光走廊流程不变。
+> - 单测 **116/116**；e2e-single/multiplayer 通过。dist/index.html **1,364,233 B**；play/offline **12,061,264 B**；旧 pid 22312→新 pid **21480**；公网 200、**1,310,022** 字符，含 `v1.54.0`、`v1.54 The Hub 隧道与基地`。
+> - 记录：`docs/VERIFICATION_v1.54.0.md`、截图 `docs/screenshots/159-hub-v154.png`。
+> - 仍未做完整实机 Hub 公路标线/车辆/编号牌贴图/门后内容/MEG 基地；其余层与全流程未完成。
+>
+> **v1.53.0（2027-01-02）：Level 1 白色钥匙房 + 快速扭钥匙**
+> - 车库南侧新增 7×7 白色钥匙房（x15..21,z25..31），真实 sideDoor `keyroom-door`（E 开）；内部 `keyturn` 锁：连续快速按 E 6 次完成，>1.2s 间隔重置；与四色车 colorcopy 电梯两个任务都完成才通电。
+> - 任务配置 L1 变为 elevator×1 + keyturn×1；新增 tests/keyroom.test.js 2 项，L1 mapgen/room co-op/e2e 同步；仍是 parking 材质，无完整白色房间群/枢纽隧道。
+> - 单测 **116/116**；e2e-single/multiplayer 通过。dist/index.html **1,362,305 B**；play/offline **12,059,336 B**；旧 pid 22340→新 pid **22312**；公网 200、**1,308,446** 字符，含 `v1.53.0`、`v1.53 Level 1 白色钥匙房与扭钥匙`。
+> - 未完成：白色房间群/扭钥匙动画/枢纽隧道与 P2 后段、L0 全层、L5 完整酒店/P8、其它层与全流程；记录 `docs/VERIFICATION_v1.53.0.md`。
+>
+> **v1.52.0（2027-01-02）：Level 0 起点开放柱廊大厅（桌面 L0 参考）**
+> - L0 出生区域 `x1..12,z1..10` 改为 12×10 黄墙开放大厅，加入 4 个真实柱格（4,4/8,4/4,8/8,8）；保留主顶部长廊、Manila 房间、阈限回廊、红室门、4 梯子零件→梯子→钥匙→Q/E 平衡→通风管流程。
+> - 单测 **114/114**（新增 L0 大厅/柱格/梯子站/出口路径测试）；e2e-single（L0 全流程通过）与 e2e-multiplayer 通过。`dist/index.html` 1,360,508 B；play/offline 12,057,539 B；旧 pid 22428→新 pid **22340**；公网 200、1,307,064 字符，含 `v1.52.0`、`v1.52 L0 起点开放柱廊大厅`。
+> - 仍未重排 L0 全层/全部实机道具；Level 1 白色钥匙房/扭钥匙/枢纽隧道、Level 5 完整酒店/P8 暗锅炉房、其它层与全流程均未完成。
+> - 记录：`docs/VERIFICATION_v1.52.0.md`。
+>
+> **v1.51.0（2027-01-02）：LEVEL 5 锅炉房隔墙与设备（P8 参考）**
+> - 锅炉房由 9×4 扩为 13×5（x=15..27,z=37..41），加错位隔墙形成 S 路线；新增 4 管道、1 红罐、2 红阀轮、3 白色温度计、1 绿色出口灯（3D + 2D fallback）；出口 (15,37)，接缝仍在服务支路。仍沿用 hotel188 明亮主题，未做暗混凝土照明、可交互温度计/阀门/蜂巢/Deathmoth 与完整锅炉房流程。
+> - 单测 **113/113**；e2e-single/multiplayer 通过。`dist/index.html` **1,360,043 B**；play/offline **12,057,074 B**；旧 pid 25344→新 pid **22428**；公网 200、**1,306,812** 字符，含 `v1.51.0`、`v1.51 锅炉房隔墙与设备`。
+> - 记录：`docs/VERIFICATION_v1.51.0.md`；锅炉房截图 `docs/screenshots/158-hotel-boiler-v151.png`。
+>
+> **v1.50.0（2027-01-02）：LEVEL 5 邮箱 LOOK UP + 235 随机挂锁码**
+> - 大堂新增 6 个邮箱任务（L/O/O/K/U/P），六张拼出 LOOK UP 后才显示 235 挂锁码（17564/05938/89472 按本局种子随机）；未完成邮箱时 235 keypad 提示先拼线索；hotelcode 锁任务完成后 235 才解锁。
+> - 任务改为 hoteltrade×1、portraitorder×1、hotelmailbox×6、hotelcode×1（共 9 项）；保留 v1.47 铰链门、v1.48 19×13 大堂、v1.49 235 挂锁。
+> - 单测 **113/113**；e2e-single（一次 L0 developer-mode 偶发失败后重跑通过）/e2e-multiplayer 通过。`dist/index.html` **1,356,184 B**；play/offline **12,053,215 B**；旧 pid 25884→新 pid **25344**；公网 200、**1,303,195** 字符，含 `v1.50.0`、`v1.50 邮箱 LOOK UP`。
+> - 未完成：真实邮箱模型/笔记本 UI、完整酒店多厅室/浴室/更多编号房、Deathmoth、P8 锅炉房流程、L0/L1 剩余段与其它层；全流程远未完成。
+> - 记录：`docs/VERIFICATION_v1.50.0.md`。
+>
+> **v1.49.0（2027-01-02）：Room 235 挂锁房（B 站 P7 实机修正）**
+> - **235 房挂锁**：LEVEL 5 的 235 号客房（e2）默认 `locked=true`，按 E 只提示“先输入旅馆门码”；唯一 padlock keypad 移到 235 门旁 `(21,23)`，答案固定 17564；原走廊三道 keypad 改为一道。`_completeTask` 在 hotelcode 完成后解门锁并广播 `doorUnlocked`，客户端 HUD/快照支持 locked 状态。
+> - **验证**：113/113 单测（235 初始 locked、拒绝 E、解挂锁后解锁；门开关/关门封路/视线仍通过）；e2e-single/multiplayer 通过。`dist/index.html` **1,354,356 B**；play/offline **12,051,387 B**；旧 pid 8900 → 新 pid **25884**；公网 200、**1,301,872** 字符，含 `v1.49.0`、`v1.49 235 房挂锁`。
+> - **未完成**：邮箱 LOOK UP 拼字谜题、纸条/邮箱实体、三选一随机码未做（本版固定 17564）；完整酒店多厅室/多客房/浴室/镜面、P8 锅炉房管道阀门/蜂巢/温度计/电梯流程未做；Level 0 布局、Level 1 白色钥匙房/扭钥匙/枢纽隧道、其它层与全流程复刻均未完成。
+> - **记录**：`docs/VERIFICATION_v1.49.0.md`；B 站参考 `docs/reference/bili-p7-hotel-sheet-01.jpg`。
+>
+> **v1.48.0（2027-01-02）：LEVEL 5 大堂按实机扩大（19×13 柱廊/沙发/吧台）+ L0/L1/P6–P8 参考核对**
+> - **LEVEL 5 大堂**：由 15×7 扩为 19×13 格；8 个真实柱格、4 张皮沙发、4 把扶手椅、1 个带绿色瓶子的吧台、4 个盆栽（WebGL 3D + 2D fallback）。主走廊 x=21,z=14..36；6 间 3×3 客房 z=17/22/29、门 z=18/23/30；服务支路 z=15 西 / z=26 东；锅炉房仍 (17..25,37..40)。任务/果冻/补给坐标同步迁移：trade(17,1)、portrait(25,1)、keypad(21,16)/(21,27)/(21,34)、jelly(17,18)/(17,23)/(25,30)、205 绷带(17,30)、202 杏仁水(25,18)、235 电池(25,23)。
+> - **参考核对**：桌面 L0（196s）抽帧是黄墙柱廊/梯子碎片/横梁 Q/E/通风管；L1（416s）是停车库（黄黑柱/汽车/颜色密码电梯）+白色钥匙房（快速扭钥匙）+枢纽式隧道（终端/闸门）+无光区；B 站 P6–P8 整段下载抽帧，P6 是带柱/红地毯/吊灯/沙发/画像/吧台绿瓶的大堂+长走廊，P8 是管道/红阀/暗锅炉房。参考图归档 `docs/reference/l0-sheet-*.jpg`、`l1-sheet-*.jpg`、`bili-p6-hotel-sheet-01.jpg`、`bili-p8-boiler-sheet-01.jpg`。
+> - **测试/上线**：`npm test` **113/113**；`e2e-single`（含 Level 5 大堂实拍、真门开关、恐怖旅馆 cleared）/`e2e-multiplayer` 通过。`dist/index.html` **1,353,100 B**；`play.html`/`后室回声_双击即玩.html` 各 **12,050,131 B**。旧 pid 9580 → 新 pid **8900**；health `rooms:1, players:0`、saves 1；公网 HTTP 200、长度 **1,300,923** 字符，含 `v1.48.0`、`v1.48 LEVEL 5 大堂实机扩大`。
+> - **未完成**：仍不是完整 LEVEL 5（缺多厅室/多客房、邮箱 LOOK UP、Room 235 门码/挂锁、Deathmoth/喷涂罐、锅炉房温度计/蜂巢与电梯出口）；L0 布局未按视频重排、L1 缺白色钥匙房/扭钥匙/枢纽隧道段；The Hub/The End/Level Fun/Level 37/Level 7/8/0.11/Level 421 等未按实机重做，全流程远未完成。未看完 160 分钟全片。
+> - **记录**：`docs/VERIFICATION_v1.48.0.md`、`docs/screenshots/156-hotel-lobby-v148.png`。
+>
+> **v1.47.0（2027-01-02）：铰链门动画 + 可关门躲实体（B 站 P6 实机核对）**
+> - **门状态机**：`shared/room.js` 新增 `closed/opening/open/closing` + `progress`；开/关各 0.55s。开门时门格先变可走、门扇继续转；关门时门格保持可走到摆动结束才恢复为墙。`_doorEntityInWay()` 在关门开始/结束检查玩家或怪物是否挡在门格，挡住则拒绝或中止，不夹人。
+> - **铰链渲染**：`src/voxel3d.js` 把门框与门扇分离，门扇挂左侧 `door-leaf-pivot`，开≈100.8°；开门后门扇仍在场景中转入房间，不再“消失”。`_syncSideDoors(game, dt)` 每帧按状态/进度转动；`src/game.js` 快照处理同时支持开与关（grid 0/1、状态、进度对齐），HUD 在门打开后显示“关上门 201 号客房 · 门已打开，再按 E 可关上，挡住实体视线与追击”。
+> - **躲藏语义**：关闭后门格恢复为 1，怪物 `findPath`/`hasLineOfSight` 使用同一网格，因此真的封路、挡视线；单测验证从走廊到房间的寻路为空、视线为 false。
+> - **B 站参考**：用户指定视频 `BV1F2496RE2n`（36 P / 约 160 分钟）的 P6–P8 即 Level 5 酒店/旅馆/锅炉房。抓取 P6 开头 25 秒低清视频抽帧（`docs/reference/bili-level5-p6-contact.jpg`）显示原版是带大理石柱、红地毯、吊灯、皮沙发、金框画像、柜台绿色瓶装物的豪华大堂+多厅室，不是单纯狭长走廊。当前 LEVEL 5 仍只做了走廊+6 间客房+锅炉房，完整大堂/多厅室重做仍未完成；未看完 160 分钟全片。
+> - **测试**：`npm test` **113/113**（hotel 用例扩展为开门→等待 open→关门→grid 恢复→寻路/视线被挡→重新打开→站门口拒绝关门；e2e-single 实测 201 门 关闭→E 开→进房→E 关→门格恢复为墙）；`e2e-single` / `e2e-multiplayer` 通过。
+> - **构建与上线**：`dist/index.html` **1,350,147 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,047,178 B**。旧 pid 25344 → 新 pid **9580**；`/api/health` `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200、长度 **1,298,390** 字符，含 `v1.47.0`、`v1.47 铰链门与关门掩护`、`data-level="24"`。
+> - **范围/未完成**：235 房未接实机门码/挂锁；门是格子碰撞而非逐三角；无门缝探头；摆门中途进门口会自动弹回；低配 Canvas 无 3D 铰链动画；LEVEL 5 完整大堂+多厅室、The Hub/The End/Level Fun/Level 1/Level 421 等其它层仍未按实机重做，全流程/全地图复刻未完成。
+> - **截图/记录**：`docs/screenshots/152-hotel-door-closing-v147.png`、`153-hotel-door-open-leaf-v147.png`、`154-hotel-door-closed-again-v147.png`、`docs/VERIFICATION_v1.47.0.md`。
+>
+> **v1.46.0（2027-01-02）：真门 + 可用客房（LEVEL 5 实装，通用门系统）**
+> - **真门**：LEVEL 5 的 6 间客房（201/203/205/202/235/207）改为真实 `sideDoors`：关门时门格是实墙、房间封闭；靠近并面向门按 E，服务器校验距离后把门格改为 0、客户端重建门洞。`doorId` 由客户端按视线方向选择并上传，服务器校验，解决 201/202 隔走廊正对时误开对面门。
+> - **真房间**：客房缩为 3×3 格（12×12m）；每间有 `bed`、`wardrobe`、`bedsideLamp`、`armchair`（WebGL 3D 模型 + 2D 像素 fallback）；3 间放三份飞蛾果冻（17,14 / 17,19 / 25,30），另外 3 间放原先随机散落的绷带/杏仁水/电池各一份（17,30 / 25,14 / 25,19，总数不变），所以每扇门后都有可搜索内容。
+> - **去掉假门**：`hotel188` 墙体随机池移除 `hotel188WallDoor` 与 `hotel188WallNumber`（改权重 wall 62 / painting 18 / glass 20）；LEVEL 5 增加 `noThemeProps: true`，不再靠墙贴图假装修有房间。
+> - **任务/接缝**：柜台(17,1)/画像(25,1)、keypad(21,12)/(21,23)/(21,33) 与三段门码流程保留；接缝仍在服务支路 (12,10)/(28,26)；744 张图循环覆盖仍全部通过。
+> - **测试**：`npm test` **113/113**（新增 v1.46 真门/房间用例；hotel 地图与通用可达性测试改为“关门封房、开门可进入”；e2e-single 增加走门→按 E→进房实拍流程）；最终构建 `e2e-single` / `e2e-multiplayer` 通过。
+> - **构建与上线**：`dist/index.html` **1,345,762 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,042,793 B**。旧 pid 20320 → 新 pid **25344**；`/api/health` `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200、长度 **1,294,671** 字符，含 `v1.46.0`、`v1.46 真门与可用客房`、`data-level="24"`。
+> - **范围/未完成**：门是二元开关（无铰链动画/锁芯），235 房未接实机门码/挂锁逻辑；家具多为实体装饰（无抽屉/开关交互）；缺邮箱 LOOK UP、Deathmoth、完整锅炉房；The Hub、The End、Level Fun、Level 1 等其它层仍是旧简化地图，全地图复刻远未完成。本条仅把“真门 + 可用房间”打成可复用模板并在 LEVEL 5 实装。
+> - **截图/记录**：`docs/screenshots/148-hotel-door-closed-v146.png`、`149-hotel-door-open-v146.png`、`150-hotel-room-inside-v146.png`、`docs/VERIFICATION_v1.46.0.md`。
+>
+> **v1.45.0（2027-01-02）：循环接缝重做 + LEVEL 5 恐怖旅馆按实机走廊重做**
+> - **隐藏接缝（v1.44 功能）**：`findGenericSeamPair` 只选真正的直走廊切片——触发格与向内 2 格两侧必须是实墙、向内第 3 格中心可走、外侧 2 格中心可走；接缝成对**同向**，到达点固定在目标触发格后方 2 格（8m），`seamArrival` 让 `upgradePortalTriggers` 不再把它改回 0.87m。1.35s 冷却内短跑最多 7.83m，小于到触发盒远边的 10m，所以玩家从到达点直走/短跑都会不断回到另一条接缝，不再两跳后从到达点前方逃出；视角、俯仰、垂直速度保持不变。没有合格直走廊的层在生成阶段插入两条同轴 7 格直走廊：优先从厚墙开 7 格支路（只增加地板、保留手工结构），开放大厅才放独立走廊（会增加墙），并验证出口、可达传送门、固定任务/柜子仍可达；插入走廊从任务/物品/怪物选点中排除。Level ! 的侧廊延长到 ±6 格以容纳接缝；Level 0 的 liminal 故障长廊也改为 8m 到达点。
+> - **LEVEL 5 实机走廊重做**：对照 `https://escapebackrooms.wiki/lvl-terror-hotel.webp` 的实机截图（剥落黄墙纸、深色护墙板、红地毯、吸顶荧光灯、两侧客房门的狭长走廊），把 43×43 的 `towerhotel` 空厅重做：北侧大厅（柜台 `(17,1)`、画像墙 `(25,1)`）、单格宽南北走廊 `x=21,z=8..36`、两侧 6 间 4×4 客房（1 格门洞）、两条横向服务支路（西 z=10 / 东 z=26，接缝落点）、南端 9×4 锅炉房（出口 `(17,40)`）。3 份飞蛾果冻改到客房 `(16,16)/(16,21)/(26,30)`；三段 keypad 在走廊 `(21,13)/(21,24)/(21,34)`（仍装在东墙）。柜台换钥匙、画像排序、三段门码 17564→05938→89472、锅炉房出口流程保持不变。
+> - **测试**：`npm test` **112/112**。新增/更新：`tests/mapgen.test.js` 直走廊接缝（单格 trigger、同向、8m 到达、侧墙与两端直通）；`tests/room.test.js` 直线接缝预测 + 10 秒短跑循环（连续传送到 ≥5 次、始终在可行走面）；`tests/hotel.test.js` Level 5 新大厅/走廊/6 客房/服务支路/锅炉房出口、接缝只落支路；`v1.24` 覆盖 31 层 ×24 种子（744 张图）都有互相指向的循环对。
+> - **构建**：`dist/index.html` **1,340,047 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,037,078 B**。最终构建 `e2e-single`（28 章主线，含 Level 5 新图）与 `e2e-multiplayer` 通过；`v128/v125/v126/v122/save/v127/lowspec` 本轮未重复运行。
+> - **上线**：旧 pid 19812 → 新 pid **20320**；`/api/health` `rooms:1, players:0`；`saves/` 1 个真实存档；公网 HTTP 200，页面长度 **1,289,571** 字符，包含 `v1.45.0`、`v1.45 循环接缝重做`、`data-level="24"`。
+> - **范围/未完成**：LEVEL 5 仍缺实机中的邮箱 LOOK UP 谜题、Deathmoth 蜂群与喷涂罐、完整锅炉房内部、带编号和挂锁的客房门美术；画像仍是 5 段（实机为 4 幅）。其他简化层（The Hub、The End、Level Fun、Level 1 等）仍是旧的大厅/简化地图，尚未按实机画面逐层重做；阶段 C–E 与 Level 7/8/0.11/188 两访等缺口仍在。接缝修复不代表地图全流程完成。
+> - **参考图**：`docs/reference/level5-terror-hotel.webp`（来源 `https://escapebackrooms.wiki/lvl-terror-hotel.webp`，仅作本地对照）；新走廊截图 `docs/screenshots/146-hotel-corridor-v145.png`。
+>
+> **v1.43.0（2027-01-02）：阶段 B8 · LEVEL 0.2 重塑混乱（5 翻新配电箱 / Bone Thief / 翻新电梯）**
+> - **新主线层**：`LEVELS[30]`（display0.2、name重塑混乱、theme lobby、layout maze、mapSize35、tasks remodel×5、puzzle null、exitKind elevator、exitName 翻新电梯、bone_thieves1、无 Hound/Smiler）；插在街机厅（28）与零食间（29）之间，主线 27→28 章；`28→30→29→11`。
+> - **5 个翻新配电箱**：`TASK_INFO.remodel` 为 wall mount 直接 E 交互、puzzle=null；全部合上后翻新电梯通电。一只 Bone Thief 复用现有偷补给/逃跑 AI。地图复用 lobby 主题 35×35 默认迷宫，出口最远格。
+> - **帮助/预览**：预览在 L3999 与 L6.1 之间插入 `L0.2 重塑混乱`；帮助改为主线 28 层级 / 官方重做前十六段，并加入 v1.43 B8 段；版本 `PROTOTYPE v1.43.0`。
+> - **测试**：`npm test` **111/111**（新增 `tests/remodel.test.js` 2 项：Level0.2 配置/地图/5 任务/Bone Thief/顺序 + 5 箱逐个 E 交互通电、出口到 29；更新 stops 顺序、puzzles 长度/列表、e2e 索引/名称）；最终构建 `e2e-single`（街机厅 → 重塑混乱 → 零食间 → Level11 → … → 28 章胜利）与 `e2e-multiplayer` 通过。未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：不是完整官方 0.2：没有 5 扇门、5 电箱回上电、Bone Thief 拉杆与冲刺电梯；没有 0.2 专属绿光翻新美术，只是 lobby 迷宫 + 5 配电箱 + 旧 Bone Thief AI。顺序闭合为 3999→0.2→6.1，但 Level 7/8/0.11/188 两访、Afterparty、The End 缩放/90 秒熄灯、37 游泳、Motion 的 King/立方谜题等仍未做，阶段 C–E 未做，不能称全流程完成。
+> - **构建与上线**：`dist/index.html` **1,333,061 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,030,092 B**。新 pid **19812**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.43.0`、`v1.43 阶段 B8`、`data-level="30"`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.43.0`；Level10 后依次经过 街机厅(931) → 重塑混乱(5 配电箱) → 零食间(3752) → Level11。
+>
+> **v1.42.0（2027-01-02）：阶段 B7 · LEVEL 3999 街机厅 + LEVEL 6.1 零食间（两个无怪物 keypad 停靠点）**
+> - **新主线层**：`LEVELS[28]`（display3999、name街机厅、mall/maze、37×37、tasks arcadepad×1、puzzle null、exitKind elevator、exitName 街机厅电梯、无怪物）；`LEVELS[29]`（display6.1、name零食间、office/maze、33×33、tasks typewriter×1、puzzle null、exitKind door、exitName 休息室出口、无怪物）。插在 Level 10 与 11 之间，主线 25→27 章；`10→28→29→11`。
+> - **keypad 答案**：`TASK_INFO.arcadepad`（puzzle keypad、verb 输入电梯码、文案票根 931）；`TASK_INFO.typewriter`（puzzle keypad、verb 敲下四位数字、文案 3→7→5→2）。mapgen 覆盖答案 931/3752 与 prompt；两关均由通用 `pickCell` 放置任务，出口为最远可达格。
+> - **UI/帮助**：预览在 L10 后插入 `L3999 街机厅`、`L6.1 零食间`；帮助总览改为主线 27 层级 / 官方重做前十五段，并新增 v1.42 B7 段；版本 `PROTOTYPE v1.42.0`。
+> - **测试**：`npm test` **109/109**（新增 `tests/stops.test.js` 2 项：两关配置/地图/主线顺序 + 错码 0000 拒绝、正确 931/3752 通电；e2e 主线索引/名称/截图映射更新）；最终构建 `e2e-single`（Level10 → 街机厅 → 零食间 → Level11 → … → 27 章胜利）与 `e2e-multiplayer` 通过。未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：街机厅没有可玩街机小游戏/机台互动/票根道具/独立美术，只做 mall 迷宫 + keypad；零食间没有真正打字机交互/零食/NPC/安全区恢复，只做 office 迷宫 + keypad。两者插在 10 与 11 之间近似官方顺序，但 Level 0.2 未插入，因此目前 3999→6.1 直接相连；Level 7/8/0.11/188 两访等仍缺。
+> - **构建与上线**：`dist/index.html` **1,331,341 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,028,372 B**。新 pid **26188**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.42.0`、`v1.42 阶段 B7`、`data-level="28"`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.42.0`；Level10 后进街机厅输入 931，再到零食间打字机输入 3752。
+>
+> **v1.41.0（2027-01-02）：阶段 B6 · LEVEL 94 Motion（4 立方机关 / Animated King 100 秒计时 / 城堡大门）**
+> - **新主线层**：新增 `LEVELS[27]`（`displayIndex='94'`、`theme='courtyard'`、`openYard=true`、`mapSize=45`、`tasks=[{motioncube×4}]`、`puzzle=null`、`kingSurvival=100`、`exitKind='door'`、`exitName='城堡大门'`）；Hound×1 + Smiler×1；插在 The End（26）与 Level 6（6）之间，主线 24→25 章；`26→27→6`。
+> - **4 个立方机关**：`TASK_INFO.motioncube` 为 floor mount 直接 E 交互，复用 openYard 随机可达格；4 个全部启动后 `_checkPower()` 置 `kingStarted=true`、`kingRemaining=100` 并锁出口，`update(dt)` 递减，归零后才 `powered=true`。
+> - **HUD/提示**：dossier 目标加入“撑过 Animated King 100 秒”；HUD 在计时期间显示“Animated King 苏醒 · 撑过剩余 N 秒，城堡大门才会解锁”；预览新增 `data-level="27"` 的 L94 Motion 标签（END 与 L6 之间）；帮助改为主线 25 层级 / 官方重做前十三段。
+> - **测试**：`npm test` **107/107**（新增 `tests/motion.test.js` 2 项：庭院/4 机关/King 配置 + 4 机关后计时启动、未归零不通电、update 归零后通电）；更新 The End→27 期望、co-op 计时模拟、e2e 主线索引/名称；最终构建 `e2e-single`（终章 → Motion 4 机关 → 计时 → 熄灯层 → … → 25 章胜利）与 `e2e-multiplayer` 通过。未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：不是完整官方 Level 94：4 个立方机关是直接交互、没有四个立方谜题 UI；Animated King 没有独立模型/AI/攻击，100 秒仅作为出口计时锁，压力仍由 Hound/Smiler 提供；无昼夜/过山丘/躲屋/城堡内部；庭院复用 courtyard 开放场地。
+> - **构建与上线**：`dist/index.html` **1,327,937 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,024,968 B**。新 pid **21708**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.41.0`、`v1.41 阶段 B6`、`data-level="27"`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.41.0`；The End 之后进入 Motion，启动 4 个立方机关，撑过 100 秒计时后从城堡大门去熄灯层。
+>
+> **v1.40.0（2027-01-02）：阶段 B5 · 血红回廊主线化 + THE END 图书馆（8 盒录像带 / 前台电脑）**
+> - **Level ! 主线化**：删除 `LEVELS[7].special`（保留 display '!'、escapeRun、1.16km 走廊、8 侧门、红叉 Smiler 巢、11 追击者、音乐与电梯），`MAIN_LEVEL_INDICES` 改为 `[0,1,22,2,3,4,24,5,25,7,26,6,8,9,10,11,12,13,15,16,17,18,19,20]`，主线 24 章；`nextMainLevelIndex(25)=7`、`7→26`、`26→6`。
+> - **The End 新层**：`LEVELS[26]`（display END、theme `manila`、layout `theend`、mapSize39、tasks `[enddesk×1]`、`vhsTapes=8`、`exitKind='door'`、`exitName='图书馆正门'`、无怪物）；西/东墙书柜 8 盒 VHS（`(1,6)/(37,6)/(1,12)/(37,12)/(1,18)/(37,18)/(1,24)/(37,24)`），前台电脑在 `(19,1)`。
+> - **流程/物品**：新增 `ITEM_INFO.vhs` 与 `TASK_INFO.enddesk`（verb '归档录像带'）；Room objectives 新增 `vhsTapes/needVhsTapes`，拾取累计；enddesk 未集齐时锁“前台还缺 N 盒录像带”，8 盒后 E 归档并让正门通电。HUD/目标箭头加入录像带候选。
+> - **旧机制兼容**：Level ! 不再属于 floor-fall 特殊危险层（fall 只落 Red Room）；Level ! 出口不再回 `returnMainLevel`，而是按主线进入 The End；相关 floor-fall/返回主线/实体测试已更新。
+> - **帮助/预览**：帮助改为主线 24 层级 / 官方重做前十二段（加入血红回廊与终章）；预览顺序 L37 → L! → END → L6，新增 `data-level="26"` 的 END 终章；版本 `PROTOTYPE v1.40.0`。
+> - **测试**：`npm test` **105/105**（新增 `tests/theend.test.js` 2 项：地图/8 VHS/前台 + 逐盒 1→8、锁“还缺8/1盒”、归档通电；更新 Level37→7、floor-fall 只落红室、Level !→26、co-op 采集 VHS）；最终构建 `e2e-single`（Level37 → 血红回廊 → 终章 8 盒 → 熄灯层 → Level8 → … → 24 章胜利）与 `e2e-multiplayer` 通过。未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：The End 不是完整官方：只做单人固定 8 盒（非 24/32/48 按人数缩放）、无约 90 秒熄灯计时、无完整图书馆迷宫/前台 UI/VHS 播放；Level ! 仅升主线、未重做官方视觉/机制；Level 94 尚未插入（当前 The End → Level 6），阶段 B 其余项与 C–E 未完成。
+> - **构建与上线**：`dist/index.html` **1,325,447 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,022,478 B**。新 pid **2384**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.40.0`、`v1.40 阶段 B5`、`data-level="26"`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.40.0`；Level ! 之后进入终章图书馆，收 8 盒录像带去北墙前台归档，再去熄灯层。
+>
+> **v1.39.0（2027-01-02）：阶段 B4 · LEVEL 6 熄灯层（lightsout 极暗迷宫 / LiDAR 雷达 / 盲眼 Wretch）**
+> - **LEVEL 6 重做**：index 6 由原创“静默办公层”改为官方 Lights Out：`theme='lightsout'`、`layout='maze'`、`mapSize=47`、`tasks=[]`、`puzzle=null`、`autoPowered=true`、`exitKind='door'`、`exitName='亮灯走廊'`；`wretchBlind=true`、`lidarReveal=7`；只保留 1 只 Wretch，其它怪物清零（同步改 `EXTRA_ENTITY_SQUADS[6]`）。
+> - **极暗主题**：`textures.js` 新增 `lightsout` palette（ambient 0.22 / fog [4,5,6] / fogK 0.04 / 低 lit 比例），surface/props 复用 office；`voxel3d.js` 新增 `LOOKS.lightsout`（fog 0x030405、fogDensity 0.055、hemiIntensity 0.22），`litMod=1000` 仅保留出生格顶灯；手电仍可用（flashIntensity 30）。
+> - **LiDAR/盲眼 Wretch**：`game._revealAround()` 半径取 `levelInfo.lidarReveal ?? 3`，Level 6 为 7；M 雷达（已绘制墙线/怪物红点/出口）直接作为 LiDAR。`Room.wretchBlind` 让 Wretch 视线距离 0、蹲下跳过检测；已有目标进入蹲下会被清空回 patrol，站立/走动会通过脚步声被发现。
+> - **HUD/帮助**：dossier 与 HUD 提示“按 M 看 LiDAR 雷达 · 蹲下让盲眼 Wretch 失去目标 · 找到亮灯走廊”；帮助改为主线 22 层级 / 官方重做前十段，并加入 v1.39 B4 段；版本 `PROTOTYPE v1.39.0`。
+> - **测试**：`npm test` **103/103**（新增 `tests/lightsout.test.js` 2 项：新层地图/自动通电/唯 1 Wretch/雷达半径 + 蹲下不检测、站起听到并 chase、再蹲清目标；旧实体测试改到 Level1/8）；最终构建 `e2e-single`（Level 37 → 熄灯层无任务直达 → Level 8 → … → 22 章胜利）与 `e2e-multiplayer` 通过。未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：LiDAR 不是独立手持扫描器/3D 点云，复用 M 雷达并扩大揭示半径；无扫描器拾取、电量消耗、点云贴墙动画、蜂鸣频率；Wretch 为现有 AI 的盲眼简化；无闪烁灯房/设备房流程；Level 6 是 47×47 默认迷宫 + 随机办公道具；出口只是 door 模型，仅命名“亮灯走廊”。阶段 B 其余项与 C–E 未完成。
+> - **构建与上线**：`dist/index.html` **1,322,302 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,019,333 B**。新 pid **18492**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.39.0`、`v1.39 阶段 B4`、`熄灯层`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.39.0`；Level 6 开局几乎全黑，按 M 看 LiDAR 雷达，C 蹲下躲 Wretch，找到亮灯走廊。
+>
+> **v1.38.0（2027-01-02）：阶段 B3 · LEVEL 37 泳池层（pool 淹水迷宫 / 红色短廊 / 无怪物过渡层）**
+> - **新主线层**：新增 `LEVELS[25]`（`displayIndex='37'`、`theme='pool'`、`layout='maze'`、`mapSize=41`、`tasks=[]`、`puzzle=null`、`autoPowered=true`、`exitKind='door'`、`exitName='红色短廊'`）；插在 Level Fun（index 5）与 Level 6 之间，主线 21→22 章。
+> - **地图/流程**：复用默认 `carveMaze` + pool 主题（瓷砖/水面地板、泳池墙与浮动道具）；无任务、无怪物，开局 `powered=true`；默认最远格出口 `(39,35)`，出生点到出口寻路 84 格；`nextMainLevelIndex(5)=25`、`25→6`。
+> - **UI**：dossier 新增通用 `autoPowered` 分支，显示“无需解谜 · 沿大厅前进，找到红色短廊前往下一层”；新增 `data-level="25"` 的 L37 泳池预览标签；帮助改为主线 22 层级 / 官方重做前九段，并加入 v1.38 B3 说明。
+> - **测试**：`npm test` **101/101**（新增 `tests/poolrooms.test.js` 2 项：新层地图/自动通电/红色短廊/主线插入 + Room 出口跳转 Level 6）；最终构建 `e2e-single`（Level Fun → 泳池层无任务直达 → Level 6 → … → 22 章胜利）与 `e2e-multiplayer` 通过。未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：这是阶段 **B3 的 Level 37 主线段**，不是完整官方 Poolrooms：没有真正游泳/浮力/换气、黑瓷砖房伤害与多房间水下结构；`pool` 主题迷宫是干地网格步行，水面只是地板贴图；出口是普通 door 模型，仅 `exitName='红色短廊'` 与目标文案，没有独立红色短廊美术；全部怪物为 0。
+> - **构建与上线**：`dist/index.html` **1,320,384 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,017,415 B**。新 pid **6268**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.38.0`、`v1.38 阶段 B3`、`data-level="25"`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.38.0`；Level Fun 滑梯后来到泳池层，沿淹水迷宫找到红色短廊去 Level 6。
+>
+> **v1.37.0（2027-01-02）：阶段 B2 · LEVEL FUN（桌下躲藏 / 4 名派对客 / 彩色滑梯出口）**
+> - **LEVEL FUN 重做**：index 5 由原创蛋糕滑块改为 `fun`/`levelfun`、37×37 派对大厅、`noThemeProps=true`、`tasks=[]`、`puzzle=null`、`autoPowered=true`、`exitKind='slide'`、`exitName='彩色滑梯'`；实体只保留 4 名 Partygoer，去掉 Hound/Smiler 等（同步改 `EXTRA_ENTITY_SQUADS[5]`）。
+> - **桌下躲藏**：固定 16 张蛋糕桌（4×4 网格，x/z=7/14/21/28），`map.tableHides` 每张半径 1.75；`Room._inTableHide()` 判定。蹲下（C）在桌下时 Partygoer 检测跳过，已有目标也会被清空回 patrol；站起来重新暴露。另有 5 气球 + 3 礼物固定装饰。
+> - **滑梯出口/自动通电**：无任务层开局 `objectives.powered=true`；出口在 `(34,34)`，`exitKind='slide'`；游戏文案显示“滑入彩色滑梯 / 下一层滑梯尽头是 Poolrooms 水声”，WebGL 新增橙黄滑梯管/彩环/EXIT 牌/光晕模型。
+> - **HUD/帮助**：HUD 与 dossier 目标提示“按住 C 蹲在蛋糕桌下避开派对客；找到彩色滑梯去 Poolrooms”；帮助改为主线 21 层级 / 官方重做前八段，新增 v1.37 B2 段；版本 `PROTOTYPE v1.37.0`。
+> - **测试**：`npm test` **99/99**（新增 `tests/levelfun.test.js` 2 项：16 桌/4 派对客/slide 出口/自动通电 + 蹲桌下不检测、站起 chase、再蹲清目标；开发者模式 Level Fun 期望同步更新）；最终构建 `e2e-single`（Level 4 → Level Fun 无任务直达 → Level 6 → … → 21 章胜利）与 `e2e-multiplayer` 通过。未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：这是阶段 **B2 的 Level Fun 主线段**，不是完整官方 Level Fun：无派对房选门/气球房、无完整多房间布局；桌下只实现“丢失目标/停止追逐”的简化，未做“看见钻进去仍会抓”；16 张桌在大厅中较稀疏；WebGL 滑梯有新模型，但 Canvas 2D 出口仍用 door 像素贴图。阶段 B 其余项与 C–E 未完成。
+> - **构建与上线**：`dist/index.html` **1,318,801 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,015,832 B**。新 pid **18592**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.37.0`、`v1.37 阶段 B2`、`彩色滑梯`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.37.0`；Level Fun 按住 C 蹲到蛋糕桌下等 Partygoer 走远，再去东南角彩色滑梯。
+>
+> **v1.36.0（2027-01-02）：阶段 B1b · LEVEL 5 恐怖旅馆画像墙（童年→少年→青年→中年→老年）**
+> - **画像墙任务**：`LEVELS[24].tasks` 改为 `[hoteltrade×1, portraitorder×1, hotelcode×3]`；新增 `TASK_INFO.portraitorder`（`puzzle='ordering'`、wall mount、形象线索），地图固定格 `(21,1)`。
+> - **谜题数据**：mapgen 对 portraitorder 覆盖 `kind='portrait'`、`items/secret=['童年','少年','青年','中年','老年']`、四条年龄相邻线索；`puzzle-ui._render_ordering` 按 `kind` 把“档案”改显示为“画像”，线索显示“画像 X 比 画像 Y 年轻”，档案排序层不受影响。
+> - **流程**：柜台换钥匙 + 画像墙排序 + 三段门码 17564/05938/89472 全部完成才让出口通电；错误画像顺序会被服务器拒绝。
+> - **帮助/版本**：v1.35 段说明画像墙已补齐，并新增 v1.36 B1b 段；版本印章 `PROTOTYPE v1.36.0`，package 1.36.0。
+> - **测试**：`npm test` **97/97**（hotel 测试更新为 5 任务、画像 kind/secret、倒序拒绝、正序通过；柜台+画像+三码全完成后 powered）；最终构建 `e2e-single`（hoteltrade → portraitorder ordering → 3×keypad → 恐怖旅馆 cleared → … → 21 章胜利）与 `e2e-multiplayer` 通过。未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：画像墙复用 ordering 交互与样式，只改标签/线索，没有独立画像美术或过场；Level 5 的完整客房/走廊迷宫、锅炉房内部与更多旅馆分支仍未做；阶段 B 其余项与 C–E 未完成。
+> - **构建与上线**：`dist/index.html` **1,315,292 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,012,323 B**。新 pid **19064**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.36.0`、`v1.36 阶段 B1b`、`画像墙`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.36.0`；Level 5 依次完成 3 果冻换钥匙、旅馆中央画像墙排序、东墙三段门禁。
+>
+> **v1.35.0（2027-01-02）：阶段 B1 · LEVEL 5 恐怖旅馆（3 飞蛾果冻 / 柜台换钥匙 / 三段门码）**
+> - **新主线层**：新增内部 `LEVELS[24]`、显示 `displayIndex='5'` 的“恐怖旅馆”，插在 Level 4 与现有 Level Fun（index 5）之间；主线从 20 章扩为 **21 章**，`nextMainLevelIndex(4)=24`、`24→5`。现有 Level Fun 保留，不再充当 Level 5。
+> - **旅馆配置/地图**：`theme='hotel188'`、`layout='towerhotel'`、`mapSize=43`、`puzzle=null`、`exitKind='door'`；`tasks=[hoteltrade×1, hotelcode×3]`、`mothJellies=3`；Hound ×1 + Smiler ×1。3 份飞蛾果冻在柜子 `(1,10)/(1,30)/(20,41)`；柜台在 `(7,1)`，三道门锁在东墙 `(41,7)/(41,16)/(41,25)`。
+> - **流程/锁**：拾取 3 份 `moth_jelly` 后柜台解除锁定；柜台交互置 `hasHotelKey` 并提示“三份飞蛾果冻换到了锅炉房钥匙”；三道 `hotelcode` 必须按 `17564 → 05938 → 89472` 顺序解，错误号码被拒，全部完成才使出口通电。
+> - **物品/提示**：新增 `ITEM_INFO.moth_jelly`；objectives 加入飞蛾果冻/`hasHotelKey`；HUD/dossier/目标箭头显示果冻缺项；新增 `TASK_INFO.hoteltrade` 与 `hotelcode`（keypad）。预览新增 L5 旅馆标签，原享乐层标签改为 `FUN 享乐层`；帮助改为“主线 21 层级 / 官方重做主线段前七段”。
+> - **测试**：`npm test` **97/97**（新增 `tests/hotel.test.js` 2 项：新层地图/果冻/三码 + 锁顺序/错误码拒绝/正确码通过）；最终构建 `e2e-single`（3 果冻预收集→真实柜台 E→3 次真实 keypad UI→恐怖旅馆 cleared→Level Fun→…→21 章胜利）与 `e2e-multiplayer` 通过。未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：这是阶段 **B1 的恐怖旅馆主线结构**，不是完整官方 Level 5：画像从年轻到老排序、完整客房/走廊迷宫与锅炉房内部未做；本版是 `hotel188` 主题的开放大厅，飞蛾果冻只用于柜台换钥匙，三段门码固定且 keypad 便签直接写出当前号码。阶段 B 其余项与 C–E 未完成，不能称全流程完成。
+> - **构建与上线**：`dist/index.html` **1,313,529 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,010,560 B**。新 pid **7136**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.35.0`、`v1.35 阶段 B1`、`data-level="24"`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.35.0`；Level 5 找 3 份飞蛾果冻，到北墙柜台换钥匙，再按东墙三道门锁输入 `17564 / 05938 / 89472`。
+>
+> **v1.34.0（2027-01-02）：阶段 A6 · LEVEL 4 废弃办公室（计数房 / 6 椅 7 桌 3 饮水机 9 书 / 门码 6739）**
+> - **LEVEL 4 重做**：由原创“余晖乐园”翻牌机改为 Abandoned Office：`theme='office'`、`layout='officecount'`、`mapSize=41`、`noThemeProps=true`、`tasks=[{type:'officecode',count:1}]`、`puzzle='keypad'`、`exitKind='door'`。实体改为 Hound ×2 + Smiler ×1，其它怪物清零（同步改 `EXTRA_ENTITY_SQUADS[4]`）。
+> - **计数房/门码**：48×48 米封闭计数房（12×12 格）内固定 25 件家具：椅子 6、桌子 7、饮水机 3、书堆 9；门外东墙 `(17,20)` 的 keypad 按“椅子→桌子→饮水机→书堆”输入 **6739** 后出口通电。计数房北墙唯一门洞在 x=8..10，出口默认 `(39,39)`，出生点到出口 76 格。
+> - **客户端隔离/美术**：`noThemeProps` 关闭办公室随机主题家具（避免把走廊桌子算进去）；新增 `officeChair/waterCooler/bookStack` 的 WebGL 模型与 Canvas 贴图，桌子复用已有 desk 模型；`specialProps` 返回全部 25 件可数家具。
+> - **门禁提示修正**：`officecode` 覆盖旧 keypad 的 `prompt` 为计数规则，`puzzle.answer=6739`、`digits=4`；新增 `TASK_INFO.officecode` 文案与 puzzleCopy。
+> - **测试**：`npm test` **95/95**（新增 `tests/office.test.js` 2 项：计数房地图/家具/门码 + 错误 6738 拒绝 / 6739 通过）；最终构建 `e2e-single`（计数房截图 → 真实 keypad UI → 废弃办公室 cleared → 20 章胜利）与 `e2e-multiplayer` 通过。本轮未重复运行 v128/v125/v126/v122/save/v127/lowspec。
+> - **范围**：这是阶段 **A6 的主线结构**，不是完整官方 Abandoned Office：官方每 run 家具数随机、四台售货机分别输入；本版用固定计数 6/7/3/9 + 单个四位 keypad。完整办公室迷宫/多房间与摄像头监控段未做；家具是固定可数装饰，不是可互动件。Level 5+ 与 B–E 未完成，不能称全流程完成。
+> - **构建与上线**：`dist/index.html` **1,308,832 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,005,863 B**。新 pid **12196**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.34.0`、`v1.34 阶段 A6`、`废弃办公室`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.34.0`；Level 4 进计数房数 6 椅 / 7 桌 / 3 饮水机 / 9 书堆，到门外 keypad 输入 `6739`。
+>
+> **v1.33.0（2027-01-02）：阶段 A5 · LEVEL 3 电力站（三区 / 9 断路器 / Hound 手电压制）**
+> - **LEVEL 3 重做**：由原创“青草方庭”改为 Electrical Station：`theme='power'`、`layout='electrical'`、`mapSize=45`、`tasks=[{type:'breaker',count:9}]`、`puzzle=null`、`houndLightRepel=true`、`exitKind='door'`。实体改为 Hound ×2，其它怪物清零（同步改 `EXTRA_ENTITY_SQUADS[3]`）；无谜题终端，新增 `TASK_INFO.breaker`（墙上断路器，按 E 合闸）。
+> - **三区地图**：x=15 和 x=30 两道完整隔墙，每道在 z=12..13 与 z=30..31 留门；西/中/东三区各 3 个固定断路器格，共 9 个，全部贴墙；出口由最远格选出 `(43,43)`，出生点到出口 84 格。
+> - **Hound 手电**：`Room._updateHound` 新增仅本层生效的 `houndLightRepel` 判定：玩家手电开启、电量>0、距离≤14、有视线且 `dot>0.9` 时，Hound `lit=true` 且本帧不移动/不攻击；光束移开恢复追击。其它层 Hound 行为不变。
+> - **HUD/预览/帮助**：9 个断路器显示“合上断路器 ×9 / 0/9”；预览 L3 标签改为“电力站”；帮助更新为官方重做前五段并加入 v1.33 段；版本印章 `PROTOTYPE v1.33.0`。
+> - **测试**：`npm test` **93/93**（新增 `tests/electrical.test.js` 2 项：三区/9 断路器地图 + 9 次合闸通电 + 手电钉住 Hound）；最终构建 `e2e-single`（9 次 breaker direct task → Level 4 → … → 20 章胜利）与 `e2e-multiplayer` 通过。本轮未重复运行 v128/v125/v126/v122/save/v127/lowspec；相关层级路径本轮未改。
+> - **范围**：这是阶段 **A5 的主线结构**，不是完整官方 Electrical Station：无爬行空间/通风管细节，无合闸动画/区域供电视觉，Hound 只有“被正面手电钉住/移开恢复”的简化判定，没有恐惧条或驱退撤退演出。Level 3 不再使用 `simon` 谜题（机制保留，圣堂等其它层仍使用）。A6 与 B–E 未完成，不能称全流程完成。
+> - **构建与上线**：`dist/index.html` **1,303,915 B**；`play.html` / `后室回声_双击即玩.html` 各 **12,000,946 B**。新 pid **15740**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.33.0`、`v1.33 阶段 A5`、`电力站`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.33.0`；Level 3 三区墙上有 9 个断路器，按 E 合闸；Hound 靠近时把鼠标准星对准它并打开手电。
+>
+> **v1.32.0（2027-01-02）：阶段 A4 · LEVEL 2 管道梦（长管道走廊 / 左侧 Level 3 出口 / Smiler 追击）**
+> - **LEVEL 2 重做**：由原创泳池水泵解谜改为官方 Pipe Dreams 式转移走廊：`theme='power'`、`layout='pipedreams'`、`mapSize=55`、`tasks=[]`、`puzzle=null`、`chaseRun=true`、`exitKind='door'`。无终端、无钥匙、无保险丝，出口开局即通电。
+> - **地图**：入口竖井 `(1,1)`→`(1,27)`；东向主廊 `x=1..53, z=27..28`；北侧（面向东时的左侧）支路 `x=40..41, z=22..27`，出口固定在 `(40,22)`；主廊继续到 `(53,28)` 是死路。出生点到出口寻路 70 格、到死路 79 格（地图边长 55）。
+> - **追击**：Room 在 `chaseRun` 层把玩家放到入口竖井 `(1,17)`，面朝 +z；把唯一的 Smiler 放到 `(1,11)`，设置 `mode='chase'`、`runChaser=true`、`alert=999`、target 指向首个玩家，复用了现有 relentless Smiler 追击速度；不占用 Level ! 的 `escapeRun` 索引。
+> - **HUD/帮助**：dossier 与 HUD 目标新增 chaseRun 文案“沿管道向东跑，左侧砖墙开口去 Level 3”；预览 L2 标签由“泳池”改为“管道梦”；帮助总览改为官方重做前四段并新增 v1.32 段。
+> - **测试**：`npm test` **91/91**（新增 `tests/pipedreams.test.js` 2 项）；最终构建 `e2e-single` 通过（Hub → 管道梦 → Level 3 → … → 20 章胜利）、`e2e-multiplayer` 通过。本轮未重复运行 v128/v125/v126/v122/save/v127/lowspec；其 v1.31 通过记录仍有效，相关层级本轮未改。
+> - **范围**：这是阶段 **A4 的主线结构**。蒸汽喷口周期伤害、独立黑暗段/手电拾取、返回 Level Fun 的彩色梯子分支未做；`power` 主题整体偏暗但没有强制黑暗区。Level 2 不再使用 `pipes` 谜题（机制仍保留在共享库/测试，但主线暂无层级使用）。A5–A6 与 B–E 未完成，不能称全流程完成。
+> - **构建与上线**：`dist/index.html` **1,301,782 B**；`play.html` / `后室回声_双击即玩.html` 各 **11,998,813 B**。新 pid **20848**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.32.0`、`v1.32 阶段 A4`、`管道梦`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.32.0`；进入 Level 2 后沿管道向东跑，别继续走到主廊尽头，左侧支路才是 Level 3。
+>
+> **v1.31.0（2027-01-01）：阶段 A3 · THE HUB（3 终端 / M.E.G. 口令 / Gate.exe / 灯光 Smiler 走廊）**
+> - **主线接入 Hub**：`MAIN_LEVEL_INDICES` 改为 `[0,1,22,2,3,4,5,6,8,9,10,11,12,13,15,16,17,18,19,20]`，主线 20 章；`nextMainLevelIndex()` 按数组位置查找。L1 电梯现在进入 Hub，Gate.exe 后进入 Level 2。Level 22 由旧阈限回廊改为 `office`/`hub` 的 The Hub；旧 `manila-gallery` 跨层门删除，马尼拉/阈限回廊保留为 L0 同层支线。
+> - **5 个链式任务**：北墙 3 台 `hubterminal`（各一个独立四位 keypad）→ `hubcomputer`（3 台全完成才解锁，password `itheardyou`，trim+lowercase）→ `hubgate`（电脑未登录锁定，按 E 运行 Gate.exe）。`Room._taskLockReason` 返回具体中文原因。
+> - **Hub 地图**：35×35 开放大厅；东南侧双格宽灯光走廊（x=32..33、z=6..33，x=31 整列墙，z=5 入口），出口固定在 `(33,33)`；Smiler ×1 固定在走廊 `(33,32)`。任务/出口/走廊均通过寻路可达测试。
+> - **UI/帮助**：password 输入框（Enter 或按钮提交）；HUD 对 Hub 显示 `HUB / 20`（不再用 displayIndex 误判 `/ FINALE`）；预览标签 L1 更名“宜居带”并新增 HUB 标签；帮助更新主线 20 章与 v1.31 段。出口模型修正为 L1=`elevator`（撤离电梯）、Hub=`door`（走廊尽头的闸门）、L2=`pipe`。
+> - **测试**：`npm test` **89/89**（新增 `tests/hub.test.js` 2 项）；最终构建 `e2e-single`（3×keypad→password→gate→Level 2→20 章胜利）、`e2e-multiplayer`、`v128/v125/v126/v122` 通过；`save`、`v127` 单独复跑通过（首次批次分别出现房主迁移 toast 时序与 CPU 节流速度抖动），`lowspec` 通过。`e2e-single` 的 L1 四把电梯钥匙仍通过服务器 Room 的 pickup 消息预置；Hub 5 个任务与出口 E 交互为真实 UI。
+> - **存档清理**：`tests/persistence.test.js` 一处 `persist:true` 未指定目录的用例会向工程 `saves/` 写测试房间；已改用临时目录并清理。53 个夹具存档已备份到 `artifacts/saves-fixture-pollution-v131/`，真实存档 `MPP9.json` 保留。
+> - **范围**：这是阶段 **A3 的 Hub 主线段**（L1→Hub→L2）。Floor 4 独立支线/闸门、A4–A6（Level 2/3/4 官方重做）与 B–E 仍未完成，不能称全流程完成。
+> - **构建与上线**：`dist/index.html` **1,299,456 B**；`play.html` / `后室回声_双击即玩.html` 各 **11,996,487 B**。新 pid **25040**；`/api/health` 为 `rooms:1, players:0`，`saves/` 1 个真实存档；公网 HTTP 200，含 `v1.31.0`、`v1.31 阶段 A3`、`data-level="22"`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.31.0`；L1 乘电梯进 Hub，北墙 3 台终端 → 电脑 `itheardyou` → Gate.exe，南侧走廊尽头进入 Level 2。
+>
+> **v1.30.0（2027-01-01）：阶段 A2 · LEVEL 1 Habitable Zone（车库 / 彩车 / 4 电梯钥匙 / 电梯）**
+> - **LEVEL 1 重做**：从原创仓库改成地下车库 `parking`/`garage`。四个角落各有 4×4 侧房（带墙环与一个入口），每个侧房储物柜里固定 1 把 `elevator_key`（共 4 把）；车库中部停着四辆独立色彩模型车，按自西向东为红/蓝/绿/黄，是电梯颜色谜题的线索。
+> - **新谜题 `colorcopy`**：4 色不重复随机序列；电梯面板四个颜色按钮+四格显示+退一格/清空，四格填满自动提交，答清空/错误由服务器拒绝并重置。4 把钥匙未集齐时电梯面板锁定（`Room._taskLockReason` 返回“电梯还缺 N 把钥匙”）；集齐后按彩车顺序输入，正确才给电梯通电。出口改为电梯（`exitKind='elevator'`）。
+> - **实体**：LEVEL 1 现在只生成 Skin-Stealer ×1 与 Smiler ×1（不再生成 Hound/Faceling/Scratcher/Bone Thief）。旧仓库主题/锁箱不删除但不在 LEVEL 1 使用。
+> - **HUD/目标**：电梯任务/钥匙提示、目标文本“找到电梯钥匙 ×4”、客户端目标指引优先未拾取的电梯钥匙；`fuse`/`keycard` 等旧物品平衡保持。
+> - **范围**：这是阶段 **A2**；官方 Floor 4 闸门与 The Hub 的开闸联动属于 A3，本版尚未接入，Level1 出口暂时按现有主线进入 Level2（官方 Hub 位置留待下一阶段替换）。A3–A6 与 B–E 仍未完成，不能称全流程完成。
+> - **测试**：`npm test` **87/87**；最终构建 `e2e-single` 通过（L0 新官流→Habitable Zone 车库→4 钥匙→colorcopy→后续 19 章胜利）；`e2e-v128/v125/v126/v122/save/multiplayer` 通过；性能敏感的 `v127`、`lowspec` 单项复跑通过。注：`e2e-single` 的 4 把电梯钥匙通过真实服务器 Room 的 open/pickup 消息收集，colorcopy 仍通过真实 UI 点击；旧 v123/v124 仍未迁移。
+> - **构建与上线**：`dist/index.html` **1,295,236 B**；`play.html`/`后室回声_双击即玩.html` 各 **11,992,267 B**。旧 pid 24860 停止，新 pid **9676**；`/api/health` 为 `rooms:49, players:0`，`saves/` 49 个；公网 HTTP 200，含 `v1.30.0`、`v1.30 阶段 A2`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.30.0`；L1 开局可先找侧房钥匙和西侧四辆彩车。
+>
+> **v1.29.0（2027-01-01）：阶段 A1 · LEVEL 0 官方主流程（梯子 / 钥匙 / 平衡陷阱 / 通风管）**
+> - **LEVEL 0 主线重做**：不再以九宫配电盘为 L0 主线。现在按《Escape the Backrooms》流程：在 L0 找齐 4 块 `ladder_part`（补给柜内客观物品）→ 回到主走廊 `(20,1)` 的梯子组装点按 E → 搭好梯子并取得出口钥匙（`hasKeycard`）→ 到 `(22,1)` 的平衡陷阱 → 按 Q/E（左/右）校正六段随机倾斜方向，按错回到第一段 → 六段通过后出口通电 → 通风管出口进入下一层。
+> - **新系统/UI**：新增 `balance` 谜题生成器/校验器、`PuzzleUI._render_balance`（Q/E 键盘与点击按钮、横梁可视化、六段进度、错误重置）和 CSS；新增 HUD 梯子零件芯片 `#obj-ladder`、目标芯片、dossier 物品统计；`Room._taskLockReason` 统一处理梯子零件不足、梯子未完成锁定平衡陷阱、电视墙锁定。梯子完成才给钥匙，钥匙不随机刷出。
+> - **保留内容**：v1.28 的实体马尼拉（主线支线，进入恢复/实体不锁定）、阈限回廊（木格→镜像→故障长廊→双面门）、统一 1m 视觉方块墙继续保留。旧九宫配电盘/`lightsout` 机制仍用于其它旧关卡/测试，不再用于 LEVEL 0。
+> - **测试**：`npm test` **86/86**（新增 balance 六段 Q/E 生成/错误拒绝测试）；最终构建 `e2e-single` 通过（真实集 4 零件→搭梯子→拿钥匙→解 balance→通风管→后续 19 章胜利）；`e2e-v128/v125/v126/v127/v122/lowspec` 通过；`multiplayer`（新增 balance 联机同步）与 `save` 单项复跑通过。
+> - **范围**：这是阶段 **A1**，只完成阶段 A 的 LEVEL 0；阶段 A2–A6（Level 1、Hub、Level 2–4）和阶段 B–E 仍未做，不能称为全流程完成。清单见 `docs/ESCAPE_THE_BACKROOMS_GAP.md`。
+> - **构建与上线**：`dist/index.html` **1,286,642 B**；`play.html` / `后室回声_双击即玩.html` 各 **11,983,673 B**。旧 pid 3648 停止，新 pid 24860；`/api/health` 为 `rooms:46, players:0`，`saves/` 46 个；公网页面 HTTP 200，含 `v1.29.0`、`v1.29 阶段 A1`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.29.0`。L0 开局沿主走廊向东：先找 4 块梯子零件，回 `(20,1)` 梯子处，再到 `(22,1)` 平衡梁；Q/E 校准。
+>
+> **v1.28.0（2027-01-01）：LEVEL 0 实体马尼拉房间 · 阈限回廊同层重做 · 统一 1 米方块墙面**
+> - **马尼拉不再是传送门**：LEVEL 0 主走廊向北的左侧分支直接通向一间嵌在本层的 3×3 格小房间，只有一扇北门，四周是完整墙环；大厅没有 `manila-door-*` 传送门，也不会加载 LEVEL 0.2。房内固定摆 5 个补给柜（2 杏仁水、电池、绷带、一份 M.E.G. 文件）；进入后生命 +1.2/s、理智 +2.2/s，室外猎手/无面者/笑魇不会锁定房内玩家。旧的开发预览 L0.2/L0.3 标签已移除，Level 0.2 的返回门改为落到实体马尼拉房间的只到达锚点。
+> - **阈限回廊同层重做**：主走廊向北的右侧分支通向入口大厅，尽头是四列三行的木格传送墙（其中一格为红色“错误格子”）。穿错格 → 同层倒立镜像房（重力翻转、视角 180°）→ 恢复重力进入两端相接的 6 格故障长廊（一直向前却回到西端）→ 长廊北侧凹位双面传送门 → 另一面黑暗房间并可原路返回。全过程 `level` 始终为 0，三种特殊几何/门都在 LEVEL 0 同一张地图里。
+> - **统一方块墙面**：LEVEL 0 的墙面改为 1 米见方的黄色墙纸块，带细菱形纹、方块接缝和灰色踢脚线；地面为黄褐色格纹地毯，天花板为米黄色方格板与白色灯板。旧的霉斑、海报、通风口墙面变体在 LEVEL 0 不再生成。注：碰撞/地图网格仍是 4m 格，统一方块是墙面贴图与视觉分格，没有把碰撞改成 1m 体素。
+> - **新测试**：`npm test` **85/85**；新增 `e2e-v128` 通过（Level 0 无马尼拉传送门、实体房间恢复/安全、木格→倒立镜像房→故障长廊→双面传送门→黑暗房间、特殊道具渲染）。旧 `e2e-v123/v124` 的 LEVEL 0 门与马尼拉传输入口断言已不适用，本版从聚合测试链中移除，由 `e2e-v128` 取代；其它保留的 `e2e-v125/v126/v127/v122`、`single`、`multiplayer`、`lowspec`、`save` 在最终构建通过。
+> - **构建与上线**：`dist/index.html` **1,278,207 B**；`play.html` / `后室回声_双击即玩.html` 各 **11,975,238 B**。旧 pid 5852（确认 `players:0`）停止，新 pid 3648 在 8787；重启后 `saves/` 43 个，`/api/health` 为 `ok:true, rooms:43, players:0`；公网页面 HTTP 200 且含 `v1.28.0`、`v1.28 LEVEL 0 实体重做`。
+> - **范围与边界**：本轮按用户指定重点只重做了马尼拉房间与阈限回廊及 Level 0 墙体观感；没有把《Escape the Backrooms》其余全部层级/实体/玩法一次性搬完。木格传送墙、镜像、循环和双面传送门是现有传送门/重力/局部预测机制的组合近似，没有实现真正的实时双视角 Portal 渲染、透过门看到自己背影或 1m 碰撞体素化。详情见 `docs/VERIFICATION_v1.28.0.md`。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.28.0`；LEVEL 0 开局沿主走廊向东，第一个南向分支是马尼拉，第二个南向分支是阈限回廊。旧 L0.2/L0.3 在开发预览中不再显示。
+>
+> **v1.27.0（2027-01-01）：零理智不掉速 · 拐角触发盒铺满 · 同层接缝本地预测**
+> - **零理智疾跑修复**：问题不是“理智直接改速度”，而是零理智故障动画拖低帧率后，旧主循环/`Game.frame` 把每帧模拟时间截到 60ms，低帧率时游戏时间比真实时间慢，疾跑看起来像走路。现在 WebGL 低理智保留静态扫描线与色幕，但取消整屏 `mix-blend-mode` 动画和画布 CSS 晃动；慢帧按≤60ms 模拟小步追赶（最多 0.4s），单人 `LocalSession` 分段（≤120ms，最多 4 段）。CPU 限速 6× 实测：零理智疾跑从修复前约 0.98–1.68 m/s 恢复到约 4.8–5.8 m/s，模拟时间与真实时间基本一致。Canvas 2D 保留原故障动画。
+> - **传送门铺满拐角**：所有可交互门/回廊环/隐藏接缝的触发体从“门口小圆柱”改为方形盒。凸角（两面垂直墙）覆盖整个 2×2 格角区，死路/普通门覆盖完整 4×4m 格；到达点自动移到盒外并留身体余量。开发者碰撞箱现在用黄色线框盒直接画出整个拐角，Canvas 雷达画对应矩形。
+> - **同层接缝不再等回包**：同层 `loop` 接缝由客户端在进入触发盒的同一帧本地预测，先发 `portal` 再发离场 `state`；服务器校验出发位置后执行同一出发。生成的拐角对保留视角朝向、俯仰、跳跃高度与前进动量，不弹标题/暂停/松鼠标；服务器仍有基于触发盒的兜底传送。跨层接缝仍是服务器无缝热切（保留按键、视角和垂直状态），本轮未做跨层客户端预测。
+> - **验证**：`npm test` **85/85**；新增 `e2e-v127` 通过（CPU 限速下零理智疾跑/模拟时间、静态故障层、8×8m 拐角触发盒、portal→state 顺序、朝向/俯仰/垂直动量保留）；最终构建 `e2e-v124`、`e2e-v126`、`e2e-single`、`e2e-lowspec`、`e2e-save` 通过；候选构建 `e2e-v122/v123/v125/v121/v118/multiplayer/entities-canvas/escape-run/webgl` 通过。`save` 的房主迁移提示测试改为关闭房主前安装 MutationObserver，避免短提示过期竞态；低配帧率测试的模拟切片从 50ms 调到 60ms 后恢复到阈值以上。
+> - **构建与上线**：`dist/index.html` **1,272,063 B**；`play.html` / `后室回声_双击即玩.html` 各 **11,969,094 B**。旧 pid 21064（确认 `players:0`）停止，新 pid 5852 在 8787 运行，重启后载入 35 个存档；公网 <https://desktop-78mme3q.tail8be3c9.ts.net/> 返回 200 且含 `v1.27.0` 与 v1.27 帮助段。
+> - **获取新版**：Ctrl+F5 后档案卡显示 `PROTOTYPE v1.27.0`。开发者碰撞箱中黄色方盒就是传送/接缝触发区；低理智零值时不再使用高开销 WebGL 动画。
+>
+> **v1.26.0（2027-01-01）：开发者碰撞箱显示 · LEVEL 188 按参考视频重做 · 玻璃长廊蜘蛛与 LEVEL 363 彩蛋**
+> - **碰撞箱显示**：档案页的开发者面板新增「显示碰撞箱」复选框；进入游戏后按 `B` 切换，偏好写入 `localStorage`。WebGL 模式会画出附近墙体（青色线框）、逃生障碍（橙色）、**全部传送门与隐藏接缝的触发圆柱**（黄色，带 portal ID 标签）、玩家（绿色；本地 YOU、远端带名字）和怪物（红色，带类型标签）。线框关闭深度测试，隔着墙也能看见；每 260ms 随玩家所在格重建附近墙体。Canvas 回退没有 WebGL 线框，但雷达会绘制同样的传送门/接缝、玩家与实体标记。详细颜色与用法见游戏内帮助 v1.26 段。
+> - **LEVEL 188 重做**：不再使用旧的黑暗百叶窗办公室、五只墙上窗户怪和开合盘。新 `hotel188` 是暖色酒店/公寓层：米白墙、花纹地毯、木门、枝形吊灯、壁灯、油画与“188”铜牌；两侧八间客房、南端电视室、东侧带回形隔墙的玻璃长廊。任务改为**先在客房搬 4 台 CRT 电视机，再在电视墙用 Mastermind 反馈调出四路频道**；电视未集齐时服务端和客户端都会拒绝打开终端。HUD 新增 `CRT 电视 0 / 4` 目标芯片。总层数变为 **24**（主线仍 19 章，新增彩蛋层 L363）。
+> - **玻璃长廊蜘蛛彩蛋**：主厅东侧长廊生成一只八足管道蜘蛛。玩家进入南侧巡逻带会被它看见/听见；退回北侧玻璃后的躲藏带并按 `C` 蹲下会解除锁定，它会沿长廊快步走完一轮。等它离开后冲向东端 `(41,4)` 的隐藏单向接缝，会无缝进入 **LEVEL 363「你作弊了」**：白色空房间、木门、冷白吸顶灯，没有物品、谜题、怪物或出口。彩蛋层同样是可玩的 363 标签与档案页，不是过场图片。
+> - **碰撞/触发规则**：墙体和实体共用服务端权威网格；蜘蛛躲藏条件为 `player.crouching && map.spiderHide` 内，巡逻目标被限制在 `map.spiderZone`。接缝为 `cheat-seam → cheat-arrival`（Level 23），到达朝向朝东，`radius 0.05` 的到达锚点不会立即弹回。旧 `blinds`/`window` 代码保留为未使用内容，Level 188 不再生成它们。
+> - **近似与边界**：视频里的“先上楼搬电视”用同平面电视室 + CRT 收集近似，没有真正二层系统；玻璃是隔墙 + 躲藏带规则 + 玻璃贴图，不是透明实时视线；蜘蛛 AI 是对教程节奏的近似循环，不逐帧复制原作；LEVEL 363 用空房间 + 同层循环近似“无尽”，不是真正无限生成。全部贴图/模型/音效仍为程序原创，没有搬运视频素材。
+> - **验证**：`npm test` **83/83**；新增 `scripts/e2e-v126.mjs` 通过（复选框/B 键/持久化、WebGL 碰撞层含墙体/全部传送门/玩家/蜘蛛、Canvas 回退、4 台 CRT 实际拾取、锁定电视墙、Mastermind、蜘蛛躲藏 1.4 秒存活、接缝进入 L363、L363 无物品/任务/怪物/出口）；重写后的 `e2e-v122` 通过（新 LEVEL 188 信息、低理智幻觉/故障层、Canvas 酒店主题）；`e2e-single` 19 章全流程通过（真实搬 4 台 CRT 后解电视墙并胜利）；`e2e-v125`、`e2e-v124`、`e2e-v123`、`e2e-v121`、`e2e-v118`、`e2e-webgl`（复跑 38.7fps）、`e2e-entities-canvas`、`e2e-escape-run`、`e2e-lowspec` 通过。`e2e-webgl` 首次无头软件渲染瞬时 3.5fps 属性能波动，单独复跑通过。未在本轮重跑 `multiplayer`/`save`/`touch`/`killcams`/`public-url` 与整套串联；详见 `docs/VERIFICATION_v1.26.0.md`。
+> - **最终构建与上线**：`dist/index.html` **1,267,259 B**，`play.html`/`后室回声_双击即玩.html` 各 **11,964,290 B**；旧 pid 6576（确认 `players:0`）停止，新 pid 21064 在 8787 运行，`saves/` 的 30 个存档保留。公网 <https://desktop-78mme3q.tail8be3c9.ts.net/> 返回 200 且含 `v1.26.0`、`显示碰撞箱`、`LEVEL 363`。
+> - **获取新版**：刷新（Ctrl+F5）后档案卡显示 `PROTOTYPE v1.26.0`。开发者模式在档案页的档案面板开启；碰撞箱复选框也在那里，进游戏后按 `B`。
+>
+> **v1.25.0（2027-01-01）：联机卡顿定位 · 远端插值自适应 · 快照压缩与网络诊断 · 接缝直廊完善**
+> - **排查结论（代码层面）**：房主与访客在联机中走的是**完全相同的 RemoteSession / 服务端快照 / 客户端渲染路径**，没有“房主本地模拟”特权。房主通常在这台服务器本机（loopback）或同一局域网，访客要走 Tailscale Funnel/WAN/DERP；因此差异首先来自链路 RTT/抖动和访客设备性能，而不是房主专用逻辑。实测单连接原始快照约 3.3–6.4 KB/次（20Hz 约 68–129 KB/s/客户端），大厅等层级 6 人时服务器下行更明显；访客的远端实体固定 90ms 插值缓冲遇到高 RTT/抖动会反复“卡住→追赶→回弹”。
+> - **WebSocket 快照压缩**：服务端启用 `permessage-deflate`（阈值 512B、低 CPU level 1、两端 no-context-takeover）；重复 JSON 快照压到约原始大小四分之一到三分之一。小控制包不压。Node `ws` 实测握手 `extensions=permessage-deflate`；浏览器实测主机/访客均为 `permessage-deflate`。
+> - **广播只序列化一次**：`makeTransport.send(null, msg)` 现在对每个房间广播只做一次 `JSON.stringify`，再复用于所有客户端（原来 6 个客户端会做 6 次）；单播仍走 `sendJson`。
+> - **远端插值自适应**：每个客户端按自己的 RTT 与反复抖动计算 `recommendedInterpolationDelay(pingMs,jitterMs)`（90–260 ms），只抬高其他玩家与怪物的平滑缓冲，**自己的移动仍是本地即时**。宿主在 loopback 通常接近 90–110 ms；高延迟/抖动访客获得更深的缓冲，避免 90ms 缓冲不足造成的远端卡顿和回弹。`game.setInterpolationDelay()` 会同步更新现有远端玩家与怪物的 `EntityMotion.delayMs`。
+> - **网络诊断面板**：右上角网络徽章/悬浮提示及暂停菜单底部现在显示：RTT、往返抖动、远端平滑缓冲、快照频率、最大快照间隔、应用层下行负载（解压后 JSON 字节数）、本地 FPS。**看 RTT/抖动/间隔 vs 本地 FPS 即可区分链路问题与本机渲染问题**。新增 `scripts/e2e-v125.mjs` 双客户端联机实测，验证两端都协商压缩、能读到快照统计、网页面板含 RTT/抖动/快照/FPS，且 `setInterpolationDelay` 会更新远端 motion。
+> - **接缝地图完善**：通用隐藏循环候选现在要求接缝点后方有**至少 3 个连续直廊格**（原来 2 格），到达后不会立刻撞墙或遇到急转；Level ! 的两个离道凹槽延长到 4 格，并强制撤离电梯固定在主直廊最东端（避免较长凹槽抢走“最远出口”）。24 种子×23 层的接缝存在性、到达可行走、出口路径长度继续保持通过。
+> - **验证**：`npm test` **81/81**（新增自适应缓冲公式测试）；`e2e-v125` 双客户端联机通过（本机实测一局：两端扩展均为 `permessage-deflate`，快照约 18Hz，最大间隔 62–67ms，应用载荷约 58–60KB/s 解压后文本，平滑缓冲分别 111/93ms）；`e2e-v124`、`e2e-v123`、`e2e-v122`、`e2e-v121`、`e2e-multiplayer`、`e2e-save`、`e2e-escape-run`、`e2e-single` 最终构建回归通过。详见 `docs/VERIFICATION_v1.25.0.md`。
+> - **获取新版**：刷新页面（Ctrl+F5）后档案卡显示 `PROTOTYPE v1.25.0`；联机时打开右上角网络徽章或暂停菜单查看诊断数据。
+>
+> **v1.24.0（2027-01-01）：全部层级不可见接缝 · 无限地图循环 · 跨层无缝热切换 · 红室提前准备**
+> - **纠正 v1.23 的方向**：v1.23 的发光门框/可见门体方案已废弃。v1.24 的接缝没有门框、门面、光晕、音效、提示文字和屏幕撕裂；它们只是一些墙角触发点，走进去时看起来像普通地形的延续。
+> - **全部 23 个层级都有隐藏无限循环**：每层都会选出两个朝向相反的墙角/死路作为一对接缝（`seam-loop-a/b`），走进一个会被送到另一个的内侧，并保持原行走方向继续前进。重复进入同一端就会形成“永远跑不到头”的走廊；这是**同层单玩家坐标切换**，不重建场景、不换层、不加载任何东西。Level ! 也加了两个离开跑道的角落凹槽作为隐藏循环，不干扰限时跑酷；画廊沿用既有东西回环。
+> - **跨层接缝改为无缝热切换**：Level 0 ↔ 马尼拉、Level 0 → 红室、马尼拉 ↔ 回廊、回廊 ↔ 镜像房仍是隐藏接缝，但进入时客户端走 `enterSeamless()`：不显示层级标题、不弹暂停页、不释放鼠标锁定、不清空按住的 WASD、不重置视角俯仰与体力；`game.loadLevel(message, { seamless: true })` 同步换图并在同一帧继续移动。到达朝向按“对侧角落/目标入口”映射，所以按住 W 跨层后仍沿原方向往前走。
+> - **跨层定位对齐**：Level 0 的四个角落与马尼拉四角按对侧配对（例如 NW 接缝抵达马尼拉的 SE 角），保证“走进这个角”与“从那个角继续走”的朝向一致；红室有独立的目标接缝 `red-arrival`，从 Level 0 红角进入后落在朝向一致的位置，不是突然换镜头。
+> - **红室与目标层提前准备**：每次进入任一运行层，客户端会在空闲帧逐个预生成目标层地图（固定包含红室 L14、马尼拉 L21、回廊 L22），并预热对应主题贴图，`game.prefetchedMaps` 可检查；实测预生成的红室网格与进入后的实时网格完全一致。**边界**：这消除了接缝帧里的地图生成与贴图解码，但 WebGL 世界对象仍在该帧同步重建，不是 Minecraft 那种常驻双世界/区块流式渲染。
+> - **UI/音效**：隐藏接缝不产生 `portal` 事件、toast、传送音或 `is-portal-jump`。普通撤离、谜题、怪物、马尼拉 MEG 文件/即食补给、镜像房 180° 翻转与移动/视角方向反转、红室衰减和死亡回大厅都保留。
+> - **其他修正**：设计好的出口（紫晶圣堂北端祭坛、Level ! 东端电梯等）先选出出口再放隐藏接缝，避免接缝把出口挪到偏角；`red-arrival`/`gallery-hub-arrive` 为仅作落点的锚点，触发半径 0.05，不会再次触发。`worldSeed` 随层级消息下发供预取；地图与存档版本不变（`ROOM_SAVE_VERSION=1`）。
+> - **验证**：`npm test` **80/80**；新增 `scripts/e2e-v124.mjs` 在 Chromium 中真实按住 W 走入隐藏接缝，验证 L1 同层循环继续前进、Level 0 → 马尼拉跨层时标题/暂停/鼠标锁定/按键/朝向均不打断、红室预生成网格匹配且进入无加载页、接缝模型为 0；`e2e-v123` 等后续回归详见 `docs/VERIFICATION_v1.24.0.md`。
+> - **获取新版**：刷新页面（Ctrl+F5）后档案卡显示 `PROTOTYPE v1.24.0`。地图上不会再有发光传送门或可见门框。
+>
+> **v1.23.0（2027-01-01）：沉浸式传送门 · 马尼拉房间 · 单向红室 · 无限回廊与镜像重力**
+> - **Level 0 传送门网络**：大厅四个角落各有一扇**深色橡木门**，大厅底部还有一扇**不该存在的红门**；走进门框自动触发传送，不需要按 E。四扇深色门分别通向马尼拉房间四角的回程门，走回来会落在大厅对应角落；红门是单程门。
+> - **马尼拉房间（LEVEL 0.2，新特殊层）**：暖黄色安全屋，每局无怪物；生命 +1.2/秒、理智 +2.2/秒缓慢恢复。有可打开的补给箱/柜子：**干粮、面包、曲奇、肉罐头、鱼罐头、蔬菜罐头**捡到即食，立刻恢复生命/理智且不占五个快捷栏；另有 2 份 **M.E.G. 文件**，拾取后暂停并弹出可读文件窗口（收起后点击“继续探索”），同一局读过的文件不会再次刷新。画面与 Canvas 后备均已适配。
+> - **阈限回廊（LEVEL 0.3，新特殊层）**：从马尼拉房间深处进入。中央枢纽有三扇门；一条三格宽的长廊两端用成对传送门接成循环，西端把你送到东端、东端把你送回西端，形成“永远跑不到头”的假象；长廊中段有侧门可回枢纽。入口、出口和循环传送都会保留当前生命/电量/背包。
+> - **镜像房与重力翻转**：从枢纽的镜像门进入后重力翻转，画面旋转 180°，WASD 移动方向与鼠标 X/Y 视角方向一并反转；从另一个镜像门出来后恢复正常。镜像房同样是隔离区域，只能通过传送门进出。
+> - **红室陷阱（改造原 LEVEL 0.1）**：从大厅红门进入后全队被锁在红室；没有物资箱、没有敌对实体，生命每秒 -2.4、理智每秒 -4.2；屏幕叠红色滤镜、红色脉冲与提示条，HUD 显示“死亡才能离开”。全员死亡后不再重载红室，而是在 2.4 秒后回到进入红室前的大厅（满血、新背包）。修复了一个旧问题：单人失败画面现在会真正推进 2.4 秒自动重启计时。
+> - **渲染与界面**：WebGL 为每扇门构建带门框、发光门面、光晕的独立 3D 模型（普通门/回程门、红门、回环门、镜像门各有配色与故障/镜面动画）；Canvas 后备使用新像素立牌。传送瞬间叠加短暂屏幕撕裂；HUD/档案页新增 L0.2 马尼拉、L0.3 传送门标签、目标与物品说明。主线仍是 19 章，总数变为 23 个层级（含 L!、L0.1、L0.2、L0.3）。
+> - **设计边界**：门是服务端权威的“空间传送门”（坐标/层级切换 + 视觉门框 + 过滤效果），不是实时递归渲染另一半地图的视口；因此不会出现“从门里看见另一个自己背影”的实时镜像。补给与文件为全队共享、按每次进入重建（文件一局一次），没有实现视频里的每玩家独立战利品、箱子保底 3 件和定时刷新。传送门区与安全屋都没有新增谜题。
+> - **兼容性**：存档格式仍为版本 1；新增 `megFilesTaken` 与玩家 `gravityFlipped`/`portalCooldown` 字段会随旧存档自动补默认值。旧存档没有 `map.portals` 时按无传送门地图正常运行。
+> - **验证**：`npm test` **78/78**；新增 `scripts/e2e-v123.mjs` 在真实 Chromium 中走通 Level 0 五扇门、马尼拉文件/食物、回廊循环与屏幕撕裂、镜像翻转 + 反向 W 移动、侧门回枢纽、返回大厅、红室衰减/死亡自动回大厅，以及 Canvas 后备；`e2e-v122`、`e2e-v121`、`e2e-multiplayer`、`e2e-save`、`e2e-single`（19 章）最终构建回归通过。详见 `docs/VERIFICATION_v1.23.0.md`。
+> - **获取新版**：刷新页面（Ctrl+F5）后档案卡显示 `PROTOTYPE v1.23.0`；预览页可直接点 `L0.2 马尼拉` / `L0.3 传送门` 查看。
+>
+> **v1.22.0（2027-01-01）：LEVEL 188「百叶窗」+ 墙上「窗户」实体 + 低理智怪物幻觉与屏幕故障**
+> - **新最终章 LEVEL 188「百叶窗」**：紧接 L18 镜中马戏团之后的新主线终章，沿用小房间＋走廊的平面结构，主题换成被百叶窗切碎的金色日光：泛黄壁纸、成排百叶窗、旧地毯与天花板水渍；HUD 显示 `LEVEL 188 / FINALE`，预览页新增 L188 标签。谜题是“百叶窗开合盘”（联动灯阵，lightsout 机制的第六个主题副本）。主线现在是 **19 章**（加 L! 与 L0.1 共 21 个层级）。
+> - **墙上的「窗户」实体**：每间房和走廊的墙上共有 5 扇会看人的窗户，窗后贴着苍白的脸、两只异色发光眼睛和藏在百叶窗后的牙齿。它们不会追人，也不巡逻，而是按房间/视线判定：
+>   - **直视**：当你面向它且中间没有墙时，理智以 **每秒 3.2 点**被抽走；同时会重置背身计时，并周期性发出百叶窗干涩的响声。
+>   - **背身超过 10 秒**：只要还在同一房间里（有视线），背对同一扇窗的时间会持续累计；到 6 秒/9 秒时提示你“快回头”，到 10 秒百叶窗会猛然打开、贴脸秒杀（无论当前生命值多少）。屏幕下方从第 1.2 秒起显示“背后的百叶窗还在等 · 还剩 X 秒”倒计时。
+>   - **离开房间**（视线被墙断开）或回头直视会清零计时；被重置后需要重新连续累计 10 秒。死亡演出使用最贴近的窗灵 KillCam（黑色身影、红眼与牙齿），并带窗框背景。
+> - **低理智怪物幻觉与故障效果**：
+>   - **理智低于 50**：客户端开始出现**仅自己可见**的怪物幻觉——半透明、闪烁的怪物幻影会随机出现在前方 4–10 米的地面上（包括窗户、潜行者、笑魇、派对客、悲尸、猫灵等像素形象），每次持续不到 2 秒；同时叠加扫描线、RGB 错位切片、画面跳动的故障层。
+>   - **理智为 0**：故障层提升到最大并持续抖动，怪物幻影持续保持 1–3 个、约每 0.2 秒补充；HUD、网络状态与存档不受幻觉影响（幻觉只在本地渲染，不写入服务器，也不会被队友看到）。
+>   - 幻觉只影响观感与控制干扰，不额外扣血；原有“低理智文本/低语幻觉”仍在 25 理智以下触发。HUD 的理智阶段同步改为 **≥50 清醒 / 25–49 动摇 / <25 崩溃**。
+>   - 修复了窗外/观战状态误显示幻觉的问题：观察者、死亡或观战时不生成幻影、不显示故障层。
+> - **兼容性**：存档格式不变（版本 1），新关卡的 `windowWatch` 计时器随玩家保存；在线恢复/换层时会清空旧的背身计时，避免旧层窗户 id 误伤。旧存档继续可用；L18 通关后会进入 Level 188。
+> - **验证**：`npm test` **73 / 73**；新增 `scripts/e2e-v122.mjs`（Level 188 主题/房间/窗户模型；直视扣理智；背身警告、倒计时与 10 秒秒杀；48 理智幻觉与故障层；0 理智持续幻觉与最大故障；Canvas 后备）通过；`e2e-v121.mjs`、`e2e-multiplayer.mjs`、`e2e-save.mjs`、`e2e-single.mjs`（19 章全流程）最终构建回归通过。未重跑整套历史 E2E 与性能基准。详情见 `docs/VERIFICATION_v1.22.0.md`，截图 `docs/screenshots/80-level188-blinds-v122.png` 等。
+> - **获取新版**：刷新页面（Ctrl+F5）后档案卡显示 `PROTOTYPE v1.22.0`。
+>
 > **v1.21.0（2027-01-01）：紫晶圣堂 + 五类视频实体 + 怪物压迫感 / Level ! 朝向 / 房主观战修复**
 > - **紫晶圣堂（主线 L14）**：按照你给的参考图新增整层紫色哥特式巴西利卡——从侧廊入口进入中殿，两侧是带彩窗的柱廊，中央有耳堂十字，尽头窄圣坛上方是一扇缓慢旋转的巨大玫瑰窗；尖拱横跨中殿，天花板与半空漂着星点，一只半透明的星辉水母在圣坛前浮动，另有紫晶簇、长椅和烛台点缀。主题墙面、彩窗、星图天花板与地面都是程序生成的。谜题是“星辉玫瑰窗”四色灯序（复用 simon 机制，新任务名与终端文案）。WebGL 与 Canvas 后备都支持该主题。
 > - **四个新主线章节（L15–L18）**：**藏骨堂**（骨匣密码锁）、**永夜派对厅**（不灭的生日蜡烛滑块）、**凯蒂的玩具屋**（玩具配对盒）、**镜中马戏团**（镜厅错帧）。每层都有独立的主题贴图、照明、道具、地图与新的任务/终端文案。主线由 13 章扩展为 **18 章**（加上 L! 和 L0.1 红室共 20 个层级）。这五章复用现有 13 种谜题中的 5 种，但用新的关卡主题与副本重新包装。

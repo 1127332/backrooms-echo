@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EntityMotion, angleDelta, wrapAngle } from '../src/net-smoothing.js';
+import { EntityMotion, angleDelta, recommendedInterpolationDelay, wrapAngle } from '../src/net-smoothing.js';
+
+test('recommendedInterpolationDelay keeps the host shallow and gives laggy guests a deeper remote buffer', () => {
+  assert.equal(recommendedInterpolationDelay(0, 0), 90);
+  assert.equal(recommendedInterpolationDelay(15, 2), 100);
+  assert.ok(recommendedInterpolationDelay(150, 30) >= 195);
+  assert.equal(recommendedInterpolationDelay(9999, 9999), 260);
+});
 
 test('EntityMotion interpolates between buffered snapshots at a fixed delay', () => {
   const motion = new EntityMotion({ delayMs: 100 });

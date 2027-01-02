@@ -88,6 +88,23 @@ export const THEME_LOOKS = {
     lampColor: '#ff9d62',
     accent: '#ff9a62',
   },
+  lightsout: {
+    fog: [4, 5, 6],
+    ambient: 0.22,
+    fogK: 0.04,
+    floorLum: 0.28,
+    ceilLum: 0.16,
+    flashBoost: 0.4,
+    fillBoost: 0.04,
+    fillK: 0.035,
+    surface: 'concrete',
+    ceilingMod: 2,
+    litBoost: 0.08,
+    lampBoost: 0.06,
+    lampWallBoost: 0.03,
+    lampColor: '#88939b',
+    accent: '#aab4bd',
+  },
   carnival: {
     fog: [170, 133, 158],
     ambient: 0.96,
@@ -267,6 +284,23 @@ export const THEME_LOOKS = {
     accent: '#bfe7ff',
     openSky: true,
   },
+  blinds: {
+    fog: [118, 104, 79],
+    ambient: 0.86,
+    fogK: 0.013,
+    floorLum: 0.9,
+    ceilLum: 0.86,
+    flashBoost: 0.55,
+    fillBoost: 0.22,
+    fillK: 0.085,
+    surface: 'carpet',
+    ceilingMod: 4,
+    litBoost: 0.25,
+    lampBoost: 0.3,
+    lampWallBoost: 0.2,
+    lampColor: '#ffe2b0',
+    accent: '#d9b46a',
+  },
   cathedral: {
     fog: [48, 30, 88],
     ambient: 0.92,
@@ -352,6 +386,74 @@ export const THEME_LOOKS = {
     lampColor: '#ffb26b',
     accent: '#ffb26b',
   },
+  manila: {
+    fog: [112, 88, 48],
+    ambient: 1.0,
+    fogK: 0.0065,
+    floorLum: 0.94,
+    ceilLum: 0.9,
+    flashBoost: 0.48,
+    fillBoost: 0.28,
+    fillK: 0.1,
+    surface: 'carpet',
+    ceilingMod: 4,
+    litBoost: 0.3,
+    lampBoost: 0.26,
+    lampWallBoost: 0.16,
+    lampColor: '#ffd78e',
+    accent: '#ffd690',
+  },
+  portal: {
+    fog: [40, 34, 68],
+    ambient: 0.88,
+    fogK: 0.0086,
+    floorLum: 0.9,
+    ceilLum: 0.84,
+    flashBoost: 0.54,
+    fillBoost: 0.22,
+    fillK: 0.08,
+    surface: 'concrete',
+    ceilingMod: 4,
+    litBoost: 0.24,
+    lampBoost: 0.3,
+    lampWallBoost: 0.2,
+    lampColor: '#bfa8ff',
+    accent: '#b9a6ff',
+  },
+  hotel188: {
+    fog: [118, 101, 74],
+    ambient: 1.04,
+    fogK: 0.0052,
+    floorLum: 0.98,
+    ceilLum: 0.96,
+    flashBoost: 0.32,
+    fillBoost: 0.32,
+    fillK: 0.1,
+    surface: 'carpet',
+    ceilingMod: 3,
+    litBoost: 0.32,
+    lampBoost: 0.34,
+    lampWallBoost: 0.22,
+    lampColor: '#ffe0a1',
+    accent: '#e3c384',
+  },
+  cheat363: {
+    fog: [214, 211, 202],
+    ambient: 1.08,
+    fogK: 0.006,
+    floorLum: 1.02,
+    ceilLum: 1.02,
+    flashBoost: 0.16,
+    fillBoost: 0.32,
+    fillK: 0.12,
+    surface: 'carpet',
+    ceilingMod: 3,
+    litBoost: 0.2,
+    lampBoost: 0.24,
+    lampWallBoost: 0.16,
+    lampColor: '#fff8e8',
+    accent: '#f2f0e7',
+  },
 };
 
 const clampByte = (value) => Math.max(0, Math.min(255, Math.round(value)));
@@ -406,96 +508,57 @@ function paintBlob(r, g, b, x, y, cx, cy, radius, darken) {
 // ---------------------------------------------------------------------------
 
 function lobbyWall(x, y) {
-  const n = (noiseStep(x, y, 13) - 1) * 5;
-  let r = 198 + n;
-  let g = 172 + n * 0.92;
-  let b = 66 + n * 0.7;
-  if (x % 4 === 0) {
-    r -= 27;
-    g -= 24;
-    b -= 12;
-  } else if (x % 4 === 1) {
-    r += 9;
-    g += 8;
-    b += 4;
-  }
-  if (y === 0) {
-    r -= 22;
-    g -= 20;
-    b -= 10;
-  }
-  for (const blob of [[4, 5, 3.4, 0.28], [11, 9, 4.2, 0.34], [2, 11, 2.5, 0.3], [13, 2, 2.2, 0.22]]) {
-    [r, g, b] = paintBlob(r, g, b, x, y, ...blob);
-  }
-  if (y === 13) {
-    r *= 0.68;
-    g *= 0.64;
-    b *= 0.58;
-  }
-  if (y === 14) {
-    r = 90;
-    g = 73;
-    b = 36;
-  } else if (y === 15) {
-    r = 61;
-    g = 47;
-    b = 22;
-  }
+  // v1.28: uniform 1 m wallpaper blocks, matching the Minecraft-style
+  // reference rather than mould blobs, posters and heavy wooden bands.
+  const n = (hashNoise(x, y, 13) - 0.5) * 8;
+  let r = 203 + n;
+  let g = 175 + n;
+  let b = 68 + n * 0.6;
+  const lane = x % 4;
+  if (lane === 0) { r -= 11; g -= 10; b -= 4; }
+  else if (lane === 2) { r += 6; g += 5; b += 2; }
+  // Fine damask-like diamonds within every 1 m block.
+  const dx = x % 4;
+  const dy = y % 4;
+  if (dx === 2 && (dy === 1 || dy === 2)) { r += 9; g += 8; b += 3; }
+  if (dx === 1 && dy === 2) { r -= 6; g -= 5; b -= 2; }
+  // Subtle block seams (one metre square).
+  if (x % 4 === 0) { r -= 12; g -= 11; b -= 5; }
+  if (y % 4 === 0) { r -= 10; g -= 9; b -= 4; }
+  // Grey skirting board along the bottom of every wall block.
+  if (y === 13) { r = 172; g = 167; b = 147; }
+  else if (y === 14) { r = 156; g = 153; b = 137; }
+  else if (y === 15) { r = 115; g = 114; b = 105; }
   return [quant(r), quant(g), quant(b)];
 }
 
 function lobbyFloor(x, y) {
-  const n = (noiseStep(x, y, 23, 4) - 1.5) * 9;
-  let r = 112 + n;
-  let g = 97 + n * 0.9;
-  let b = 53 + n * 0.62;
-  if (x === 0 || y === 0) {
-    r *= 0.66;
-    g *= 0.66;
-    b *= 0.66;
-  } else if (x === 1 || y === 1) {
-    r += 11;
-    g += 10;
-    b += 5;
-  }
-  for (const blob of [[5, 5, 3.3, 0.34], [12, 11, 3.8, 0.36], [3, 12, 2.2, 0.25]]) {
-    [r, g, b] = paintBlob(r, g, b, x, y, ...blob);
-  }
-  if (hashNoise(x, y, 41) > 0.86) {
-    r += 18;
-    g += 14;
-    b += 4;
-  }
+  const n = (noiseStep(x, y, 23, 4) - 1.5) * 5;
+  let r = 165 + n;
+  let g = 137 + n;
+  let b = 69 + n * 0.7;
+  const checker = ((Math.floor(x / 4) + Math.floor(y / 4)) % 2) === 0;
+  if (checker) { r += 9; g += 8; b += 4; }
+  if (x % 8 === 0 || y % 8 === 0) { r -= 18; g -= 15; b -= 8; }
+  const motif = (x % 8 === 3 || x % 8 === 4) && (y % 8 === 3 || y % 8 === 4);
+  if (motif) { r += 18; g += 14; b += 6; }
   return [quant(r), quant(g), quant(b)];
 }
 
 function lobbyCeiling(x, y) {
-  const n = (noiseStep(x, y, 33) - 1) * 4;
-  let r = 160 + n;
-  let g = 153 + n;
-  let b = 116 + n * 0.8;
-  if (x === 0 || y === 0) {
-    r = 72;
-    g = 68;
-    b = 51;
-  } else if (x === 1 || y === 1) {
-    r += 14;
-    g += 13;
-    b += 9;
-  }
-  if (hashNoise(x, y, 47) > 0.8) {
-    r -= 18;
-    g -= 18;
-    b -= 14;
-  }
+  const n = (noiseStep(x, y, 33) - 1) * 2;
+  let r = 214 + n;
+  let g = 204 + n;
+  let b = 154 + n * 0.8;
+  if (x % 4 === 0 || y % 4 === 0) { r -= 26; g -= 25; b -= 20; }
   return [quant(r), quant(g), quant(b)];
 }
 
 function lobbyCeilingLit(x, y) {
-  if (x >= 2 && x <= 13 && y >= 4 && y <= 11) {
-    if (x === 2 || x === 13 || y === 4 || y === 11) return [56, 53, 43];
-    if (x === 3 || x === 12 || y === 5 || y === 10) return [244, 231, 176];
-    return [255, 247, 201];
+  if (x >= 4 && x <= 11 && y >= 5 && y <= 10) {
+    if (x === 4 || x === 11 || y === 5 || y === 10) return [116, 111, 88];
+    if (x === 5 || x === 10 || y === 6 || y === 9) return [248, 241, 202];
+    return [255, 250, 221];
   }
   return lobbyCeiling(x, y);
 }
@@ -1842,6 +1905,67 @@ const boneWash = (fn) => (x, y) => {
   return [36 + lum * 0.28 + grain, 31 + lum * 0.25 + grain * 0.9, 25 + lum * 0.2 + grain * 0.8];
 };
 
+// ------------------------------------------------------- v1.22 Level 188 ---
+// 百叶窗: yellowed wallpaper crossed by blurred bands of window light.
+function blindsWall(x, y) {
+  const n = hashNoise(x, y, 613) * 12;
+  const seam = x % 8 === 0 || y % 8 === 0;
+  const band = y % 6 === 0;
+  let r = 142 + n;
+  let g = 123 + n;
+  let b = 94 + n;
+  if (band) {
+    r -= 18;
+    g -= 16;
+    b -= 12;
+  }
+  if (seam) {
+    r -= 22;
+    g -= 19;
+    b -= 15;
+  }
+  return [r, g, b];
+}
+
+function blindsWindow(x, y) {
+  const n = hashNoise(x, y, 811) * 10;
+  if (x < 2 || x > 13 || y < 1 || y > 14) return [62 + n, 46 + n, 32 + n];
+  const s = y % 4;
+  if (s === 0) return [182 + n, 160 + n, 118 + n];
+  if (s === 1) return [150 + n, 132 + n, 94 + n];
+  if (s === 2) return [26 + n, 22 + n, 18 + n];
+  return [214 + n, 190 + n, 140 + n];
+}
+
+function blindsWallWindow(x, y) {
+  if (x >= 3 && x <= 12 && y >= 2 && y <= 13) return blindsWindow(x, y);
+  return blindsWall(x, y);
+}
+
+function blindsFloor(x, y) {
+  const n = hashNoise(x, y, 701) * 18;
+  const weave = (x + y) % 3 === 0 ? 9 : 0;
+  return [96 + n + weave, 82 + n + weave * 0.9, 61 + n + weave * 0.7];
+}
+
+function blindsFloorAlt(x, y) {
+  const n = hashNoise(x, y, 733) * 14;
+  const plank = x % 8 === 0;
+  return [75 + n + (plank ? -16 : 0), 58 + n + (plank ? -12 : 0), 38 + n + (plank ? -9 : 0)];
+}
+
+function blindsCeiling(x, y) {
+  const n = hashNoise(x, y, 751) * 10;
+  const stain = hashNoise(x >> 1, y >> 1, 822) > 0.86 ? 16 : 0;
+  return [168 + n - stain, 154 + n - stain, 126 + n - stain * 0.8];
+}
+
+function blindsCeilingLit(x, y) {
+  const [r, g, b] = blindsCeiling(x, y);
+  if (x >= 5 && x <= 10 && y >= 6 && y <= 9) return [248, 226, 176];
+  return [Math.min(255, r + 14), Math.min(255, g + 12), Math.min(255, b + 10)];
+}
+
 // v1.13.2 Red Room: warehouse architecture, drowned in dried blood-red paint
 // with damp/mould patches creeping in from the lower corners.
 const redRoomSurface = (fn, mould = 0.22) => (x, y) => {
@@ -1854,6 +1978,134 @@ const redRoomSurface = (fn, mould = 0.22) => (x, y) => {
   }
   return [Math.min(255, 38 + lum * 0.82), Math.min(255, 6 + lum * 0.24), Math.min(255, 8 + lum * 0.22)];
 };
+
+// ------------------------------------------------------- v1.26 hotel / cheat ---
+// LEVEL 188 from the reference easter-egg tutorial: warm cream hotel walls,
+// dark patterned carpet, framed landscape paintings, wooden doors and a brass
+// "188" plaque. Not the old dark blinds-office look.
+function hotel188Wall(x, y) {
+  const n = hashNoise(x, y, 1201) * 9;
+  let r = 205 + n;
+  let g = 194 + n;
+  let b = 170 + n;
+  if (y === 7 || y === 8) {
+    r -= 22; g -= 20; b -= 17;
+  } else if (y >= 12) {
+    const panel = x % 5;
+    r = 123 + n + (panel === 0 ? 18 : 0);
+    g = 93 + n + (panel === 1 ? 10 : 0);
+    b = 64 + n + (panel === 2 ? 8 : 0);
+    if (panel === 0) { r -= 32; g -= 25; b -= 18; }
+  }
+  if (y === 15) { r -= 28; g -= 24; b -= 20; }
+  return [r, g, b];
+}
+
+function hotel188WallPainting(x, y) {
+  if (x >= 3 && x <= 12 && y >= 2 && y <= 10) {
+    if (x <= 4 || x >= 11 || y <= 3 || y >= 9) return [103, 74, 34];
+    if (y === 8) return [68, 96, 58];
+    const mountain = y > 5 && y < 8 && Math.abs(x - 7) < 3;
+    if (mountain) return [74, 78, 59];
+    return [146 + (x % 2) * 7, 175 + (y % 2) * 6, 200 + (x % 3) * 5];
+  }
+  return hotel188Wall(x, y);
+}
+
+function hotel188WallDoor(x, y) {
+  if (x >= 4 && x <= 11 && y >= 2) {
+    if (x === 4 || x === 11 || y === 2 || x === 7) {
+      return [54 + hashNoise(x, y, 1221) * 8, 36, 22];
+    }
+    const plank = (x === 5 || x === 9) ? 14 : 0;
+    const grain = hashNoise(x, y, 1223) * 12;
+    if (y >= 10 && y <= 12 && x >= 9) return [214, 174, 76];
+    return [118 + plank + grain, 74 + grain * 0.7, 39 + grain * 0.5];
+  }
+  return hotel188Wall(x, y);
+}
+
+function hotel188WallNumber(x, y) {
+  if (x >= 3 && x <= 12 && y >= 3 && y <= 9) {
+    if (x <= 4 || x >= 11 || y <= 4 || y >= 8) return [109, 82, 35];
+    const digit = x <= 6 ? 1 : x <= 9 ? 8 : 8;
+    const localX = (x - 5) % 4;
+    const inOne = digit === 1 && localX === 1 && y >= 5 && y <= 7;
+    const inEight = digit === 8 && y >= 5 && y <= 7 && (localX === 1 || localX === 2) && y !== 6;
+    if (inOne || inEight) return [231, 197, 108];
+    return [43, 35, 28];
+  }
+  return hotel188Wall(x, y);
+}
+
+function hotel188WallGlass(x, y) {
+  if (x >= 2 && x <= 13 && y >= 2 && y <= 14) {
+    if (x === 7 || y === 8 || x === 2 || x === 13) return [66, 62, 56];
+    const sheen = (x + y) % 9 === 0 ? 20 : 0;
+    return [86 + sheen, 107 + sheen, 111 + sheen];
+  }
+  return hotel188Wall(x, y);
+}
+
+function hotel188Carpet(x, y) {
+  const n = hashNoise(x, y, 1231) * 13;
+  const diamond = Math.abs((x % 8) - 4) + Math.abs((y % 8) - 4);
+  if (diamond === 4) return [120 + n, 47 + n * 0.5, 42 + n * 0.5];
+  if (diamond === 0) return [158 + n, 126 + n * 0.6, 60 + n * 0.5];
+  return [67 + n, 44 + n * 0.7, 39 + n * 0.6];
+}
+
+function hotel188Tile(x, y) {
+  const n = hashNoise(x, y, 1241) * 10;
+  const grout = x % 8 === 0 || y % 8 === 0;
+  if (grout) return [128 + n, 114 + n, 93 + n];
+  return [184 + n, 170 + n, 143 + n];
+}
+
+function hotel188Ceiling(x, y) {
+  const n = hashNoise(x, y, 1251) * 8;
+  const seam = x % 8 === 0 || y % 8 === 0;
+  return seam ? [150 + n, 138 + n, 117 + n] : [205 + n, 194 + n, 174 + n];
+}
+
+function hotel188CeilingLit(x, y) {
+  if (Math.hypot(x - 8, y - 8) < 4.4) return [255, 238, 194];
+  return hotel188Ceiling(x, y);
+}
+
+function cheat363Wall(x, y) {
+  const n = hashNoise(x, y, 1301) * 7;
+  const seam = x === 0 || y === 0;
+  return seam ? [188 + n, 186 + n, 180 + n] : [232 + n, 230 + n, 224 + n];
+}
+
+function cheat363WallDoor(x, y) {
+  if (x >= 4 && x <= 11 && y >= 2) {
+    if (x === 4 || x === 11 || y === 2) return [61, 44, 29];
+    return [112 + hashNoise(x, y, 1311) * 8, 78, 46];
+  }
+  return cheat363Wall(x, y);
+}
+
+function cheat363Floor(x, y) {
+  const n = hashNoise(x, y, 1321) * 8;
+  return [211 + n, 207 + n, 199 + n];
+}
+
+function cheat363FloorAlt(x, y) {
+  const n = hashNoise(x, y, 1331) * 7;
+  return (x + y) % 12 < 3 ? [190 + n, 186 + n, 180 + n] : [218 + n, 214 + n, 206 + n];
+}
+
+function cheat363Ceiling(x, y) {
+  const n = hashNoise(x, y, 1341) * 6;
+  return x % 8 === 0 || y % 8 === 0 ? [198 + n, 195 + n, 188 + n] : [232 + n, 229 + n, 222 + n];
+}
+
+function cheat363CeilingLit(x, y) {
+  if (Math.hypot(x - 8, y - 8) < 5) return [255, 252, 238];
+  return cheat363Ceiling(x, y);
+}
 
 const surfaceBuilders = {
   redroom: {
@@ -1873,7 +2125,7 @@ const surfaceBuilders = {
     },
   },
   lobby: {
-    walls: [{ fn: lobbyWall, weight: 78 }, { fn: lobbyWallPoster, weight: 7 }, { fn: lobbyWallVent, weight: 8 }, { fn: lobbyWallDamp, weight: 7 }],
+    walls: [{ fn: lobbyWall, weight: 100 }],
     floor: lobbyFloor,
     floorAlt: lobbyFloorAlt,
     ceiling: lobbyCeiling,
@@ -1960,6 +2212,18 @@ const surfaceBuilders = {
     ceilingAlt: wardCeiling,
     ceilingLit: wardCeilingLit,
   },
+  blinds: {
+    walls: [
+      { fn: blindsWall, weight: 58 },
+      { fn: blindsWallWindow, weight: 26 },
+      { fn: blindsWindow, weight: 16 },
+    ],
+    floor: blindsFloor,
+    floorAlt: blindsFloorAlt,
+    ceiling: blindsCeiling,
+    ceilingAlt: blindsCeiling,
+    ceilingLit: blindsCeilingLit,
+  },
   cathedral: {
     walls: [
       { fn: cathedralWall, weight: 54 },
@@ -2016,9 +2280,38 @@ const surfaceBuilders = {
 // under pink/cyan neon lighting.
 surfaceBuilders.carnival = surfaceBuilders.courtyard;
 surfaceBuilders.mall = surfaceBuilders.pool;
-surfaceBuilders.office = surfaceBuilders.warehouse;
+  surfaceBuilders.office = surfaceBuilders.warehouse;
+  surfaceBuilders.lightsout = surfaceBuilders.office;
 surfaceBuilders.run = surfaceBuilders.lobby;
 surfaceBuilders.partyhall = surfaceBuilders.fun;
+surfaceBuilders.manila = surfaceBuilders.lobby;
+surfaceBuilders.portal = surfaceBuilders.office;
+surfaceBuilders.hotel188 = {
+  walls: [
+    // v1.46 — no random painted doors or number plaques. Every enterable hotel
+    // room now has a real side-door panel; fake wall-texture doors made the
+    // corridor look full of rooms that did not exist.
+    { fn: hotel188Wall, weight: 62 },
+    { fn: hotel188WallPainting, weight: 18 },
+    { fn: hotel188WallGlass, weight: 20 },
+  ],
+  floor: hotel188Carpet,
+  floorAlt: hotel188Tile,
+  ceiling: hotel188Ceiling,
+  ceilingAlt: hotel188Ceiling,
+  ceilingLit: hotel188CeilingLit,
+};
+surfaceBuilders.cheat363 = {
+  walls: [
+    { fn: cheat363Wall, weight: 78 },
+    { fn: cheat363WallDoor, weight: 22 },
+  ],
+  floor: cheat363Floor,
+  floorAlt: cheat363FloorAlt,
+  ceiling: cheat363Ceiling,
+  ceilingAlt: cheat363Ceiling,
+  ceilingLit: cheat363CeilingLit,
+};
 
 const surfaceCache = new Map();
 
@@ -2314,6 +2607,94 @@ function buildEnergy() {
   return p.finish();
 }
 
+// v1.23: immediate-use pantry items and M.E.G. documents. They are never
+// carried in the five-slot inventory, so each one needs its own readable
+// silhouette when a supply box opens.
+function buildPantrySprite(type) {
+  const p = new Pix(16, 16);
+  if (type === 'crt') {
+    p.define('k', '#1a1a18').define('g', '#8fa6a4').define('G', '#cde0da').define('d', '#3f565b').define('r', '#ff5a43').define('y', '#e4c36d');
+    p.rect(2, 3, 12, 10, 'k').rect(3, 4, 10, 8, 'g').rect(4, 5, 8, 5, 'G');
+    p.rect(4, 5, 8, 1, 'd'); p.rect(11, 9, 2, 2, 'y'); p.px(12, 10, 'r'); p.px(13, 10, 'r');
+    p.rect(5, 13, 6, 2, 'k'); p.rect(11, 12, 2, 1, 'd');
+    return p.finish();
+  }
+  if (type === 'megfile') {
+    p.define('k', '#3b3024').define('w', '#f0dfae').define('W', '#fff7dc').define('d', '#b9a374').define('r', '#d65b47');
+    p.rect(3, 2, 10, 13, 'k').rect(4, 3, 8, 11, 'w').rect(4, 3, 8, 2, 'W');
+    p.rect(6, 6, 4, 1, 'r'); p.rect(5, 8, 6, 1, 'd'); p.rect(5, 10, 5, 1, 'd'); p.rect(5, 12, 3, 1, 'd');
+    p.rect(10, 2, 3, 3, 'r'); p.rect(11, 3, 1, 1, 'W');
+    return p.finish();
+  }
+  if (type === 'ration') {
+    p.define('k', '#3b2a1c').define('b', '#b68b55').define('B', '#e0bd83').define('d', '#75532f').define('l', '#f4dfb4');
+    p.rect(2, 4, 12, 10, 'k').rect(3, 5, 10, 8, 'b').rect(3, 5, 10, 2, 'B');
+    p.rect(3, 9, 10, 2, 'd'); p.rect(6, 5, 4, 8, 'd'); p.rect(7, 6, 2, 6, 'l');
+    return p.finish();
+  }
+  if (type === 'bread') {
+    p.define('k', '#4b3420').define('b', '#c9975e').define('B', '#e5bb7c').define('d', '#875c34');
+    p.rect(1, 5, 14, 9, 'k'); p.rect(2, 4, 12, 9, 'k').rect(3, 5, 10, 7, 'b').rect(3, 5, 10, 2, 'B');
+    p.rect(4, 8, 2, 1, 'd'); p.rect(8, 7, 2, 1, 'd'); p.rect(6, 10, 3, 1, 'd');
+    return p.finish();
+  }
+  if (type === 'cookie') {
+    p.define('k', '#4a3020').define('b', '#c7894c').define('B', '#e4af6d').define('d', '#5d3720');
+    p.rect(3, 3, 10, 2, 'k'); p.rect(2, 5, 12, 7, 'k'); p.rect(3, 12, 10, 2, 'k'); p.rect(3, 4, 10, 8, 'b');
+    p.rect(4, 4, 8, 2, 'B'); p.px(5, 7, 'd'); p.px(9, 6, 'd'); p.px(7, 10, 'd'); p.px(11, 9, 'd'); p.px(6, 11, 'd');
+    return p.finish();
+  }
+  const cans = {
+    canned_meat: ['#d8c7ba', '#b98574', '#a34f45', '#f2e3d3'],
+    canned_fish: ['#c6d6da', '#7ea9bb', '#3e6c89', '#eef8f8'],
+    canned_veg: ['#d0d7b4', '#92b676', '#4e7846', '#f1f5d8'],
+  };
+  const [tin, label, labelDark, highlight] = cans[type] ?? cans.canned_meat;
+  p.define('k', '#26302e').define('t', tin).define('T', highlight).define('l', label).define('L', labelDark);
+  p.rect(4, 2, 8, 13, 'k'); p.rect(5, 2, 6, 2, 't'); p.rect(5, 12, 6, 2, 't');
+  p.rect(5, 4, 6, 8, 't'); p.rect(5, 5, 6, 6, 'l'); p.rect(5, 5, 6, 1, 'T');
+  p.rect(6, 7, 4, 1, 'L'); p.rect(6, 9, 3, 1, 'L'); p.px(8, 11, 'T');
+  return p.finish();
+}
+
+function buildPortalSprite(kind) {
+  const palettes = {
+    manila: ['#1b120d', '#46301e', '#7b5731', '#ffbf63', '#fff0b5', '#9b5a22'],
+    return: ['#101b1b', '#35514f', '#63807a', '#8ef0d8', '#e6fff8', '#3a8f86'],
+    red: ['#160707', '#421512', '#6f221b', '#ff493d', '#ffc0aa', '#a21f1c'],
+    loop: ['#0e0c18', '#30284f', '#55428a', '#c19cff', '#8ef5ff', '#6c3dd0'],
+    mirror: ['#0b1320', '#31445c', '#5d7892', '#bfe5ff', '#ffffff', '#3f82c0'],
+  };
+  const [edge, frame, frameHi, inner, innerHi, accent] = palettes[kind] ?? palettes.loop;
+  const p = new Pix(24, 40);
+  p.define('k', edge).define('f', frame).define('F', frameHi).define('g', inner).define('G', innerHi).define('a', accent);
+  // Free-standing frame: two posts, top lintel, raised threshold.
+  p.rect(1, 2, 22, 37, 'k'); p.rect(2, 3, 20, 35, 'f');
+  p.rect(2, 3, 2, 35, 'F'); p.rect(20, 3, 2, 35, 'f'); p.rect(2, 3, 20, 2, 'F');
+  p.rect(5, 6, 14, 29, 'k'); p.rect(6, 7, 12, 27, 'g'); p.rect(7, 8, 10, 25, 'G');
+  p.rect(8, 10, 8, 21, 'g'); p.rect(9, 12, 6, 17, 'G');
+  if (kind === 'loop') {
+    // Offset scanlines make the "two ends of the same corridor" read at once.
+    for (let y = 8; y < 35; y += 5) {
+      p.rect(6, y, 12, 1, 'f'); p.rect(7, y + 1, 6, 1, 'a');
+      p.rect(11, y + 2, 6, 1, 'f');
+    }
+    p.rect(9, 9, 2, 24, 'a'); p.rect(14, 10, 1, 22, 'a');
+  } else if (kind === 'mirror') {
+    // A fractured vertical reflection down the centre.
+    p.rect(11, 7, 2, 27, 'a'); p.rect(7, 13, 3, 1, 'f'); p.rect(15, 20, 3, 1, 'f');
+    p.rect(8, 27, 8, 1, 'f'); p.rect(10, 31, 4, 2, 'k');
+  } else {
+    // Warm/red door seam and a pair of handles.
+    p.rect(10, 8, 4, 29, 'f'); p.rect(11, 9, 2, 27, 'a');
+    p.rect(7, 7, 1, 31, 'a'); p.rect(16, 7, 1, 31, 'a');
+    p.rect(8, 22, 2, 4, 'G'); p.rect(14, 22, 2, 4, 'G');
+  }
+  p.rect(4, 35, 16, 3, 'f'); p.rect(3, 38, 18, 1, 'k');
+  p.px(5, 5, 'G'); p.px(18, 5, 'G'); p.px(6, 36, 'a'); p.px(17, 36, 'a');
+  return p.finish();
+}
+
 // ---------------------------------------------------------------------------
 // Creature & explorer sprites
 // ---------------------------------------------------------------------------
@@ -2447,6 +2828,37 @@ function buildWatcherSprite() {
   p.mirror(2, 26, 3, 4, 'd').mirror(1, 30, 3, 5, 'w');
   p.rect(8, 24, 3, 13, 'k').rect(13, 24, 3, 13, 'k').rect(7, 37, 4, 2, 'k').rect(13, 37, 4, 2, 'k');
   p.rect(6, 1, 2, 4, 'k').rect(16, 1, 2, 4, 'k');
+  return p.finish();
+}
+
+function buildSpiderSprite() {
+  const p = new Pix(38, 28);
+  p.define('k', '#100d0b').define('d', '#261a13').define('h', '#4a3524').define('b', '#d3b97f').define('r', '#ff4e32').define('t', '#fff3d7').define('m', '#180707');
+  const set = (x, y, ch) => {
+    p.px(x, y, ch);
+    p.px(37 - x, y, ch);
+  };
+  // Eight thick legs splayed from the cephalothorax.
+  for (const [sy, ex, ey] of [[5, 1, 1], [8, 0, 8], [11, 1, 16], [14, 4, 24]]) {
+    for (let j = 0; j < 14; j += 1) {
+      const x = 18 - j;
+      const y = Math.round(sy + ((ey - sy) * j) / 13);
+      set(x, y, 'k');
+      if (j > 1) set(x, y + 1, 'd');
+      if (j < 5) set(x, y, 'h');
+    }
+    set(ex, ey, 'b');
+    set(ex + 1, ey, 'b');
+    set(ex, ey - 1, 'b');
+  }
+  // Fat abdomen, smaller head, many eyes and two pale fangs.
+  p.rect(11, 11, 16, 13, 'k').rect(12, 12, 14, 11, 'd').rect(14, 12, 10, 2, 'h');
+  p.rect(14, 17, 10, 7, 'k').rect(15, 18, 8, 5, 'h');
+  for (const [x, y] of [[16, 18], [21, 18], [15, 20], [22, 20]]) p.px(x, y, 'r');
+  p.px(18, 18, 'r').px(19, 18, 'r');
+  p.rect(16, 22, 6, 2, 'm');
+  for (const x of [16, 18, 19, 21]) p.px(x, 22, 't');
+  p.px(13, 16, 'b').px(24, 16, 'b').px(12, 15, 'b').px(25, 15, 'b');
   return p.finish();
 }
 
@@ -2633,6 +3045,35 @@ function buildJesterSprite() {
   // Legs and pointed shoes.
   p.rect(8, 31, 4, 5, 'k').rect(15, 31, 4, 5, 'k'); p.rect(6, 35, 7, 3, 'r'); p.rect(14, 35, 7, 3, 'b');
   p.px(4, 19, 'y'); p.px(22, 19, 'y');
+  return p.finish();
+}
+
+function buildWindowSprite() {
+  const p = new Pix(28, 40);
+  p.define('k', '#1e1710').define('f', '#5a4128').define('F', '#8a6a42').define('s', '#cdb687').define('S', '#f0dfb7').define('g', '#2a2118').define('l', '#e9d39c').define('e', '#fff3cc').define('r', '#ff5e4d').define('d', '#8c7b5c');
+  // Window frame and sill.
+  p.rect(2, 1, 24, 36, 'k'); p.rect(3, 2, 22, 34, 'f'); p.rect(4, 3, 20, 31, 'k');
+  p.rect(1, 36, 26, 3, 'k'); p.rect(2, 36, 24, 2, 'F'); p.rect(6, 0, 16, 2, 'k'); p.rect(8, 0, 12, 1, 'd');
+  // Dark interior, then a pale face pressed behind the slats.
+  p.rect(4, 3, 20, 31, 'g');
+  p.rect(8, 9, 12, 16, 'k'); p.rect(9, 10, 10, 14, 'd'); p.rect(10, 11, 8, 10, 'S'); p.rect(11, 12, 6, 6, 's');
+  // Hollow eyes and a thin mouth, mostly hidden by the blinds.
+  p.rect(11, 15, 2, 3, 'k').rect(15, 15, 2, 3, 'k'); p.rect(12, 16, 1, 1, 'e'); p.rect(15, 16, 1, 1, 'e');
+  p.rect(12, 20, 4, 1, 'k'); p.rect(13, 21, 2, 1, 'r');
+  // Horizontal slats running across the whole window, broken by shadow gaps.
+  for (let y = 5; y <= 32; y += 3) {
+    p.rect(5, y, 18, 2, 's'); p.rect(5, y, 18, 1, 'S');
+    p.rect(5, y + 2, 18, 1, 'k');
+    if (y % 6 === 2) p.rect(6, y, 16, 1, 'l');
+    if (y > 16 && y < 23) {
+      p.rect(9, y, 2, 1, 'k'); p.rect(12, y, 2, 1, 'k');
+    }
+  }
+  // A pair of eyes catching the light between two slats.
+  p.rect(11, 18, 2, 2, 'k').rect(15, 18, 2, 2, 'k'); p.px(12, 18, 'e'); p.px(15, 18, 'e'); p.px(12, 19, 'r'); p.px(15, 19, 'r');
+  // Vertical mullion and a faint reflection.
+  p.rect(13, 4, 2, 30, 'f'); p.rect(13, 4, 1, 30, 'F');
+  p.rect(5, 5, 1, 25, 'F'); p.px(22, 8, 'l').px(22, 9, 'l');
   return p.finish();
 }
 
@@ -3185,12 +3626,35 @@ THEME_PROPS.fun = [
   { type: 'cakeTable', height: 1.28, width: 1.7 },
   { type: 'gift', height: 0.8, width: 0.9 },
 ];
-THEME_PROPS.office = [
+  THEME_PROPS.office = [
   { type: 'desk', height: 0.95, width: 1.6 },
   { type: 'crate', height: 0.9, width: 1.0 },
   { type: 'boxes', height: 0.95, width: 1.0 },
-  { type: 'bin', height: 0.82, width: 0.78 },
+    { type: 'bin', height: 0.82, width: 0.78 },
+  ];
+  THEME_PROPS.lightsout = THEME_PROPS.office;
+THEME_PROPS.blinds = THEME_PROPS.office;
+THEME_PROPS.manila = [
+  { type: 'boxes', height: 0.92, width: 0.95 },
+  { type: 'crate', height: 0.88, width: 1.0 },
+  { type: 'desk', height: 0.78, width: 1.05 },
+  { type: 'shelf', height: 1.72, width: 1.0 },
+  { type: 'desk', height: 0.78, width: 1.05 },
 ];
+THEME_PROPS.portal = [
+  { type: 'mirrorStand', height: 1.76, width: 0.9 },
+  { type: 'crate', height: 0.82, width: 1.0 },
+  { type: 'boxes', height: 1.0, width: 1.0 },
+];
+THEME_PROPS.hotel188 = [
+  { type: 'gateSeats', height: 1.18, width: 1.0 },
+  { type: 'gateSeats', height: 1.14, width: 1.0 },
+  { type: 'desk', height: 0.78, width: 1.05 },
+  { type: 'mirrorStand', height: 2.4, width: 0.85 },
+  { type: 'boxes', height: 0.9, width: 0.92 },
+  { type: 'bin', height: 0.86, width: 0.8 },
+];
+THEME_PROPS.cheat363 = [];
 THEME_PROPS.run = [
   { type: 'boxes', height: 0.9, width: 1.0 },
   { type: 'bin', height: 0.82, width: 0.78 },
@@ -3274,6 +3738,7 @@ function buildTaskSprite(type) {
     terminal: 'radio',
     cake: 'generator',
     files: 'radio',
+    elevator: 'terminal',
   };
   type = alias[type] ?? type;
   const p = new Pix(26, 32);
@@ -3281,7 +3746,28 @@ function buildTaskSprite(type) {
   p.define('y', '#e6bd4d').define('Y', '#ffe58a').define('o', '#ff9a5a').define('r', '#ff6957');
   p.define('g', '#8fe6a1').define('b', '#83dbe6').define('B', '#d9ffff').define('c', '#8a653d');
   p.define('C', '#d1ad72').define('p', '#ffc4d5').define('w', '#fff3cc');
-  if (type === 'ampbox') {
+  if (type === 'ladder') {
+    p.rect(2, 2, 2, 29, 'c'); p.rect(22, 2, 2, 29, 'c');
+    p.rect(3, 2, 1, 29, 'C').rect(23, 2, 1, 29, 'C');
+    for (let i = 0; i < 7; i += 1) {
+      p.rect(4, 6 + i * 4, 18, 2, 'k').rect(4, 6 + i * 4, 17, 1, 'y');
+    }
+    p.rect(3, 29, 20, 2, 'k');
+  } else if (type === 'pitfalls') {
+    p.rect(2, 18, 22, 3, 'k').rect(3, 18, 20, 1, 'y');
+    p.rect(4, 21, 4, 3, 'r').rect(18, 21, 4, 3, 'b');
+    p.rect(12, 21, 2, 8, 'k').rect(12, 21, 1, 8, 'b');
+    p.rect(2, 28, 22, 2, 'k');
+  } else if (type === 'tvwall') {
+    p.rect(2, 4, 22, 25, 'k').rect(3, 5, 20, 23, 'd').rect(4, 6, 18, 3, 'D');
+    for (const [tx, ty] of [[4, 10], [14, 10], [4, 20], [14, 20]]) {
+      p.rect(tx, ty, 9, 8, 'k').rect(tx + 1, ty + 1, 7, 5, 'b');
+      p.rect(tx + 1, ty + 1, 7, 1, 'B');
+      p.px(tx + 7, ty + 7, 'y').px(tx + 5, ty + 7, 'o');
+    }
+    p.rect(5, 29, 16, 2, 'k'); p.rect(9, 31, 8, 1, 'k');
+    p.px(18, 7, 'g').px(19, 7, 'g');
+  } else if (type === 'ampbox') {
     p.rect(3, 5, 20, 23, 'k').rect(4, 6, 18, 21, 'd').rect(5, 7, 16, 4, 'D');
     p.rect(5, 12, 8, 5, 'k').rect(6, 13, 6, 3, 'b').rect(6, 14, 4, 1, 'B');
     p.rect(16, 11, 4, 6, 'k').rect(17, 12, 2, 4, 'r').rect(17, 11, 2, 1, 'y');
@@ -3523,6 +4009,53 @@ function buildMirrorStand() {
   return p.finish();
 }
 
+// v1.28 · the wooden lattice and the single double-sided plane from the
+// 2:01–3:00 reference segment. One pane is deliberately "wrong" (red/magenta).
+function buildPortalGridSprite() {
+  const p = new Pix(48, 32);
+  p.define('k', '#100f0d').define('d', '#4c331d').define('w', '#805a2d').define('W', '#bc8d4b')
+    .define('g', '#101b22').define('b', '#183447').define('B', '#2d6377').define('y', '#e8c36a')
+    .define('r', '#7c1830').define('R', '#d35766').define('c', '#e6e0cb');
+  p.rect(0, 0, 48, 32, 'k');
+  p.rect(1, 1, 46, 30, 'w');
+  p.rect(2, 2, 44, 2, 'W').rect(2, 29, 44, 1, 'd');
+  p.rect(2, 3, 2, 26, 'W').rect(44, 3, 2, 26, 'd');
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      const x = 5 + col * 10;
+      const y = 5 + row * 8;
+      const wrong = col === 2 && row === 1;
+      p.rect(x, y, 9, 7, 'd');
+      p.rect(x + 1, y + 1, 7, 5, wrong ? 'r' : (col + row) % 2 ? 'g' : 'b');
+      if (wrong) {
+        p.rect(x + 4, y + 2, 1, 3, 'R').rect(x + 2, y + 3, 5, 1, 'R');
+      } else {
+        p.rect(x + 2, y + 1, 3, 1, 'y').rect(x + 4, y + 2, 1, 2, 'B');
+        p.px(x + 1, y + 4, 'c').px(x + 7, y + 1, 'c');
+      }
+    }
+  }
+  return p.finish();
+}
+
+function buildPortalPlaneSprite() {
+  const p = new Pix(24, 32);
+  p.define('k', '#09080d').define('d', '#342e42').define('W', '#b9b4c6').define('p', '#2c1746')
+    .define('P', '#6a3da1').define('b', '#2a5674').define('B', '#83bfd0').define('w', '#e5def2');
+  p.rect(0, 0, 24, 32, 'k');
+  p.rect(2, 1, 20, 30, 'd');
+  p.rect(3, 2, 18, 2, 'W').rect(3, 28, 18, 1, 'd');
+  p.rect(3, 4, 2, 24, 'W').rect(19, 4, 2, 24, 'd');
+  p.rect(5, 4, 14, 24, 'p');
+  for (let y = 5; y < 27; y += 3) {
+    p.rect(5, y, 14, 1, y % 2 ? 'b' : 'P');
+    p.rect(5, y + 1, 14, 1, y % 3 ? 'P' : 'b');
+  }
+  p.rect(10, 7, 3, 18, 'B').rect(11, 9, 1, 14, 'w');
+  p.px(6, 5, 'w').px(17, 26, 'w');
+  return p.finish();
+}
+
 function buildCircusHoop() {
   const p = new Pix(28, 28);
   p.define('k', '#241314').define('r', '#e24a5c').define('w', '#fff0d0').define('y', '#ffd75e').define('b', '#5a9fe8');
@@ -3536,6 +4069,179 @@ function buildCircusHoop() {
     }
   }
   p.rect(13, 1, 3, 3, 'y'); p.rect(2, 13, 3, 2, 'b'); p.rect(24, 13, 2, 2, 'b'); p.rect(12, 24, 5, 2, 'y');
+  return p.finish();
+}
+
+function buildGarageCarSprite(body, trim) {
+  const p = new Pix(30, 20);
+  p.define('k', '#111416').define('g', '#8da0a6').define('w', '#b7d9e6').define('r', '#e2553f').define('y', '#ffe7a1');
+  p.rect(2, 8, 26, 8, 'k').rect(3, 9, 24, 5, body);
+  p.rect(8, 5, 12, 5, 'k').rect(9, 6, 10, 4, trim).rect(10, 7, 8, 3, 'w');
+  p.rect(4, 13, 4, 4, 'k').rect(22, 13, 4, 4, 'k');
+  p.rect(3, 17, 24, 1, 'k');
+  p.rect(25, 10, 3, 1, 'y'); p.px(5, 10, 'r'); p.px(5, 11, 'r');
+  return p.finish();
+}
+
+function buildOfficeChairSprite() {
+  const p = new Pix(24, 32);
+  p.define('k', '#111719').define('d', '#3d4951').define('D', '#596970').define('l', '#85959a');
+  p.rect(5, 4, 14, 13, 'k').rect(6, 5, 12, 11, 'd').rect(7, 6, 10, 2, 'D');
+  p.rect(4, 17, 16, 5, 'k').rect(5, 18, 14, 3, 'D');
+  p.rect(11, 22, 3, 6, 'k'); p.rect(7, 28, 11, 2, 'k');
+  p.rect(3, 29, 8, 2, 'k'); p.rect(13, 29, 8, 2, 'k');
+  return p.finish();
+}
+
+function buildWaterCoolerSprite() {
+  const p = new Pix(24, 36);
+  p.define('k', '#111718').define('d', '#748486').define('D', '#a2b3b3').define('b', '#4d8fa8').define('B', '#8fd0e0').define('r', '#c6534c');
+  p.rect(3, 12, 18, 22, 'k').rect(4, 13, 16, 20, 'd').rect(5, 14, 14, 2, 'D');
+  p.rect(4, 3, 15, 8, 'k').rect(5, 4, 13, 6, 'b').rect(6, 5, 4, 4, 'B');
+  p.rect(8, 13, 8, 5, 'k'); p.rect(9, 14, 2, 3, 'r'); p.rect(13, 14, 2, 3, 'B');
+  p.rect(6, 23, 12, 2, 'D'); p.rect(6, 29, 12, 2, 'd');
+  return p.finish();
+}
+
+function buildBookStackSprite() {
+  const p = new Pix(28, 24);
+  p.define('k', '#151315');
+  for (let i = 0; i < 6; i += 1) p.define(`b${i}`, ['#7b3f3a', '#445b73', '#6d5b3d', '#3f5c4a', '#70607f', '#8a6a42'][i]);
+  for (let i = 0; i < 6; i += 1) {
+    const y = 19 - i * 3;
+    const x = 3 + (i % 2) * 2;
+    p.rect(x, y, 22 - (i % 2) * 3, 3, 'k');
+    p.rect(x + 1, y, 20 - (i % 2) * 3, 1, `b${i}`);
+    p.rect(x + 1, y + 2, 20 - (i % 2) * 3, 1, `b${i}`);
+  }
+  return p.finish();
+}
+
+// v1.46 — hotel guest-room furniture sprites for the Canvas 2D fallback.
+// The WebGL path uses real 3D models in voxel3d.js; these keep low-spec mode
+// from replacing beds and wardrobes with the default crate sprite.
+function buildBedSprite() {
+  const p = new Pix(30, 20);
+  p.define('k', '#20140e').define('w', '#5a3a22').define('W', '#8b5f37');
+  p.define('s', '#cfc4ad').define('S', '#f1eadb').define('r', '#6e2f2b').define('R', '#8c4038');
+  p.rect(1, 6, 28, 12, 'k');
+  p.rect(2, 7, 26, 10, 'w');
+  p.rect(2, 7, 26, 2, 'W');
+  p.rect(1, 3, 3, 16, 'k'); p.rect(2, 4, 1, 14, 'W');
+  p.rect(27, 2, 2, 17, 'k'); p.rect(27, 3, 1, 15, 'W');
+  p.rect(4, 8, 22, 7, 'k'); p.rect(5, 9, 20, 5, 's'); p.rect(5, 9, 20, 1, 'S');
+  p.rect(5, 7, 7, 5, 'k'); p.rect(6, 8, 5, 3, 'S');
+  p.rect(13, 8, 12, 6, 'k'); p.rect(14, 9, 10, 4, 'r'); p.rect(14, 9, 10, 1, 'R');
+  return p.finish();
+}
+
+function buildWardrobeSprite() {
+  const p = new Pix(20, 36);
+  p.define('k', '#1a110c').define('w', '#3a2618').define('W', '#5b3d27').define('d', '#24160f').define('g', '#d6ae5c');
+  p.rect(1, 1, 18, 34, 'k');
+  p.rect(2, 2, 16, 32, 'w');
+  p.rect(2, 2, 16, 2, 'W');
+  p.rect(3, 7, 6, 24, 'd'); p.rect(11, 7, 6, 24, 'd');
+  p.rect(4, 9, 4, 20, 'w'); p.rect(12, 9, 4, 20, 'w');
+  p.px(9, 19, 'g').px(10, 19, 'g').px(9, 20, 'g').px(10, 20, 'g');
+  p.rect(3, 31, 14, 2, 'd');
+  return p.finish();
+}
+
+function buildBedsideLampSprite() {
+  const p = new Pix(16, 24);
+  p.define('k', '#1b120d').define('w', '#4a2f1e').define('W', '#6b472c');
+  p.define('g', '#b18b4e').define('y', '#f1d393').define('Y', '#fff0c4');
+  p.rect(3, 16, 10, 7, 'k'); p.rect(4, 17, 8, 5, 'w'); p.rect(4, 17, 8, 1, 'W');
+  p.rect(7, 10, 2, 6, 'g'); p.rect(4, 4, 8, 7, 'k'); p.rect(5, 5, 6, 5, 'y'); p.rect(6, 6, 2, 3, 'Y');
+  p.rect(3, 3, 10, 2, 'k'); p.rect(4, 3, 8, 1, 'y');
+  return p.finish();
+}
+
+function buildArmchairSprite() {
+  const p = new Pix(24, 22);
+  p.define('k', '#1c120d').define('w', '#4b2e20').define('W', '#6f4631').define('d', '#321e15');
+  p.rect(2, 8, 20, 11, 'k'); p.rect(3, 9, 18, 9, 'w'); p.rect(5, 10, 14, 5, 'W');
+  p.rect(2, 2, 5, 14, 'k'); p.rect(3, 3, 3, 12, 'w');
+  p.rect(17, 2, 5, 14, 'k'); p.rect(18, 3, 3, 12, 'w');
+  p.rect(2, 19, 3, 3, 'k'); p.rect(19, 19, 3, 3, 'k');
+  return p.finish();
+}
+
+function buildSofaSprite() {
+  const p = new Pix(30, 20);
+  p.define('k', '#1c120d').define('w', '#4b2e20').define('W', '#7a3a32').define('d', '#2d1a13');
+  p.rect(1, 5, 28, 15, 'k'); p.rect(2, 6, 26, 13, 'w');
+  p.rect(3, 5, 24, 6, 'W'); p.rect(2, 13, 26, 5, 'w');
+  p.rect(1, 8, 4, 12, 'k'); p.rect(2, 9, 2, 10, 'w'); p.rect(25, 8, 4, 12, 'k'); p.rect(26, 9, 2, 10, 'w');
+  p.rect(6, 12, 7, 4, 'W'); p.rect(17, 12, 7, 4, 'W');
+  p.rect(3, 18, 3, 2, 'k'); p.rect(24, 18, 3, 2, 'k');
+  return p.finish();
+}
+
+function buildHotelBarSprite() {
+  const p = new Pix(32, 24);
+  p.define('k', '#1c120d').define('w', '#4b2b1b').define('W', '#7c5433').define('d', '#2c190f');
+  p.define('g', '#2d6a3c').define('G', '#6fbf7a').define('y', '#d6ae5c');
+  p.rect(1, 8, 30, 14, 'k'); p.rect(2, 9, 28, 12, 'w'); p.rect(2, 9, 28, 2, 'W');
+  p.rect(3, 12, 26, 1, 'd'); p.rect(3, 17, 26, 1, 'd');
+  for (const x of [7, 13, 20]) {
+    p.rect(x, 3, 3, 6, 'k'); p.rect(x + 1, 4, 1, 4, 'g'); p.rect(x + 1, 2, 1, 2, 'y');
+  }
+  p.rect(2, 21, 28, 2, 'd');
+  return p.finish();
+}
+
+function buildBoilerPipeSprite() {
+  const p = new Pix(30, 14);
+  p.define('k', '#1a1410').define('p', '#735746').define('P', '#9b7962').define('d', '#42332a');
+  p.rect(1, 4, 28, 7, 'k'); p.rect(2, 5, 26, 5, 'p'); p.rect(2, 5, 26, 1, 'P');
+  p.rect(18, 8, 5, 5, 'k'); p.rect(19, 9, 3, 4, 'p');
+  return p.finish();
+}
+
+function buildBoilerTankSprite() {
+  const p = new Pix(18, 30);
+  p.define('k', '#1a0f0c').define('r', '#8f2f2a').define('R', '#bd5144').define('d', '#4a2621').define('m', '#b06c55');
+  p.rect(2, 5, 14, 24, 'k'); p.rect(3, 6, 12, 22, 'r'); p.rect(4, 7, 3, 20, 'R');
+  p.rect(3, 14, 12, 2, 'd'); p.rect(6, 1, 6, 4, 'k'); p.rect(7, 2, 4, 2, 'm');
+  return p.finish();
+}
+
+function buildValveWheelSprite() {
+  const p = new Pix(22, 26);
+  p.define('k', '#1c1210').define('r', '#b62f28').define('R', '#e05a4e').define('d', '#4b3d35');
+  p.rect(10, 12, 2, 13, 'k'); p.rect(4, 23, 14, 2, 'd');
+  p.rect(3, 3, 16, 2, 'k'); p.rect(4, 4, 14, 1, 'r'); p.rect(3, 15, 16, 2, 'k'); p.rect(4, 15, 14, 1, 'r');
+  p.rect(3, 3, 2, 14, 'k'); p.rect(4, 4, 1, 12, 'r'); p.rect(17, 3, 2, 14, 'k'); p.rect(17, 4, 1, 12, 'r');
+  p.rect(10, 4, 2, 12, 'R'); p.rect(5, 9, 12, 2, 'R');
+  return p.finish();
+}
+
+function buildGaugeSprite() {
+  const p = new Pix(18, 26);
+  p.define('k', '#1b1713').define('d', '#5b5046').define('w', '#d9d7ca').define('r', '#b12e2a');
+  p.rect(7, 13, 4, 12, 'k'); p.rect(8, 14, 2, 11, 'd');
+  p.rect(2, 2, 14, 14, 'k'); p.rect(3, 3, 12, 12, 'w');
+  p.rect(4, 4, 10, 10, 'k'); p.rect(5, 5, 8, 8, 'w');
+  p.rect(8, 6, 2, 5, 'r'); p.rect(9, 9, 3, 2, 'r');
+  return p.finish();
+}
+
+function buildExitLampSprite() {
+  const p = new Pix(18, 20);
+  p.define('k', '#161a17').define('g', '#1f7a4c').define('G', '#6dffb0');
+  p.rect(4, 4, 10, 10, 'k'); p.rect(5, 5, 8, 8, 'g'); p.rect(6, 6, 6, 6, 'G');
+  p.rect(8, 14, 2, 5, 'k');
+  return p.finish();
+}
+
+function buildSteamVentSprite() {
+  const p = new Pix(28, 14);
+  p.define('k', '#121416').define('d', '#2c3236').define('g', '#5a6268').define('r', '#8a3a2a').define('w', '#b9c2c6');
+  p.rect(1, 3, 26, 10, 'k'); p.rect(2, 4, 24, 8, 'd');
+  for (let i = 0; i < 6; i += 1) p.rect(4 + i * 4, 6, 2, 4, 'g');
+  p.rect(11, 5, 6, 2, 'r'); p.rect(3, 3, 22, 1, 'w');
   return p.finish();
 }
 
@@ -3565,6 +4271,27 @@ const PROP_BUILDERS = {
   toyBlocks: buildToyBlocks,
   mirrorStand: buildMirrorStand,
   circusHoop: buildCircusHoop,
+  portalGrid: buildPortalGridSprite,
+  portalPlane: buildPortalPlaneSprite,
+  officeChair: buildOfficeChairSprite,
+  waterCooler: buildWaterCoolerSprite,
+  bookStack: buildBookStackSprite,
+  carRed: () => buildGarageCarSprite('#b84b3e', '#6e2b24'),
+  carBlue: () => buildGarageCarSprite('#3f7fae', '#244b6e'),
+  carGreen: () => buildGarageCarSprite('#47875a', '#285238'),
+  carYellow: () => buildGarageCarSprite('#cfa947', '#80652a'),
+  bed: buildBedSprite,
+  wardrobe: buildWardrobeSprite,
+  bedsideLamp: buildBedsideLampSprite,
+  armchair: buildArmchairSprite,
+  sofa: buildSofaSprite,
+  hotelBar: buildHotelBarSprite,
+  boilerPipe: buildBoilerPipeSprite,
+  boilerTank: buildBoilerTankSprite,
+  valveWheel: buildValveWheelSprite,
+  gauge: buildGaugeSprite,
+  exitLamp: buildExitLampSprite,
+  steamVent: buildSteamVentSprite,
 };
 
 export function getSpriteTexture(kind, options = {}) {
@@ -3620,6 +4347,9 @@ export function getSpriteTexture(kind, options = {}) {
     case 'scratcher':
       texture = buildScratcherSprite();
       break;
+    case 'spider':
+      texture = buildSpiderSprite();
+      break;
     case 'deathmoth':
       texture = buildDeathmothSprite();
       break;
@@ -3641,6 +4371,9 @@ export function getSpriteTexture(kind, options = {}) {
     case 'jester':
       texture = buildJesterSprite();
       break;
+    case 'window':
+      texture = buildWindowSprite();
+      break;
     case 'horde':
       texture = buildHordeSprite();
       break;
@@ -3657,7 +4390,11 @@ export function getSpriteTexture(kind, options = {}) {
       texture = buildGlow(options.color || '#ffe29a');
       break;
     default:
-      if (kind.startsWith('container:')) {
+      if (kind.startsWith('item:')) {
+        texture = buildPantrySprite(kind.slice(5));
+      } else if (kind.startsWith('portal:')) {
+        texture = buildPortalSprite(kind.slice(7));
+      } else if (kind.startsWith('container:')) {
         texture = buildContainerSprite(kind.slice('container:'.length), Boolean(options.open));
       } else if (kind.startsWith('task:')) {
         texture = buildTaskSprite(kind.slice(5));

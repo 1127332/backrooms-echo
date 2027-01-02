@@ -127,7 +127,7 @@ try {
     await page.locator(`.level-tab[data-level="${level}"]`).click();
     await page.waitForFunction((index) => window.__backrooms.game.attractLevel === index, level);
     if (!devOn) {
-      await page.locator('.dev-toggle').click();
+      await page.locator('.dev-dock-head .dev-toggle').click();
       await page.waitForFunction(() => window.__backrooms.state.devMode === true);
       devOn = true;
     }

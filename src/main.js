@@ -7,6 +7,7 @@ import { PuzzleUI } from './puzzle-ui.js';
 import { KillCam } from './kill-cam.js';
 import { makeNoiseDataUrl } from './textures.js';
 import { isRoomSave, serializeRoom } from '../shared/room-save.js';
+import { recommendedInterpolationDelay } from './net-smoothing.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -34,6 +35,7 @@ const state = {
   puzzleOpen: false,
   puzzleTaskId: null,
   devMode: false,
+  devCollision: false,
   touch: false,
   audioMuted: false,
   hudMinimal: true,
@@ -53,6 +55,10 @@ const state = {
   pingPendingAt: 0,
   pingMs: null,
   pingLastAt: 0,
+  pingLastRttMs: null,
+  pingJitterMs: 0,
+  frameMs: 16.7,
+  lastNetRefreshAt: 0,
   soloDirty: false,
   soloSaveAt: 0,
   soloSaveMeta: null,
@@ -86,6 +92,7 @@ function cacheUi() {
     'dossier-entities', 'dossier-items', 'dossier-index', 'dossier-body',
     'lobby-code', 'copy-code-btn', 'copy-invite-btn', 'lobby-players', 'lobby-count', 'lobby-status', 'lobby-start-btn', 'lobby-leave-btn',
     'hud-level-num', 'hud-level-total', 'hud-level-name', 'objective-main', 'obj-fuse', 'obj-fuse-text', 'obj-key', 'obj-key-text',
+  'obj-tv', 'obj-tv-text', 'obj-ladder', 'obj-ladder-text',
     'objective-tasks', 'target-hint', 'target-arrow', 'target-label', 'target-distance',
     'exit-chip', 'exit-arrow', 'exit-distance', 'hud-room', 'hud-timer', 'team-strip', 'minimap-wrap',
     'compass-strip', 'level-intro', 'level-intro-code', 'level-intro-name', 'level-intro-tag', 'toasts',
@@ -99,6 +106,7 @@ function cacheUi() {
     'pause-eyebrow', 'pause-title', 'pause-desc', 'pause-foot', 'resume-btn', 'pause-leave-btn', 'quality-btn', 'quality-label',
     'hud-mode-btn', 'hud-mode-label',
     'dev-dock', 'dev-mode-toggle', 'dev-mode-hint', 'dev-start-btn',
+    'dev-collision-toggle',
     'pause-dev-tools', 'pause-dev-level', 'pause-dev-jump',
     'dead-title', 'dead-desc', 'dead-leave-btn', 'failed-level', 'failed-team', 'retry-btn', 'failed-wait', 'failed-leave-btn',
     'victory-time', 'victory-levels', 'victory-party-count', 'victory-team', 'again-btn', 'victory-wait', 'victory-leave-btn',
@@ -107,6 +115,9 @@ function cacheUi() {
     'saves-btn', 'saves-modal', 'saves-close-btn', 'saves-refresh-btn', 'saves-status', 'saves-list',
     'reconnect-overlay', 'reconnect-status', 'reconnect-leave-btn',
     'hunt-banner', 'hunt-banner-text',
+    'window-warning', 'window-warning-text',
+    'anomaly-banner', 'anomaly-banner-text', 'red-room-layer',
+    'meg-modal', 'meg-title', 'meg-body', 'meg-close-btn',
     'touch-e', 'touch-f', 'touch-q', 'touch-r', 'touch-crouch', 'touch-sprint', 'touch-jump', 'touch-pause',
   ];
   for (const id of ids) ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = $(id);
@@ -201,6 +212,27 @@ function showToast(text, tone = 'info', duration = 3800) {
   }, duration);
 }
 
+function showMegDocument(title, body) {
+  if (!ui.megModal) return;
+  // Reading a document is a deliberate interruption: release the pointer so
+  // the close button is clickable, and pause behind the modal. Closing the
+  // document reveals the normal resume card, so touch and drag-look players
+  // keep a reliable way back into the run as well.
+  game?.exitPointerLock?.();
+  game?.setControlActive(false);
+  if (state.screen === 'playing') showPauseOverlay('paused');
+  ui.megTitle.textContent = title || 'M.E.G. 文件';
+  ui.megBody.textContent = body || '';
+  ui.megModal.classList.add('is-open');
+  ui.megModal.setAttribute('aria-hidden', 'false');
+}
+
+function hideMegDocument() {
+  if (!ui.megModal) return;
+  ui.megModal.classList.remove('is-open');
+  ui.megModal.setAttribute('aria-hidden', 'true');
+}
+
 function triggerDamageFlash() {
   if (!ui.damageFlash) return;
   ui.damageFlash.classList.remove('is-hit');
@@ -223,6 +255,8 @@ function resetFx() {
 function levelCode(info) {
   if (info.displayIndex === '0.1') return 'L0.1';
   if (info.displayIndex === '!') return 'L!';
+  if (info.displayIndex === 'HUB') return 'HUB';
+  if (info.displayIndex) return `L${info.displayIndex}`;
   const rank = MAIN_LEVELS.findIndex((level) => level.index === info.index);
   return `L${rank >= 0 ? rank : info.index}`;
 }
@@ -236,8 +270,24 @@ function fillDossier(info) {
   ui.dossierTitle.textContent = config.name;
   ui.dossierTagline.textContent = `“${config.tagline}”`;
   ui.dossierDesc.textContent = config.description;
-  if (config.noEscape) {
+  if (config.safeRoom) {
+    ui.dossierObjective.textContent = '安全屋 · 没有怪物，搜刮食物与 M.E.G. 文件；墙角接缝会无缝带回大厅或通往回廊。';
+  } else if (config.portalComplex) {
+    ui.dossierObjective.textContent = '空间异常 · 走进回环，找到长廊中段的侧门，或从镜像房倒着重力走回枢纽。';
+  } else if (config.redTrap) {
+    ui.dossierObjective.textContent = '无路可逃 · 单向红室没有物资与出口，死亡是唯一离开方式。';
+  } else if (config.cheatRoom) {
+    ui.dossierObjective.textContent = '永恒监禁 · 无限重复的白色空房间，没有谜题，也没有出口。';
+  } else if (config.noEscape) {
     ui.dossierObjective.textContent = '无路可逃 · 死区里没有谜题，也没有出口。';
+  } else if (config.layout === 'levelfun') {
+    ui.dossierObjective.textContent = '享乐层 · 蹲到蛋糕桌下躲开派对客，找到白瓷砖房的彩色滑梯去 Poolrooms。';
+  } else if (config.wretchBlind) {
+    ui.dossierObjective.textContent = '熄灯层 · 按 M 打开 LiDAR 看墙与红点；蹲下不动让盲眼 Wretch 失去目标，找到亮灯走廊。';
+  } else if (config.autoPowered) {
+    ui.dossierObjective.textContent = `无需解谜 · 沿大厅前进，找到${config.exitName ?? '出口'}前往下一层。`;
+  } else if (config.chaseRun) {
+    ui.dossierObjective.textContent = '管道梦 · 沿管道向东跑，左侧砖墙开口就是 Level 3；不要回头。';
   } else if (config.escapeRun) {
     ui.dossierObjective.textContent = '警报已拉响 · 一路狂奔到回廊尽头，别回头。';
   } else {
@@ -245,6 +295,12 @@ function fillDossier(info) {
       (task) => `${TASK_INFO[task.type]?.action ?? task.type} ×${task.count}`,
     );
     if (config.fuses) objectiveParts.push(`保险丝 ×${config.fuses}`);
+    if (config.crtTvs) objectiveParts.push(`搬运 CRT 电视机 ×${config.crtTvs}`);
+    if (config.ladderParts) objectiveParts.push(`梯子零件 ×${config.ladderParts}`);
+    if (config.elevatorKeys) objectiveParts.push(`电梯钥匙 ×${config.elevatorKeys}`);
+    if (config.mothJellies) objectiveParts.push(`飞蛾果冻 ×${config.mothJellies}`);
+    if (config.vhsTapes) objectiveParts.push(`录像带 ×${config.vhsTapes}`);
+    if (config.kingSurvival) objectiveParts.push(`撑过 Animated King ${config.kingSurvival} 秒`);
     if (config.keycard) objectiveParts.push('门禁卡 ×1');
     ui.dossierObjective.textContent = `${objectiveParts.join(' + ')}，解除出口门锁。`;
   }
@@ -265,6 +321,8 @@ function fillDossier(info) {
     killjoy: config.killjoys ?? 0,
     kitty: config.kitties ?? 0,
     jester: config.jesters ?? 0,
+    window: config.windows ?? 0,
+    spider: config.spiders ?? 0,
   };
   const threats = [];
   for (const [type, count] of Object.entries(entityCounts)) {
@@ -272,7 +330,15 @@ function fillDossier(info) {
   }
   ui.dossierDanger.innerHTML = '';
   const dangerStrong = document.createElement('strong');
-  dangerStrong.textContent = config.noEscape ? '生存等级 3 · 死区 · 无敌对实体' : `${config.danger}风险`;
+  dangerStrong.textContent = config.safeRoom
+    ? '安全屋 · 无敌对实体 · 持续恢复'
+    : config.portalComplex
+      ? '空间异常 · 无敌对实体 · 小心单向循环'
+      : config.cheatRoom
+        ? '永恒监禁 · 没有出口 · 什么都没有'
+        : config.noEscape
+        ? '生存等级 3 · 死区 · 无敌对实体'
+        : `${config.danger}风险`;
   dangerStrong.style.color = config.noEscape || ['高', '极高'].includes(config.danger) ? '#ff9b84' : config.danger === '中' ? '#f3cd82' : '#b5d99d';
   ui.dossierDanger.append(dangerStrong);
   if (threats.length) {
@@ -298,6 +364,8 @@ function fillDossier(info) {
   const items = [
     ['fuse', config.fuses],
     ['keycard', config.keycard ? 1 : 0],
+    ['crt', config.crtTvs ?? 0],
+    ['ladder_part', config.ladderParts ?? 0],
     ['almond', config.almonds],
     ['battery', config.batteries],
     ['bandage', config.bandages ?? 1],
@@ -309,6 +377,18 @@ function fillDossier(info) {
     const chip = document.createElement('span');
     chip.className = 'item-chip';
     chip.textContent = `${ITEM_INFO[type].name} ×${count}`;
+    ui.dossierItems.append(chip);
+  }
+  for (const type of config.foods ?? []) {
+    const chip = document.createElement('span');
+    chip.className = 'item-chip';
+    chip.textContent = `${ITEM_INFO[type].name} ×1`;
+    ui.dossierItems.append(chip);
+  }
+  if (config.megfiles) {
+    const chip = document.createElement('span');
+    chip.className = 'item-chip';
+    chip.textContent = `${ITEM_INFO.megfile.name} ×${config.megfiles}`;
     ui.dossierItems.append(chip);
   }
 }
@@ -371,7 +451,13 @@ function setScreen(screen) {
   if (screen !== 'playing') {
     document.body.classList.remove('is-spectating');
     document.body.classList.remove('is-hunted');
+    document.body.classList.remove('is-glitching', 'is-glitch-zero');
+    document.body.classList.remove('is-gravity-flipped', 'is-red-trap');
+    document.documentElement.style.setProperty('--glitch', '0');
     if (ui.huntBanner) ui.huntBanner.hidden = true;
+    if (ui.windowWarning) ui.windowWarning.hidden = true;
+    if (ui.anomalyBanner) ui.anomalyBanner.hidden = true;
+    hideMegDocument();
     state.wasHunted = false;
     const spectatorBar = document.getElementById('spectator-bar');
     if (spectatorBar) spectatorBar.hidden = true;
@@ -659,6 +745,9 @@ function refreshNetBadge() {
   const online = state.runKind === 'online' && Boolean(state.session);
   const stale = state.pingMs != null && state.pingLastAt > 0 && performance.now() - state.pingLastAt > 6500;
   const delay = Math.round(game?.interpolationDelayMs ?? 90);
+  const jitter = Math.max(0, Number(state.pingJitterMs) || 0);
+  const stats = online ? state.session?.getStats?.() : null;
+  const fps = Math.max(1, Math.round(1000 / Math.max(1, Number(state.frameMs) || 16.7)));
   if (ui.netBadge) {
     ui.netBadge.hidden = !online;
     if (online) {
@@ -668,10 +757,17 @@ function refreshNetBadge() {
         ui.netBadgeText.textContent = state.pingLastAt > 0 && stale ? '网络 波动' : '联网 测速中';
       } else {
         const ms = Math.max(1, Math.round(state.pingMs));
-        ui.netBadge.classList.add(ms <= 80 ? 'is-good' : ms <= 160 ? 'is-warn' : 'is-bad');
-        ui.netBadgeText.textContent = `联网 ${ms} ms`;
+        const quality = Math.max(ms, jitter * 2 + 20);
+        ui.netBadge.classList.add(quality <= 90 ? 'is-good' : quality <= 180 ? 'is-warn' : 'is-bad');
+        ui.netBadgeText.textContent = jitter >= 15 ? `联网 ${ms}ms · 抖${Math.round(jitter)}` : `联网 ${ms}ms`;
       }
-      ui.netBadge.title = `服务器往返延迟（每 2 秒测一次）· 状态同步 20 Hz · 平滑插值 ${delay} ms`;
+      const snapRate = stats ? stats.snapshotsPerSec.toFixed(1) : '--';
+      const kbps = stats ? Math.round(stats.bytesPerSec / 1024) : 0;
+      const gap = stats ? Math.round(stats.maxGapMs) : 0;
+      ui.netBadge.title =
+        `服务器往返（2 秒采样）RTT ${state.pingMs == null ? '--' : Math.round(state.pingMs)}ms`
+        + ` · 抖动 ${Math.round(jitter)}ms · 远端平滑缓冲 ${delay}ms · 本地 ${fps}FPS`
+        + ` · 快照 ${snapRate}Hz · 最大快照间隔 ${gap}ms · 应用层下行 ${kbps}KB/s`;
     }
   }
   if (ui.netDetail) {
@@ -685,7 +781,14 @@ function refreshNetBadge() {
           : stale
             ? '网络波动'
             : `${Math.max(1, Math.round(state.pingMs))} ms`;
-      ui.netDetail.textContent = `网络：${rtt} · 同步 20Hz · 平滑 ${delay}ms`;
+      const parts = [`RTT ${rtt}`, `抖动 ${Math.round(jitter)}ms`, `远端平滑 ${delay}ms`];
+      if (stats) {
+        parts.push(`快照 ${stats.snapshotsPerSec.toFixed(1)}Hz`);
+        parts.push(`最大间隔 ${Math.round(stats.maxGapMs)}ms`);
+        parts.push(`应用负载 ${Math.round(stats.bytesPerSec / 1024)}KB/s`);
+      }
+      parts.push(`本地 ${fps}FPS`);
+      ui.netDetail.textContent = `网络：${parts.join(' · ')}`;
     }
   }
 }
@@ -694,6 +797,8 @@ function startPingLoop() {
   if (state.pingTimer) window.clearInterval(state.pingTimer);
   state.pingMs = null;
   state.pingLastAt = 0;
+  state.pingLastRttMs = null;
+  state.pingJitterMs = 0;
   const sendPing = () => {
     if (state.runKind !== 'online' || !state.session) return;
     if (
@@ -726,6 +831,9 @@ function stopPingLoop() {
   state.pingPendingAt = 0;
   state.pingMs = null;
   state.pingLastAt = 0;
+  state.pingLastRttMs = null;
+  state.pingJitterMs = 0;
+  game?.setInterpolationDelay(90);
   refreshNetBadge();
 }
 
@@ -735,7 +843,21 @@ function handlePong(message) {
   if (!Number.isFinite(sentAt)) return;
   const rtt = Math.max(0, performance.now() - sentAt);
   if (rtt > 30000) return;
+  if (state.pingLastRttMs != null) {
+    const deviation = Math.abs(rtt - state.pingLastRttMs);
+    state.pingJitterMs = state.pingJitterMs == null
+      ? deviation
+      : state.pingJitterMs * 0.75 + deviation * 0.25;
+  } else {
+    state.pingJitterMs = 0;
+  }
+  state.pingLastRttMs = rtt;
   state.pingMs = state.pingMs == null ? rtt : state.pingMs * 0.55 + rtt * 0.45;
+  // Deeper interpolation buffer only for remote entities; local controls stay
+  // untouched. Host on loopback stays near 90-100 ms; a guest on a 150 ms /
+  // jittery link gets a larger buffer instead of stutter-and-snap playback.
+  const targetDelay = recommendedInterpolationDelay(state.pingMs, state.pingJitterMs);
+  game?.setInterpolationDelay(targetDelay);
   state.pingLastAt = performance.now();
   refreshNetBadge();
 }
@@ -767,6 +889,29 @@ function resetRunFlags() {
 }
 
 const DEV_STORAGE_KEY = 'backrooms-echo:dev-mode';
+const DEV_COLLISION_KEY = 'backrooms-echo:dev-collision';
+
+function setDevCollision(enabled, { persist = true, announce = true } = {}) {
+  state.devCollision = Boolean(enabled);
+  if (persist) {
+    try {
+      localStorage.setItem(DEV_COLLISION_KEY, state.devCollision ? '1' : '0');
+    } catch {
+      // Storage may be unavailable in private browsing.
+    }
+  }
+  if (ui.devCollisionToggle) ui.devCollisionToggle.checked = state.devCollision;
+  const effective = Boolean(state.devMode && state.devCollision);
+  game?.setDevCollision?.(effective);
+  if (announce) {
+    showToast(
+      effective
+        ? '碰撞箱已开启：青色=墙体，黄色=隐藏接缝，绿色=玩家，红色=实体（B 键切换）'
+        : '碰撞箱已关闭',
+      effective ? 'good' : 'muted',
+    );
+  }
+}
 
 function setDevMode(enabled, { persist = true, announce = true } = {}) {
   state.devMode = Boolean(enabled);
@@ -792,6 +937,8 @@ function updateDevUI() {
   ui.devDock.dataset.on = on ? 'true' : 'false';
   document.body.classList.toggle('dev-mode', on);
   if (ui.devModeToggle) ui.devModeToggle.checked = on;
+  if (ui.devCollisionToggle) ui.devCollisionToggle.checked = Boolean(state.devCollision);
+  game?.setDevCollision?.(Boolean(on && state.devCollision));
   if (ui.devModeHint) {
     ui.devModeHint.textContent = on
       ? '已开启：在档案页选中任意层级，然后直接开始单人探索；会跳过该层之前的全部进度。'
@@ -1766,11 +1913,19 @@ function onRoomMessage(message) {
 }
 
 function enterPlaying(message) {
+  // v1.24: invisible seams and their destination layers are hot-swapped in
+  // place. No title card, pause card, pointer-lock release or toast is allowed
+  // to reveal that a layer boundary was crossed.
+  if (state.screen === 'playing' && message.entry?.seamless) {
+    enterSeamless(message);
+    return;
+  }
   clearPendingTimer();
   resetConnectButtons();
   resetLobbyStartButton();
   killCam?.stop();
   clearHallucinationVisuals();
+  hideMegDocument();
   hidePauseOverlay();
   closeHelp();
   state.level = message.level;
@@ -1811,6 +1966,36 @@ function enterPlaying(message) {
   }
 }
 
+function enterSeamless(message) {
+  clearPendingTimer();
+  resetConnectButtons();
+  resetLobbyStartButton();
+  killCam?.stop();
+  clearHallucinationVisuals();
+  hideMegDocument();
+  closeHelp();
+  if (state.puzzleOpen) puzzleUI?.close();
+  state.level = message.level;
+  state.phase = 'playing';
+  state.spectateId = null;
+  state.cutInId = null;
+  state.cutInUntil = 0;
+  if (state.levelIntroTimer) {
+    window.clearTimeout(state.levelIntroTimer);
+    state.levelIntroTimer = null;
+  }
+  if (ui.levelIntro) ui.levelIntro.classList.remove('is-visible');
+  const spectatorBar = document.getElementById('spectator-bar');
+  if (spectatorBar) spectatorBar.hidden = true;
+  document.body.classList.remove('is-spectating');
+  state.teamSignature = '';
+  state.lastHud = null;
+  game.loadLevel(message, { seamless: true, preserveHeading: Boolean(message.entry?.preserveHeading) });
+  // HUD text/theme updates immediately. Do NOT call setScreen, showLevelIntro,
+  // enterLevelMusic, showPauseOverlay or exitPointerLock here.
+  updateHud(true);
+}
+
 function resetLobbyStartButton() {
   if (!ui.lobbyStartBtn) return;
   ui.lobbyStartBtn.disabled = false;
@@ -1823,6 +2008,12 @@ function handleEvent(event) {
       game.hideItem(event.itemId);
       audio.pickup(event.itemType);
       game.spawnBurst?.(event.x, event.z, ITEM_INFO[event.itemType]?.color ?? '#ffe3a0', event.itemType === 'fuse' || event.itemType === 'keycard' ? 15 : 9);
+      break;
+    case 'megfile':
+      if (event.playerId === state.selfId) {
+        showMegDocument(event.title, event.body);
+        audio.pickup('megfile');
+      }
       break;
     case 'task': {
       const taskInfo = TASK_INFO[event.taskType] ?? {};
@@ -1876,12 +2067,31 @@ function handleEvent(event) {
       break;
     case 'sideDoorOpened': {
       const door = game.sideDoors?.find((entry) => entry.id === event.doorId);
-      if (door && !door.opened) door.opened = true;
+      if (door) {
+        if (!door.opened) {
+          door.opened = true;
+          door.state = 'opening';
+          door.progress = 0;
+        }
+      }
       if (game.map?.grid?.[event.cellZ]) game.map.grid[event.cellZ][event.cellX] = 0;
       if (game.voxel) game.voxel.levelKey = '';
       audio.doorUnlock?.();
       audio.enterLevel?.();
       game.spawnBurst?.(event.x ?? game.local.x, event.z ?? game.local.z, event.marked ? '#ff6b6b' : '#d9d2ad', event.marked ? 26 : 12);
+      break;
+    }
+    case 'sideDoorClosed': {
+      const door = game.sideDoors?.find((entry) => entry.id === event.doorId);
+      if (door) {
+        door.opened = false;
+        door.state = 'closed';
+        door.progress = 0;
+      }
+      if (game.map?.grid?.[event.cellZ]) game.map.grid[event.cellZ][event.cellX] = 1;
+      if (game.voxel) game.voxel.levelKey = '';
+      audio.doorUnlock?.();
+      game.spawnBurst?.(event.x ?? game.local.x, event.z ?? game.local.z, '#b48a52', 10);
       break;
     }
     case 'containerOpen': {
@@ -1904,7 +2114,7 @@ function handleEvent(event) {
       break;
     case 'death':
       if (event.targetId === state.selfId) {
-        const killType = event.cause === 'slide' ? 'clump' : (event.cause ?? 'hound');
+        const killType = event.cause === 'slide' ? 'clump' : event.cause === 'spider' ? 'scratcher' : (event.cause ?? 'hound');
         if (!event.resumed) {
           audio.death();
           audio.killScare(killType);
@@ -2168,13 +2378,39 @@ function updateHud(force = false) {
   state.lastHud = hud;
   const objectives = hud.objectives;
   const info = hud.info;
-  ui.hudLevelNum.textContent = info.displayIndex === '0.1' ? '0.1' : info.displayIndex === '!' ? 'L!' : String(MAIN_LEVELS.findIndex((level) => level.index === info.index) + 1).padStart(2, '0');
-  if (ui.hudLevelTotal) ui.hudLevelTotal.textContent = info.special ? '/ SPECIAL' : `/ ${String(MAIN_LEVELS.length).padStart(2, '0')}`;
+  ui.hudLevelNum.textContent = info.displayIndex ? (info.displayIndex === '!' ? 'L!' : info.displayIndex) : String(MAIN_LEVELS.findIndex((level) => level.index === info.index) + 1).padStart(2, '0');
+  if (ui.hudLevelTotal) {
+    ui.hudLevelTotal.textContent = info.special
+      ? '/ SPECIAL'
+      : info.index === FINAL_MAIN_INDEX
+        ? '/ FINALE'
+        : `/ ${String(MAIN_LEVELS.length).padStart(2, '0')}`;
+  }
   ui.hudLevelName.textContent = info.name;
 
   const taskSummary = objectives.tasks ?? { total: 0, done: 0, byType: {} };
-  if (info.noEscape) {
+  if (info.safeRoom) {
+    ui.objectiveMain.textContent = '安全屋 · 按 E 打开补给箱；桌上和柜里的 M.E.G. 文件可以读一份。房间四周的墙角接缝通向大厅四个角落。';
+  } else if (info.portalComplex) {
+    ui.objectiveMain.textContent = '阈限回廊 · 回环中段有回枢纽的墙角，镜像房会颠倒重力；走到不该存在的墙角就会无缝跨到另一段空间。';
+  } else if (info.cheatRoom) {
+    ui.objectiveMain.textContent = 'LEVEL 363 · 无限重复的白色空房间 · 没有谜题、没有物资、没有出口。';
+  } else if (info.redTrap) {
+    ui.objectiveMain.textContent = '红室 · 无路可逃 · 饥饿与衰竭正在持续扣生命和理智，死亡是唯一出口。';
+  } else if (info.noEscape) {
     ui.objectiveMain.textContent = '无路可逃 · 死区 · 在红墙和霉斑之间等一次穿墙或地板裂开。';
+  } else if (info.layout === 'levelfun') {
+    ui.objectiveMain.textContent = '桌下躲藏 · 按住 C 蹲在蛋糕桌下避开派对客；找到彩色滑梯去 Poolrooms';
+  } else if (info.wretchBlind) {
+    ui.objectiveMain.textContent = '按 M 看 LiDAR 雷达（揭示更远）· 蹲下让盲眼 Wretch 失去目标 · 找到亮灯走廊';
+      } else if (info.kingSurvival && objectives.kingStarted && !objectives.powered) {
+        const left = Math.max(0, Math.ceil(objectives.kingRemaining ?? 0));
+        ui.objectiveMain.textContent = `Animated King 苏醒 · 撑过剩余 ${left} 秒，城堡大门才会解锁`;
+      } else if (info.endBlackout && objectives.endBlackoutStarted && !objectives.powered) {
+        const left = Math.max(0, Math.ceil(objectives.endBlackoutRemaining ?? 0));
+        ui.objectiveMain.textContent = `灯光熄灭 · 撑过剩余 ${left} 秒，图书馆正门才会解锁`;
+      } else if (info.chaseRun) {
+    ui.objectiveMain.textContent = '管道梦 · 沿管道向东跑；左侧砖墙开口去 LEVEL 3 · 别停步，Smiler 在后面';
   } else if (objectives.powered) {
     ui.objectiveMain.textContent =
       hud.level === FINAL_MAIN_INDEX
@@ -2186,6 +2422,11 @@ function updateHud(force = false) {
       if (stat.done < stat.need) parts.push(`${TASK_INFO[type]?.action ?? stat.action ?? '完成目标'} ×${stat.need - stat.done}`);
     }
     if (objectives.needFuses > objectives.fuses) parts.push(`保险丝 ×${objectives.needFuses - objectives.fuses}`);
+    if ((objectives.needTvs ?? 0) > (objectives.tvs ?? 0)) parts.push(`搬运 CRT 电视机 ×${objectives.needTvs - objectives.tvs}`);
+    if ((objectives.needLadderParts ?? 0) > (objectives.ladderParts ?? 0)) parts.push(`梯子零件 ×${objectives.needLadderParts - objectives.ladderParts}`);
+    if ((objectives.needElevatorKeys ?? 0) > (objectives.elevatorKeys ?? 0)) parts.push(`电梯钥匙 ×${objectives.needElevatorKeys - objectives.elevatorKeys}`);
+    if ((objectives.needMothJellies ?? 0) > (objectives.mothJellies ?? 0)) parts.push(`飞蛾果冻 ×${objectives.needMothJellies - objectives.mothJellies}`);
+    if ((objectives.needVhsTapes ?? 0) > (objectives.vhsTapes ?? 0)) parts.push(`录像带 ×${objectives.needVhsTapes - objectives.vhsTapes}`);
     if (objectives.needKeycard && !objectives.hasKeycard) parts.push('门禁卡');
     ui.objectiveMain.textContent = parts.length ? `还需要：${parts.join('、')}` : '撤离门已开启 · 跟着箭头前往门 / 电梯。';
   }
@@ -2196,6 +2437,16 @@ function updateHud(force = false) {
   ui.objKey.classList.toggle('is-hidden', !objectives.needKeycard);
   ui.objKey.classList.toggle('is-done', Boolean(objectives.hasKeycard));
   ui.objKeyText.textContent = objectives.hasKeycard ? '已找到' : '未找到';
+  if (ui.objTv) {
+    ui.objTv.style.display = (objectives.needTvs ?? 0) > 0 ? '' : 'none';
+    ui.objTv.classList.toggle('is-done', (objectives.tvs ?? 0) >= (objectives.needTvs ?? 0));
+    if (ui.objTvText) ui.objTvText.textContent = `${objectives.tvs ?? 0} / ${objectives.needTvs ?? 0}`;
+  }
+  if (ui.objLadder) {
+    ui.objLadder.style.display = (objectives.needLadderParts ?? 0) > 0 ? '' : 'none';
+    ui.objLadder.classList.toggle('is-done', (objectives.ladderParts ?? 0) >= (objectives.needLadderParts ?? 0));
+    if (ui.objLadderText) ui.objLadderText.textContent = `${objectives.ladderParts ?? 0} / ${objectives.needLadderParts ?? 0}`;
+  }
   if (ui.objectiveTasks) {
     const taskTypes = Object.entries(taskSummary.byType ?? {});
     const signature = taskTypes.map(([type, stat]) => `${type}:${stat.done}/${stat.need}`).join('|');
@@ -2240,9 +2491,9 @@ function updateHud(force = false) {
 
   setBar(ui.hpFill, ui.hpValue, hud.hp);
   setBar(ui.sanityFill, ui.sanityValue, hud.sanity);
-  const sanityStage = hud.sanity >= 60 ? '清醒' : hud.sanity >= 25 ? '动摇' : '崩溃';
+  const sanityStage = hud.sanity >= 50 ? '清醒' : hud.sanity >= 25 ? '动摇' : '崩溃';
   ui.sanityValue.textContent = `${Math.round(hud.sanity)} · ${sanityStage}`;
-  ui.vitalsPanel.classList.toggle('is-sanity-shaken', hud.sanity < 60 && hud.sanity >= 25);
+  ui.vitalsPanel.classList.toggle('is-sanity-shaken', hud.sanity < 50 && hud.sanity >= 25);
   ui.vitalsPanel.classList.toggle('is-sanity-collapse', hud.sanity < 25);
   setBar(ui.staminaFill, ui.staminaValue, hud.stamina);
   if (hud.staminaInfinite) ui.staminaValue.textContent = '∞';
@@ -2262,6 +2513,32 @@ function updateHud(force = false) {
   }
   if (hunted && !state.wasHunted) audio.chaseSting?.();
   state.wasHunted = hunted;
+  // v1.22: low-sanity hallucination director and LEVEL 188 window timer.
+  const glitch = state.screen === 'playing' && !hud.spectating ? Math.max(0, Math.min(1, Number(hud.glitchLevel) || 0)) : 0;
+  document.body.classList.toggle('is-glitching', glitch > 0.04);
+  document.body.classList.toggle('is-glitch-zero', glitch >= 0.98);
+  document.documentElement.style.setProperty('--glitch', glitch.toFixed(2));
+  const windowBack = Number(hud.windowBack) || 0;
+  const windowWarning = state.screen === 'playing' && !hud.spectating && windowBack > 1.2;
+  if (ui.windowWarning) {
+    ui.windowWarning.hidden = !windowWarning;
+    if (windowWarning && ui.windowWarningText) {
+      ui.windowWarningText.textContent = `背后的百叶窗还在等 · 还剩 ${Math.max(0, 10 - windowBack).toFixed(1)} 秒`;
+    }
+  }
+  const anomalyActive = state.screen === 'playing' && !hud.spectating;
+  const redTrap = anomalyActive && Boolean(hud.redTrap);
+  const gravityFlipped = anomalyActive && Boolean(hud.gravityFlipped) && !redTrap;
+  document.body.classList.toggle('is-red-trap', redTrap);
+  document.body.classList.toggle('is-gravity-flipped', gravityFlipped);
+  if (ui.anomalyBanner) {
+    ui.anomalyBanner.hidden = !(redTrap || gravityFlipped);
+    if (ui.anomalyBannerText && (redTrap || gravityFlipped)) {
+      ui.anomalyBannerText.textContent = redTrap
+        ? '红室 · 生命与理智持续流失 · 死亡才能离开'
+        : '重力翻转 · 上下颠倒 · 移动与视角方向也会反过来';
+    }
+  }
   ui.vitalsPanel.classList.toggle('is-stamina-empty', hud.exhausted);
 
   const almonds = hud.inv.almond ?? 0;
@@ -2730,6 +3007,11 @@ function bindEvents() {
     audio.uiClick();
     setDevMode(ui.devModeToggle.checked);
   });
+  ui.devCollisionToggle?.addEventListener('change', () => {
+    initAudio();
+    audio.uiClick();
+    setDevCollision(ui.devCollisionToggle.checked);
+  });
   ui.devStartBtn?.addEventListener('click', () => {
     if (!state.devMode) return;
     initAudio();
@@ -2746,11 +3028,22 @@ function bindEvents() {
   });
   ui.helpBtn.addEventListener('click', openHelp);
   ui.helpCloseBtn.addEventListener('click', closeHelp);
+  ui.megCloseBtn?.addEventListener('click', hideMegDocument);
+  ui.megModal?.addEventListener('click', (event) => {
+    if (event.target === ui.megModal) hideMegDocument();
+  });
   ui.helpModal.addEventListener('click', (event) => {
     if (event.target.closest('[data-close-help]')) closeHelp();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && ui.helpModal.classList.contains('is-open')) closeHelp();
+    if (event.code === 'KeyB' && !event.repeat && state.devMode) {
+      const tag = event.target?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        event.preventDefault();
+        setDevCollision(!state.devCollision);
+      }
+    }
     if (event.code === 'KeyH' && !event.repeat && state.screen === 'playing') {
       const tag = event.target?.tagName;
       if (tag !== 'INPUT' && tag !== 'TEXTAREA') toggleHudMode();
@@ -2945,7 +3238,7 @@ function autoJoinInvite() {
   }, 300);
 }
 
-function tick(dt) {
+function tick(dt, frameDt = dt) {
   if (!game) return;
   if (state.puzzleOpen) {
     const puzzleTask = game.tasks?.find((entry) => entry.id === state.puzzleTaskId);
@@ -2953,7 +3246,7 @@ function tick(dt) {
     if (state.screen !== 'playing' || !game.self.alive) puzzleUI?.close();
   }
   if (state.session && state.runKind === 'solo') {
-    if (state.screen === 'playing' && !state.paused) state.session.pump(dt);
+    if ((state.screen === 'playing' || state.screen === 'failed') && !state.paused) state.session.pump(frameDt);
     else state.session.flush?.();
     if (state.screen === 'playing' || state.screen === 'dead' || state.screen === 'failed') {
       const due = state.soloDirty ? 650 : 3000;
@@ -2967,10 +3260,10 @@ function tick(dt) {
   const musicPlaying = audio.setLevelMusicActive(alarmActive);
   audio.setAlarm?.(alarmActive && !musicPlaying);
   document.body.classList.toggle('is-alarm', alarmActive);
-  game.frame(dt);
+  game.frame(frameDt);
   const inRun = state.screen === 'playing' || state.screen === 'dead' || state.screen === 'failed' || state.screen === 'victory';
   if (inRun && game.mode === 'playing') {
-    state.hudAccum += dt;
+    state.hudAccum += frameDt;
     if (state.hudAccum >= 0.075) {
       state.hudAccum = 0;
       updateHud();
@@ -3000,8 +3293,11 @@ function init() {
   const params = new URLSearchParams(window.location.search);
   try {
     state.devMode = params.get('dev') === '1' || (params.get('dev') !== '0' && window.localStorage.getItem(DEV_STORAGE_KEY) === '1');
+    state.devCollision = params.get('collision') === '1'
+      || (params.get('collision') !== '0' && window.localStorage.getItem(DEV_COLLISION_KEY) === '1');
   } catch {
     state.devMode = params.get('dev') === '1';
+    state.devCollision = params.get('collision') === '1';
   }
   const requestedRenderer = params.get('renderer');
   const probe = document.createElement('canvas');
@@ -3071,6 +3367,7 @@ function init() {
     actions: {
       startSingle,
       setDevMode,
+      setDevCollision,
       get devMode() {
         return state.devMode;
       },
@@ -3086,9 +3383,21 @@ function init() {
 
   let last = performance.now();
   function loop(now) {
-    const dt = Math.min((now - last) / 1000, 0.08);
+    const rawDt = (now - last) / 1000;
+    // Session/UI work keeps the conservative cap; gameplay receives the real
+    // frame length (up to 250ms) and subdivides it internally.
+    const dt = Math.min(rawDt, 0.08);
+    const frameDt = Math.min(rawDt, 0.4);
     last = now;
-    tick(dt);
+    // Local frame pacing is part of the lag diagnosis: a guest can have low
+    // RTT but stutter because its own renderer is slow, or vice versa.
+    const frameMs = Math.min(120, Math.max(4, rawDt * 1000));
+    state.frameMs = state.frameMs * 0.9 + frameMs * 0.1;
+    if (state.runKind === 'online' && state.screen === 'playing' && now - state.lastNetRefreshAt >= 500) {
+      state.lastNetRefreshAt = now;
+      refreshNetBadge();
+    }
+    tick(dt, frameDt);
     window.requestAnimationFrame(loop);
   }
   window.requestAnimationFrame(loop);

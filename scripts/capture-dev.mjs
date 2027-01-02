@@ -13,7 +13,7 @@ await page.goto('http://127.0.0.1:8787/', { waitUntil: 'networkidle' });
 await page.waitForFunction(() => Boolean(window.__backrooms?.game));
 await page.locator('.level-tab[data-level="5"]').click();
 await page.waitForFunction(() => window.__backrooms.game.attractLevel === 5);
-await page.locator('.dev-toggle').click();
+await page.locator('.dev-dock-head .dev-toggle').click();
 await page.waitForFunction(() => window.__backrooms.state.devMode === true);
 await page.waitForTimeout(450);
 await page.screenshot({ path: 'artifacts/dev-mode-landing.png' });

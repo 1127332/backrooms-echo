@@ -32,7 +32,7 @@ async function cleanChrome(page) {
 async function startDev(page, level) {
   await page.locator(`.level-tab[data-level="${level}"]`).click();
   await page.waitForFunction((index) => window.__backrooms.game.attractLevel === index, level);
-  await page.locator('.dev-toggle').click();
+  await page.locator('.dev-dock-head .dev-toggle').click();
   await page.waitForFunction(() => window.__backrooms.state.devMode === true);
   await page.locator('#dev-start-btn').click();
   await page.waitForFunction((index) => {

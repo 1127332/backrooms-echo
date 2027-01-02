@@ -7,6 +7,7 @@ import {
   LEVELS,
   MAIN_LEVEL_INDICES,
   MAX_PARTY,
+  MEG_FILES,
   PLAYER,
   TASK_INFO,
   levelSeed,
@@ -23,10 +24,15 @@ import {
   worldToCell,
 } from './mapgen.js';
 import { checkPuzzle } from './puzzles.js';
+import { portalContains } from './portal-geometry.js';
 
 // Dynamic state (players / monsters) is broadcast at 20 Hz; the client buffers
 // and interpolates it so a low update rate never becomes visible stepping.
 export const SNAPSHOT_INTERVAL = 0.05;
+// v1.47 — real hinged doors. Opening/closing is a short server state machine;
+// the collision cell changes when the swing starts (open) or finishes (close).
+export const SIDE_DOOR_OPEN_SECONDS = 0.55;
+export const SIDE_DOOR_CLOSE_SECONDS = 0.55;
 
 // v1.18 floor-fall adjustment: a run may drop the party into Level ! at most
 // twice. After that the chance per 4 s fall attempt drops from 1.8% to 0.1%
@@ -87,6 +93,9 @@ const MONSTER_PROFILES = {
   killjoy: { kind: 'hunter', sight: 9.8, sightCrouch: 7, patrolSpeed: 1.2, chaseSpeed: 3.75, attackRange: 1.55, damage: 22, sanity: 24, alertTime: 7, attackCd: 1.4, hears: true, noiseScale: 1 },
   kitty: { kind: 'ambusher', sight: 20, sightCrouch: 16, patrolSpeed: 0, chaseSpeed: 5.25, attackRange: 1.35, damage: 26, sanity: 20, alertTime: 999, attackCd: 1.1, hears: false, noiseScale: 0, relentless: true },
   jester: { kind: 'hunter', sight: 10.5, sightCrouch: 8, patrolSpeed: 1.35, chaseSpeed: 4.35, attackRange: 1.5, damage: 28, sanity: 22, alertTime: 6.5, attackCd: 1.2, hears: true, noiseScale: 1.1 },
+  // v1.26 LEVEL 188 glass-gallery spider: crouching in map.spiderHide breaks
+  // its lock so the lure/hide/wait/run tutorial loop is playable.
+  spider: { kind: 'hunter', sight: 12, sightCrouch: 2.6, patrolSpeed: 1.35, chaseSpeed: 4.85, attackRange: 1.75, damage: 38, sanity: 24, alertTime: 4.4, attackCd: 1.35, hears: true, noiseScale: 1.15 },
 };
 
 function monsterProfile(type) {
@@ -142,6 +151,9 @@ export class Room {
     this.noEscape = false;
     this.returnMainLevel = null;
     this.fallCooldown = 0;
+    // M.E.G. documents are one-shot per run; pantry food may replenish when
+    // the party re-enters the safe room, but a read document never does.
+    this.megFilesTaken = [];
     // Counts floor-fall entries into Level ! in this run. Resets on a fresh
     // game start (and when a won run is started again), not on a level restart.
     this.floorFallLevelBangCount = 0;
@@ -220,6 +232,9 @@ export class Room {
       alive: true,
       inv: emptyInventory(),
       spawnProtection: 2,
+      windowWatch: {},
+      portalCooldown: 0,
+      gravityFlipped: false,
       _threat: false,
     };
     this.joinCounter += 1;
@@ -300,12 +315,41 @@ export class Room {
     return true;
   }
 
-  _loadLevel(resetInventory = false) {
+  _loadLevel(resetInventory = false, options = {}) {
     const config = LEVELS[this.level] ?? LEVELS[0];
+    // Portal travel keeps the party's current health, battery and inventory;
+    // an ordinary level transition still starts everyone fresh as before.
+    const preserved = options.preserveVitals
+      ? new Map([...this.players.values()].map((player) => [player.id, {
+          hp: player.hp,
+          sanity: player.sanity,
+          battery: player.battery,
+          alive: player.alive,
+          inv: { ...player.inv },
+          flash: player.flash,
+          wantFlash: player.wantFlash,
+          pitch: player.pitch ?? 0,
+          yaw: player.yaw ?? 0,
+          lookX: player.lookX ?? 0,
+          lookZ: player.lookZ ?? 1,
+          y: player.y ?? 0,
+          vy: player.vy ?? 0,
+          grounded: player.grounded !== false,
+          moving: Boolean(player.moving),
+          sprinting: Boolean(player.sprinting),
+          crouching: Boolean(player.crouching),
+        }]))
+      : null;
     this.escapeRun = Boolean(config.escapeRun);
+    this.chaseRun = Boolean(config.chaseRun);
+    this.houndLightRepel = Boolean(config.houndLightRepel);
+    this.wretchBlind = Boolean(config.wretchBlind);
     this.noEscape = Boolean(config.noEscape);
     const map = generateMap(this.seed, this.level);
     this.map = map;
+    const spawnPortal = options.spawnPortalId
+      ? (map.portals ?? []).find((portal) => portal.id === options.spawnPortalId)
+      : null;
     this.aiRand = mulberry32((map.seed ^ 0x51ed270b) >>> 0);
     this.floorCells = [];
     for (let z = 1; z < map.size - 1; z += 1) {
@@ -313,14 +357,36 @@ export class Room {
         if (map.grid[z][x] === 0) this.floorCells.push({ x, z });
       }
     }
-    this.items = map.items.map((item) => ({
-      ...item,
-      taken: false,
-      takenBy: null,
-      container: item.container ? { ...item.container, opened: false } : null,
-    }));
+    const takenMegFiles = new Set(this.megFilesTaken ?? []);
+    this.items = map.items
+      .filter((item) => item.type !== 'megfile' || !takenMegFiles.has(item.docId ?? 0))
+      .map((item) => ({
+        ...item,
+        taken: false,
+        takenBy: null,
+        container: item.container ? { ...item.container, opened: false } : null,
+      }));
+    // v1.57 — The End VHS count by party size: 24 solo, 32 duo, 48 for 3+
+    // players. The map authors 48 cabinets; trim the rest for smaller parties.
+    this.vhsNeed = 0;
+    if (config.vhsTapes) {
+      const party = this.players?.size ?? 1;
+      this.vhsNeed = party <= 1
+        ? (config.vhsSolo ?? 24)
+        : party === 2
+          ? (config.vhsDuo ?? 32)
+          : (config.vhsFull ?? config.vhsTapes ?? 48);
+      let keptVhs = 0;
+      this.items = this.items.filter((item) => item.type !== 'vhs' || keptVhs++ < this.vhsNeed);
+    }
+    // The red trap deliberately has no supplies: the only way out is death.
+    if (config.redTrap || config.removeSupplies || config.cheatRoom) this.items = [];
     this.tasks = (map.tasks ?? []).map((task) => ({ ...task, done: false, doneBy: null }));
     this.sideDoors = map.sideDoors ?? [];
+    for (const door of this.sideDoors) {
+      door.state = door.opened ? 'open' : 'closed';
+      door.progress = door.opened ? 1 : 0;
+    }
     this.slides = [];
     this.slideVotes = {};
     this.restartTimer = 0;
@@ -328,9 +394,28 @@ export class Room {
     this.objectives = {
       fuses: 0,
       needFuses: config.fuses,
+      tvs: 0,
+      needTvs: config.crtTvs ?? 0,
+      ladderParts: 0,
+      needLadderParts: config.ladderParts ?? 0,
+      elevatorKeys: 0,
+      needElevatorKeys: config.elevatorKeys ?? 0,
+    mothJellies: 0,
+    needMothJellies: config.mothJellies ?? 0,
+    hotelLetters: 0,
+    hotelLookUp: false,
+      hasHotelKey: false,
+    vhsTapes: 0,
+    needVhsTapes: this.vhsNeed || config.vhsTapes || 0,
+    endBlackoutNeed: config.endBlackout ?? 0,
+    endBlackoutRemaining: config.endBlackout ?? 0,
+    endBlackoutStarted: false,
+      kingNeed: config.kingSurvival ?? 0,
+      kingRemaining: config.kingSurvival ?? 0,
+      kingStarted: false,
       hasKeycard: !config.keycard,
       needKeycard: Boolean(config.keycard),
-      powered: Boolean(config.escapeRun),
+      powered: Boolean(config.escapeRun || config.chaseRun || config.autoPowered),
       tasks: this._taskSummary(),
     };
     this.elapsed = 0;
@@ -340,10 +425,29 @@ export class Room {
     const members = [...this.players.values()];
     const radius = members.length > 1 ? 0.62 : 0;
     members.forEach((player, index) => {
-      const angle = (index / Math.max(1, members.length)) * Math.PI * 2;
-      player.x = map.start.x + Math.sin(angle) * radius;
-      player.z = map.start.z + Math.cos(angle) * radius;
-      player.yaw = map.start.yaw;
+      let spawnX;
+      let spawnZ;
+      let spawnYaw;
+      if (spawnPortal) {
+        // Spread a party sideways across the arrival line, never along it, so
+        // nobody is pushed back into the portal's trigger radius.
+        spawnYaw = spawnPortal.arriveYaw ?? ((spawnPortal.yaw + Math.PI) % (Math.PI * 2));
+        const lateral = (index - (members.length - 1) / 2) * 0.9;
+        spawnX = spawnPortal.arriveX + Math.cos(spawnYaw) * lateral;
+        spawnZ = spawnPortal.arriveZ - Math.sin(spawnYaw) * lateral;
+        if (!isWalkableWorld(map.grid, spawnX, spawnZ, PLAYER.RADIUS * 0.8)) {
+          spawnX = spawnPortal.arriveX;
+          spawnZ = spawnPortal.arriveZ;
+        }
+      } else {
+        const angle = (index / Math.max(1, members.length)) * Math.PI * 2;
+        spawnX = map.start.x + Math.sin(angle) * radius;
+        spawnZ = map.start.z + Math.cos(angle) * radius;
+        spawnYaw = map.start.yaw;
+      }
+      player.x = spawnX;
+      player.z = spawnZ;
+      player.yaw = spawnYaw;
       player.pitch = 0;
       player.y = 0;
       player.lookX = Math.sin(player.yaw);
@@ -360,9 +464,79 @@ export class Room {
       player.spawnProtection = 2.2;
       player.phaseCooldown = 0;
       player.hallucinationTimer = 7;
+      player.windowWatch = {};
+      player.portalCooldown = spawnPortal ? this.elapsed + 1.35 : 0;
+      player.gravityFlipped = spawnPortal ? Boolean(options.gravity) : false;
       player._threat = false;
       if (resetInventory) player.inv = emptyInventory();
     });
+
+    if (preserved) {
+      for (const player of members) {
+        const previous = preserved.get(player.id);
+        if (!previous) continue;
+        player.hp = previous.hp;
+        player.sanity = previous.sanity;
+        player.battery = previous.battery;
+        player.alive = previous.alive;
+        player.inv = previous.inv;
+        player.flash = previous.flash;
+        player.wantFlash = previous.wantFlash;
+        // Seam travel must not snap the camera back to level pitch or freeze
+        // the held movement keys for a tick.
+        player.pitch = previous.pitch ?? 0;
+        if (options.seamless) {
+          player.moving = previous.moving;
+          player.sprinting = previous.sprinting;
+          player.crouching = previous.crouching;
+          if (!options.gravity) {
+            player.y = previous.y ?? 0;
+            player.vy = previous.vy ?? 0;
+            player.grounded = previous.grounded !== false;
+          }
+        }
+        if (options.seamless && options.preserveHeading) {
+          player.yaw = previous.yaw ?? player.yaw;
+          player.lookX = previous.lookX ?? Math.sin(player.yaw);
+          player.lookZ = previous.lookZ ?? Math.cos(player.yaw);
+        }
+      }
+    }
+
+    if (config.chaseRun && map.pipeDreams) {
+      // v1.32 Stage A4: Pipe Dreams starts the party partway down the entry
+      // shaft with a relentless Smiler behind them. The exit is already open;
+      // the North-side branch near the east end is the station opening.
+      const chase = map.pipeDreams;
+      const count = Math.max(1, members.length);
+      members.forEach((player, index) => {
+        const lateral = (index - (count - 1) / 2) * 0.55;
+        player.x = chase.spawn.x + lateral;
+        player.z = chase.spawn.z;
+        player.yaw = chase.spawn.yaw;
+        player.lookX = Math.sin(player.yaw);
+        player.lookZ = Math.cos(player.yaw);
+      });
+      const smiler = this.monsters.find((monster) => monster.type === 'smiler');
+      if (smiler) {
+        const pos = cellToWorld(chase.smilerCell.x, chase.smilerCell.z, map.size);
+        smiler.x = pos.x;
+        smiler.z = pos.z;
+        smiler.homeX = pos.x;
+        smiler.homeZ = pos.z;
+        smiler.patrolX = pos.x;
+        smiler.patrolZ = pos.z;
+        smiler.mode = 'chase';
+        smiler.targetId = members[0]?.id ?? null;
+        smiler.lastSeenX = members[0]?.x ?? pos.x;
+        smiler.lastSeenZ = members[0]?.z ?? pos.z;
+        smiler.alert = 999;
+        smiler.repath = 0;
+        smiler.wait = 0;
+        smiler.runChaser = true;
+        smiler.horde = false;
+      }
+    }
 
     if (config.escapeRun) {
       // No puzzle, no fuse boxes: the only way is forward. The entire horde
@@ -439,13 +613,17 @@ export class Room {
         });
       }
     }
-    members.forEach((player) => {
-      this._toast(
-        player.id,
-        `进入 ${config.subtitle} · ${this._objectiveLabel()}`,
-        'objective',
-      );
-    });
+    // Hidden seam transitions are silent and immediate: no "entered level"
+    // toast, no title card, no apparent door. Ordinary exits keep the toast.
+    if (!this.entryInfo?.seamless) {
+      members.forEach((player) => {
+        this._toast(
+          player.id,
+          `进入 ${config.subtitle} · ${this._objectiveLabel()}`,
+          'objective',
+        );
+      });
+    }
   }
 
   /**
@@ -470,8 +648,15 @@ export class Room {
       slideVotes: { ...this.slideVotes },
       entry: this.entryInfo,
       elapsed: this.elapsed,
+      worldSeed: this.seed,
       spawns: Object.fromEntries(
-        members.map((player) => [player.id, { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch ?? 0 }]),
+        members.map((player) => [player.id, {
+          x: player.x,
+          z: player.z,
+          yaw: player.yaw,
+          pitch: player.pitch ?? 0,
+          gravityFlipped: Boolean(player.gravityFlipped),
+        }]),
       ),
     };
   }
@@ -489,7 +674,14 @@ export class Room {
       yaw: spawn.yaw,
       homeX: spawn.x,
       homeZ: spawn.z,
-      mode: spawn.type === 'skinstealer' || spawn.type === 'watcher' ? 'disguised' : spawn.type === 'smiler' ? 'idle' : 'patrol',
+      mode:
+        spawn.type === 'window'
+          ? 'wall'
+          : spawn.type === 'skinstealer' || spawn.type === 'watcher'
+            ? 'disguised'
+            : spawn.type === 'smiler'
+              ? 'idle'
+              : 'patrol',
       targetId: null,
       lastSeenX: spawn.x,
       lastSeenZ: spawn.z,
@@ -551,7 +743,61 @@ export class Room {
     return { total: this.tasks?.length ?? 0, done, byType };
   }
 
+  _taskLockReason(task) {
+    if (task.type === 'tvwall') {
+      const need = this.objectives?.needTvs ?? 0;
+      const have = this.objectives?.tvs ?? 0;
+      if (have < need) return `电视墙还缺 ${need - have} 台 CRT 电视机`;
+    }
+    if (task.type === 'ladder') {
+      const need = this.objectives?.needLadderParts ?? 0;
+      const have = this.objectives?.ladderParts ?? 0;
+      if (have < need) return `还缺 ${need - have} 块梯子零件`;
+    }
+    if (task.type === 'pitfalls') {
+      const ladder = (this.tasks ?? []).find((entry) => entry.type === 'ladder');
+      if (ladder && !ladder.done) return '先搭好梯子并拿到钥匙，再过平衡陷阱';
+    }
+    if (task.type === 'elevator') {
+      const need = this.objectives?.needElevatorKeys ?? 0;
+      const have = this.objectives?.elevatorKeys ?? 0;
+      if (have < need) return `电梯还缺 ${need - have} 把钥匙`;
+    }
+    if (task.type === 'hubcomputer') {
+      const done = (this.tasks ?? []).filter((entry) => entry.type === 'hubterminal' && entry.done).length;
+      if (done < 3) return `枢纽校准终端还差 ${3 - done} 台`;
+    }
+    if (task.type === 'hubgate') {
+      const computer = (this.tasks ?? []).find((entry) => entry.type === 'hubcomputer');
+      if (computer && !computer.done) return '先登录 M.E.G. 电脑，才能运行 Gate.exe';
+    }
+    if (task.type === 'hoteltrade') {
+      const need = this.objectives?.needMothJellies ?? 0;
+      const have = this.objectives?.mothJellies ?? 0;
+      if (have < need) return `旅馆柜台还需要 ${need - have} 份飞蛾果冻`;
+    }
+    if (task.type === 'boilervalve') {
+      if (!this.objectives?.hasHotelKey) return '先用 3 份飞蛾果冻在柜台换锅炉房钥匙';
+    }
+    if (task.type === 'hotelcode') {
+      const trade = (this.tasks ?? []).find((entry) => entry.type === 'hoteltrade');
+      if (trade && !trade.done) return '先在旅馆柜台用 3 份飞蛾果冻换锅炉房钥匙';
+      const mailboxes = (this.tasks ?? []).filter((entry) => entry.type === 'hotelmailbox');
+      if (mailboxes.some((entry) => !entry.done)) return '先从大堂 6 个邮箱拼出 LOOK UP 线索';
+      const codes = (this.tasks ?? []).filter((entry) => entry.type === 'hotelcode');
+      const index = codes.indexOf(task);
+      if (index > 0 && !codes[index - 1].done) return '先输入上一道旅馆门码';
+    }
+    if (task.type === 'enddesk') {
+      const need = this.objectives?.needVhsTapes ?? 0;
+      const have = this.objectives?.vhsTapes ?? 0;
+      if (have < need) return `前台还缺 ${need - have} 盒录像带`;
+    }
+    return null;
+  }
+
   _publicTask(task) {
+    const reason = this._taskLockReason(task);
     return {
       id: task.id,
       type: task.type,
@@ -561,17 +807,31 @@ export class Room {
       wallZ: task.wallZ ?? -1,
       puzzle: task.puzzle ?? null,
       done: task.done,
+      locked: Boolean(reason),
+      lockReason: reason,
     };
   }
 
   _objectiveLabel() {
     if (this.escapeRun) return '一路狂奔，别回头';
-    if (this.noEscape) return '无路可逃 · 红室死区';
+    if (this.chaseRun) return '沿管道向东跑 · 左侧砖墙开口去 Level 3 · 别停步';
+    const config = LEVELS[this.level] ?? LEVELS[0];
+    if (config.layout === 'levelfun') return '蹲到蛋糕桌下躲派对客 · 找到白瓷砖房的彩色滑梯';
+    if (config.wretchBlind) return '按 M 看 LiDAR 雷达 · 蹲行避开盲眼 Wretch · 找到亮灯走廊';
+    if (config.safeRoom) return '安全屋 · 在这里喘口气，读一读 M.E.G. 文件';
+    if (config.portalComplex) return '找到回环中段的侧门与镜像房的出口';
+    if (config.cheatRoom) return '无路可逃 · 这里只有无限重复的白色房间';
+    if (this.noEscape) return config.redTrap ? '无路可逃 · 红室死区' : '无路可逃';
     const parts = [];
     for (const [type, stat] of Object.entries(this.objectives?.tasks?.byType ?? {})) {
       parts.push(`${TASK_INFO[type]?.action ?? stat.action} ×${stat.need}`);
     }
     if (this.objectives?.needFuses > 0) parts.push(`找到保险丝 ×${this.objectives.needFuses}`);
+    if (this.objectives?.needTvs > 0) parts.push(`搬运 CRT 电视机 ×${this.objectives.needTvs}`);
+    if (this.objectives?.needLadderParts > 0) parts.push(`收集梯子零件 ×${this.objectives.needLadderParts}`);
+    if (this.objectives?.needElevatorKeys > 0) parts.push(`找到电梯钥匙 ×${this.objectives.needElevatorKeys}`);
+    if (this.objectives?.needMothJellies > 0) parts.push(`找到飞蛾果冻 ×${this.objectives.needMothJellies}`);
+    if (this.objectives?.needVhsTapes > 0) parts.push(`找到录像带 ×${this.objectives.needVhsTapes}`);
     if (this.objectives?.needKeycard) parts.push('找到门禁卡');
     return parts.join('、') || '寻找出口';
   }
@@ -584,6 +844,16 @@ export class Room {
     }
     const fusesLeft = (this.objectives?.needFuses ?? 0) - (this.objectives?.fuses ?? 0);
     if (fusesLeft > 0) missing.push(`保险丝 ×${fusesLeft}`);
+    const tvsLeft = (this.objectives?.needTvs ?? 0) - (this.objectives?.tvs ?? 0);
+    if (tvsLeft > 0) missing.push(`CRT 电视机 ×${tvsLeft}`);
+    const ladderLeft = (this.objectives?.needLadderParts ?? 0) - (this.objectives?.ladderParts ?? 0);
+    if (ladderLeft > 0) missing.push(`梯子零件 ×${ladderLeft}`);
+    const elevatorLeft = (this.objectives?.needElevatorKeys ?? 0) - (this.objectives?.elevatorKeys ?? 0);
+    if (elevatorLeft > 0) missing.push(`电梯钥匙 ×${elevatorLeft}`);
+    const jellyLeft = (this.objectives?.needMothJellies ?? 0) - (this.objectives?.mothJellies ?? 0);
+    if (jellyLeft > 0) missing.push(`飞蛾果冻 ×${jellyLeft}`);
+    const vhsLeft = (this.objectives?.needVhsTapes ?? 0) - (this.objectives?.vhsTapes ?? 0);
+    if (vhsLeft > 0) missing.push(`录像带 ×${vhsLeft}`);
     if (this.objectives?.needKeycard && !this.objectives.hasKeycard) missing.push('门禁卡');
     return missing;
   }
@@ -592,11 +862,31 @@ export class Room {
     if (this.noEscape) return false;
     const objectives = this.objectives;
     const tasksReady = (objectives.tasks?.done ?? 0) >= (objectives.tasks?.total ?? 0);
+    const tvsReady = (objectives.tvs ?? 0) >= (objectives.needTvs ?? 0);
     const ready =
       objectives.fuses >= objectives.needFuses &&
+      tvsReady &&
       (!objectives.needKeycard || objectives.hasKeycard) &&
       tasksReady;
     if (!ready || objectives.powered) return false;
+    if ((objectives.kingNeed ?? 0) > 0) {
+      if (!objectives.kingStarted) {
+        objectives.kingStarted = true;
+        objectives.kingRemaining = objectives.kingNeed;
+        this._toastAll(`Animated King 苏醒 · 撑过 ${objectives.kingRemaining} 秒`, 'danger');
+        this._sendSnapshots();
+      }
+      if ((objectives.kingRemaining ?? 0) > 0) return false;
+    }
+    if ((objectives.endBlackoutNeed ?? 0) > 0) {
+      if (!objectives.endBlackoutStarted) {
+        objectives.endBlackoutStarted = true;
+        objectives.endBlackoutRemaining = objectives.endBlackoutNeed;
+        this._toastAll(`灯光熄灭 · 在黑暗中撑过 ${objectives.endBlackoutRemaining} 秒，图书馆出口才会解锁`, 'danger');
+        this._sendSnapshots();
+      }
+      if ((objectives.endBlackoutRemaining ?? 0) > 0) return false;
+    }
     objectives.powered = true;
     if (emit) {
       this._event({ kind: 'doorOpen', x: this.map.exit.x, z: this.map.exit.z });
@@ -646,13 +936,20 @@ export class Room {
         sprinting: player.sprinting,
         crouching: player.crouching,
         flash: player.flash,
+        gravityFlipped: Boolean(player.gravityFlipped),
       })),
       items: this.items.map((item) => this._publicItem(item)),
       tasks: this.tasks?.map((task) => this._publicTask(task)) ?? [],
       monsters: this.monsters.map((monster) => this._publicMonster(monster)),
       slides: this.slides.map((slide) => ({ ...slide })),
       slideVotes: { ...this.slideVotes },
-      sideDoors: (this.sideDoors ?? []).map((door) => ({ id: door.id, opened: door.opened })),
+      sideDoors: (this.sideDoors ?? []).map((door) => ({
+        id: door.id,
+        opened: door.opened,
+        state: door.state ?? (door.opened ? 'open' : 'closed'),
+        progress: door.progress ?? (door.opened ? 1 : 0),
+        locked: Boolean(door.locked),
+      })),
     };
     this._broadcast(snap);
     for (const player of this.players.values()) {
@@ -666,7 +963,12 @@ export class Room {
         inv: { ...player.inv },
         x: player.x,
         z: player.z,
+        yaw: player.yaw,
+        pitch: player.pitch,
         level: this.level,
+        windowBack: Math.max(0, ...Object.values(player.windowWatch ?? {}).map((entry) => entry?.back ?? 0)),
+        gravityFlipped: Boolean(player.gravityFlipped),
+        redTrap: Boolean(LEVELS[this.level]?.redTrap),
       });
     }
     this._lastSnapAt = Date.now();
@@ -737,6 +1039,20 @@ export class Room {
       player.wantFlash = Boolean(message.flash);
       return;
     }
+    // Same-level loop portals are predicted by the client so entering a corner
+    // does not wait one RTT for the server. The server still validates that the
+    // sender was actually in that portal's trigger before performing the same
+    // departure. The following state packet (already at the arrival point) is
+    // then accepted normally.
+    if (message.t === 'portal') {
+      if (message.level !== this.level) return;
+      const portal = (this.map.portals ?? []).find((entry) => entry.id === message.portalId);
+      if (!portal || portal.kind !== 'loop' || portal.gravity) return;
+      if (Number.isInteger(portal.targetLevel) || !portal.targetPortal) return;
+      if (!portalContains(portal, player.x, player.z, 2.8)) return;
+      this._usePortal(player, portal);
+      return;
+    }
 
     if (message.t === 'openContainer') {
       this._openContainer(player, message.itemId);
@@ -751,7 +1067,7 @@ export class Room {
       return;
     }
     if (message.t === 'interact') {
-      this._tryInteract(player, message.taskId ?? null);
+      this._tryInteract(player, message.taskId ?? null, message.doorId ?? null);
       return;
     }
     if (message.t === 'slide') {
@@ -787,13 +1103,37 @@ export class Room {
     }
     const info = ITEM_INFO[item.type];
     if (!info) return;
-    if (!info.objective && player.inv[item.type] >= ITEM_CAP) {
+    if (!info.objective && !info.instant && player.inv[item.type] >= ITEM_CAP) {
       this._toast(player.id, `${info.name}最多携带 ${ITEM_CAP} 个`, 'warn');
       return;
     }
     item.taken = true;
     item.takenBy = player.id;
-    if (item.type === 'fuse') {
+    if (info.instant && info.megfile) {
+      const doc = MEG_FILES[(item.docId ?? 0) % MEG_FILES.length];
+      if (!this.megFilesTaken.includes(item.docId ?? 0)) this.megFilesTaken.push(item.docId ?? 0);
+      this._send(player.id, {
+        t: 'event',
+        kind: 'megfile',
+        playerId: player.id,
+        itemId: item.id,
+        title: doc.title,
+        body: doc.body,
+      });
+    } else if (info.instant) {
+      if (info.restoreHp) player.hp = Math.min(100, player.hp + info.restoreHp);
+      if (info.restoreSanity) player.sanity = Math.min(100, player.sanity + info.restoreSanity);
+    } else if (item.type === 'crt') {
+      this.objectives.tvs = Math.min(this.objectives.needTvs, (this.objectives.tvs ?? 0) + 1);
+    } else if (item.type === 'ladder_part') {
+      this.objectives.ladderParts = Math.min(this.objectives.needLadderParts, (this.objectives.ladderParts ?? 0) + 1);
+    } else if (item.type === 'elevator_key') {
+      this.objectives.elevatorKeys = Math.min(this.objectives.needElevatorKeys, (this.objectives.elevatorKeys ?? 0) + 1);
+    } else if (item.type === 'moth_jelly') {
+      this.objectives.mothJellies = Math.min(this.objectives.needMothJellies, (this.objectives.mothJellies ?? 0) + 1);
+    } else if (item.type === 'vhs') {
+      this.objectives.vhsTapes = Math.min(this.objectives.needVhsTapes, (this.objectives.vhsTapes ?? 0) + 1);
+    } else if (item.type === 'fuse') {
       this.objectives.fuses += 1;
     } else if (item.type === 'keycard') {
       this.objectives.hasKeycard = true;
@@ -813,7 +1153,17 @@ export class Room {
     let suffix = '';
     if (item.type === 'fuse') suffix = `（${this.objectives.fuses}/${this.objectives.needFuses}）`;
     if (item.type === 'keycard') suffix = '（门禁已解除）';
-    this._toast(player.id, `获得 ${info.name}${suffix}`, info.objective ? 'objective' : 'good');
+    if (item.type === 'crt') suffix = `（CRT ${this.objectives.tvs}/${this.objectives.needTvs}）`;
+    if (item.type === 'ladder_part') suffix = `（梯子零件 ${this.objectives.ladderParts}/${this.objectives.needLadderParts}）`;
+    if (item.type === 'elevator_key') suffix = `（电梯钥匙 ${this.objectives.elevatorKeys}/${this.objectives.needElevatorKeys}）`;
+    if (item.type === 'moth_jelly') suffix = `（飞蛾果冻 ${this.objectives.mothJellies}/${this.objectives.needMothJellies}）`;
+    if (item.type === 'vhs') suffix = `（录像带 ${this.objectives.vhsTapes}/${this.objectives.needVhsTapes}）`;
+    const pickupText = info.megfile
+      ? `拿走了 ${info.name} · 内容已经记下`
+      : info.instant
+        ? `吃掉 ${info.name} · 生命与理智已恢复`
+        : `获得 ${info.name}${suffix}`;
+    this._toast(player.id, pickupText, info.objective ? 'objective' : 'good');
     void becamePowered;
     this._sendSnapshots();
   }
@@ -895,12 +1245,33 @@ export class Room {
     });
   }
 
-  _tryInteract(player, taskId = null) {
+  _tryInteract(player, taskId = null, doorId = null) {
     if (!player.alive) return;
-    if (!taskId && this.escapeRun) {
+    // v1.46: real side doors exist beyond Level ! now (Terror Hotel guest
+    // rooms), so E must try a nearby door on every level before falling back
+    // to exit interaction.
+    if (!taskId) {
+      // Prefer the door the client aimed at, but verify reach server-side so a
+      // crafted packet cannot open a door from across the map.
+      if (doorId) {
+        const aimed = (this.sideDoors ?? []).find((entry) =>
+          entry.id === doorId && entry.state !== 'opening' && entry.state !== 'closing');
+        if (aimed) {
+          const panelX = Number.isFinite(aimed.panelX)
+            ? aimed.panelX
+            : aimed.x - (aimed.wallX ?? 0) * 1.992;
+          const panelZ = Number.isFinite(aimed.panelZ)
+            ? aimed.panelZ
+            : aimed.z - (aimed.wallZ ?? 0) * 1.992;
+          if (Math.hypot(player.x - panelX, player.z - panelZ) <= PLAYER.INTERACT_RANGE + 0.8) {
+            this._toggleSideDoor(player, aimed);
+            return;
+          }
+        }
+      }
       const door = this._nearbySideDoor(player);
       if (door) {
-        this._openSideDoor(player, door);
+        this._toggleSideDoor(player, door);
         return;
       }
     }
@@ -910,6 +1281,27 @@ export class Room {
       const distance = Math.hypot(player.x - task.x, player.z - task.z);
       if (distance > PLAYER.INTERACT_RANGE + 0.35) {
         this._toast(player.id, '再靠近一点', 'muted');
+        return;
+      }
+      const lockReason = this._taskLockReason(task);
+      if (lockReason) {
+        this._toast(player.id, lockReason, 'warn');
+        return;
+      }
+      if (task.type === 'keyturn') {
+        // v1.53 — rapid E presses turn the key; a pause longer than 1.2 s
+        // resets the sequence. Six quick turns open the white key room lock.
+        const need = 6;
+        const now = this.elapsed;
+        if (!Number.isFinite(task.turnProgress) || now - (task.turnLastAt ?? -99) > 1.2) {
+          task.turnProgress = 0;
+        }
+        task.turnProgress = (task.turnProgress ?? 0) + 1;
+        task.turnLastAt = now;
+        this._event({ kind: 'keyturn', taskId: task.id, progress: task.turnProgress, need });
+        this._toast(player.id, `转动钥匙 ${task.turnProgress}/${need}`, 'info');
+        if (task.turnProgress >= need) this._completeTask(player, task);
+        else this._sendSnapshots();
         return;
       }
       if (task.puzzle) {
@@ -938,12 +1330,21 @@ export class Room {
 
   _nearbySideDoor(player) {
     let best = null;
-    let bestDistance = PLAYER.INTERACT_RANGE + 2.0;
+    let bestDistance = PLAYER.INTERACT_RANGE + 0.8;
     for (const door of this.sideDoors ?? []) {
-      if (door.opened) continue;
-      const distance = Math.hypot(player.x - door.x, player.z - door.z);
-      // The door panel sits on the corridor-facing wall, so reach is measured
-      // to the door cell center; players stand about 2 m away in the hall.
+      // Open doors are still interactable (to close for cover); only locked
+      // mid-swing doors are ignored.
+      if (door.state === 'opening' || door.state === 'closing') continue;
+      // Measure to the corridor-facing panel, not the wall-cell center. Hotel
+      // room doors stand in x-normal walls too, so a z-only approximation
+      // would make some rooms unreachable with E.
+      const panelX = Number.isFinite(door.panelX)
+        ? door.panelX
+        : door.x - (door.wallX ?? 0) * 1.992;
+      const panelZ = Number.isFinite(door.panelZ)
+        ? door.panelZ
+        : door.z - (door.wallZ ?? 0) * 1.992;
+      const distance = Math.hypot(player.x - panelX, player.z - panelZ);
       if (distance <= bestDistance) {
         bestDistance = distance;
         best = door;
@@ -954,7 +1355,14 @@ export class Room {
 
   _openSideDoor(player, door) {
     if (!door || door.opened) return;
+    if (door.locked) {
+      if (player) this._toast(player.id, door.lockMessage ?? `${door.label ?? '这扇门'}被挂锁锁住了 · 先输入旅馆门码`, 'warn');
+      return;
+    }
+    if (door.state === 'opening' || door.state === 'open' || door.state === 'closing') return;
     door.opened = true;
+    door.state = 'opening';
+    door.progress = 0;
     this.map.grid[door.cellZ][door.cellX] = 0;
     let smilerCount = 0;
     if (door.marked) {
@@ -990,15 +1398,147 @@ export class Room {
       playerName: player.name,
       x: door.x,
       z: door.z,
+      label: door.label ?? null,
     });
-    this._event({ kind: 'sideDoorOpened', doorId: door.id, cellX: door.cellX, cellZ: door.cellZ, marked: Boolean(door.marked) });
+    this._event({
+      kind: 'sideDoorOpened',
+      doorId: door.id,
+      cellX: door.cellX,
+      cellZ: door.cellZ,
+      marked: Boolean(door.marked),
+      label: door.label ?? null,
+    });
     this._toastAll(
       door.marked
         ? `${player.name} 打开了画着红叉的门……里面挤满了 ${smilerCount} 只笑魇！`
-        : `${player.name} 打开了一扇走廊侧门，里面是一间空的储物室。`,
+        : (door.label
+          ? (door.kind === 'whiteRoom' || door.kind === 'keyRoom'
+            ? `${player.name} 推开了 ${door.label}，门后是一间白色的房间。`
+            : door.kind === 'boilerDoor'
+              ? `${player.name} 推开了 ${door.label}，门后是一间暗色的锅炉房。`
+              : `${player.name} 推开了 ${door.label}，门后是一间客房。`)
+          : `${player.name} 打开了一扇走廊侧门，里面是一间空的储物室。`),
       door.marked ? 'danger' : 'info',
     );
     this._sendSnapshots();
+  }
+
+  // v1.47 — doors can be shut again. The collision cell stays open until the
+  // end of the closing swing; the final check refuses to seal anyone (player
+  // or monster) inside the doorway. This is what lets a closed hotel door
+  // actually block monster pathfinding / line of sight and serve as cover.
+  _doorEntityInWay(door) {
+    if (!door || !this.map) return false;
+    const size = this.map.size;
+    const minX = (door.cellX - size / 2) * CELL;
+    const maxX = minX + CELL;
+    const minZ = (door.cellZ - size / 2) * CELL;
+    const maxZ = minZ + CELL;
+    const margin = 0.35;
+    const overlaps = (entity, radius = 0) => entity
+      && entity.alive !== false
+      && entity.x >= minX - margin - radius
+      && entity.x <= maxX + margin + radius
+      && entity.z >= minZ - margin - radius
+      && entity.z <= maxZ + margin + radius;
+    for (const player of this.players.values()) {
+      if (overlaps(player, PLAYER.RADIUS * 0.5)) return true;
+    }
+    for (const monster of this.monsters ?? []) {
+      if (overlaps(monster, 0.4)) return true;
+    }
+    return false;
+  }
+
+  _toggleSideDoor(player, door) {
+    if (!door) return;
+    if (door.locked) {
+      if (player) this._toast(player.id, door.lockMessage ?? `${door.label ?? '这扇门'}被挂锁锁住了 · 先输入旅馆门码`, 'warn');
+      return;
+    }
+    if (door.state === 'opening' || door.state === 'closing') return;
+    if (door.opened || door.state === 'open') this._closeSideDoor(player, door);
+    else this._openSideDoor(player, door);
+  }
+
+  _closeSideDoor(player, door) {
+    if (!door || !door.opened) return false;
+    if (door.state === 'closing' || door.state === 'closed') return false;
+    if (this._doorEntityInWay(door)) {
+      if (player) this._toast(player.id, '门口被挡住了：先让开再关门', 'warn');
+      return false;
+    }
+    door.state = 'closing';
+    door.progress = 1;
+    if (player) this._toastAll(`${player.name} 正在关上 ${door.label ?? '一扇门'}`, 'info');
+    this._event({
+      kind: 'sideDoorClosing',
+      doorId: door.id,
+      cellX: door.cellX,
+      cellZ: door.cellZ,
+      label: door.label ?? null,
+    });
+    this._sendSnapshots();
+    return true;
+  }
+
+  _updateSideDoors(dt) {
+    let changed = false;
+    for (const door of this.sideDoors ?? []) {
+      if (door.state === 'opening') {
+        door.progress = Math.min(1, (door.progress ?? 0) + dt / SIDE_DOOR_OPEN_SECONDS);
+        if (door.progress >= 1) {
+          door.progress = 1;
+          door.state = 'open';
+          changed = true;
+        }
+      } else if (door.state === 'closing') {
+        door.progress = Math.max(0, (door.progress ?? 1) - dt / SIDE_DOOR_CLOSE_SECONDS);
+        if (door.progress <= 0) {
+          if (this._doorEntityInWay(door)) {
+            // Someone stepped into the doorway during the swing: refuse to
+            // seal them in and swing the leaf back open.
+            door.progress = 1;
+            door.state = 'open';
+            door.opened = true;
+            changed = true;
+            this._toastAll('门口有人挡住了，门没能关上', 'muted');
+          } else {
+            door.progress = 0;
+            door.state = 'closed';
+            door.opened = false;
+            this.map.grid[door.cellZ][door.cellX] = 1;
+            this._event({
+              kind: 'sideDoorClosed',
+              doorId: door.id,
+              cellX: door.cellX,
+              cellZ: door.cellZ,
+              label: door.label ?? null,
+            });
+            changed = true;
+          }
+        }
+      }
+    }
+    if (changed) this._sendSnapshots();
+  }
+
+  // v1.55 — Level 2 steam vents: 1.5 s hot window every 5 s; a two-cell-wide
+  // corridor lets the player sidestep onto the other lane.
+  _updateSteamVents() {
+    const vents = this.map?.pipeDreams?.steamVents;
+    if (!vents?.length) return;
+    if ((this.elapsed % 5) >= 1.5) return;
+    for (const player of this.players.values()) {
+      if (!player.alive || player.spawnProtection > 0) continue;
+      const cell = worldToCell(player.x, player.z, this.map.size);
+      if (!vents.some((vent) => vent.x === cell.x && vent.z === cell.z)) continue;
+      if (this.elapsed - (player.lastSteamHitAt ?? -99) < 0.65) continue;
+      player.lastSteamHitAt = this.elapsed;
+      this._damagePlayer(player, 6, 4, 'steam');
+      this._event({ kind: 'steamVent', x: player.x, z: player.z, hp: player.hp });
+      this._toast(player.id, '蒸汽喷口喷出高温蒸汽！绕到另一条管道通道', 'warn');
+    }
   }
 
   _tryPhaseWall(player) {
@@ -1084,7 +1624,8 @@ export class Room {
     if (limited) {
       dangerIndex = RED_ROOM_INDEX;
     } else {
-      const dangers = LEVELS.filter((level) => level.special).map((level) => level.index);
+      const dangers = LEVELS.filter((level) => level.special && !level.excludeFromFalls && !level.safeRoom && !level.portalComplex)
+        .map((level) => level.index);
       dangerIndex = dangers[Math.floor(this.aiRand() * dangers.length)];
     }
     if (dangerIndex === LEVEL_BANG_INDEX) this.floorFallLevelBangCount += 1;
@@ -1194,8 +1735,47 @@ export class Room {
 
   _completeTask(player, task) {
     if (!task || task.done) return;
-      task.done = true;
-      task.doneBy = player.id;
+    task.done = true;
+    task.doneBy = player.id;
+    // v1.62 — any locked side door can name the task type that unlocks it
+    // (hotelcode for Room 235, hoteltrade for the boiler-room entrance).
+    let unlockedAny = false;
+    for (const door of this.sideDoors ?? []) {
+      if (door.locked && door.unlockTaskType === task.type) {
+        door.locked = false;
+        unlockedAny = true;
+        this._event({
+          kind: 'doorUnlocked',
+          doorId: door.id,
+          cellX: door.cellX,
+          cellZ: door.cellZ,
+          label: door.label ?? null,
+        });
+        this._toastAll(`${door.label ?? '房门'} 的挂锁已打开`, 'good');
+      }
+    }
+    if (unlockedAny) this._sendSnapshots();
+    if (task.type === 'hotelmailbox') {
+      const mailboxes = (this.tasks ?? []).filter((entry) => entry.type === 'hotelmailbox');
+      const doneMailboxes = mailboxes.filter((entry) => entry.done);
+      this.objectives.hotelLetters = doneMailboxes.length;
+      this._toastAll(`邮箱纸条：${task.letter ?? '?'}（${doneMailboxes.length}/${mailboxes.length}）`, 'info');
+      if (mailboxes.length && doneMailboxes.length === mailboxes.length) {
+        this.objectives.hotelLookUp = true;
+        this._toastAll(
+          `六张纸条拼出 LOOK UP · 天花板上的 235 房挂锁门码是 ${this.map.hotel?.lockCode ?? '???'} — 去 235 门旁输入`,
+          'good',
+        );
+      }
+    }
+  if (task.type === 'ladder') {
+    this.objectives.hasKeycard = true;
+    this._toastAll('梯子已经搭好，你从顶端拿到了出口钥匙', 'good');
+  }
+  if (task.type === 'hoteltrade') {
+    this.objectives.hasHotelKey = true;
+    this._toastAll('三份飞蛾果冻换到了锅炉房钥匙', 'good');
+  }
       this.objectives.tasks = this._taskSummary();
       const info = TASK_INFO[task.type] ?? {};
       this._event({
@@ -1219,6 +1799,11 @@ export class Room {
     if (!player.alive) return;
     const task = this.tasks?.find((entry) => entry.id === taskId);
     if (!task || task.done || !task.puzzle) return;
+    const lockReason = this._taskLockReason(task);
+    if (lockReason) {
+      this._toast(player.id, lockReason, 'warn');
+      return;
+    }
     const distance = Math.hypot(player.x - task.x, player.z - task.z);
     if (distance > PLAYER.INTERACT_RANGE + 2.4) {
       this._toast(player.id, '回到谜题终端前再提交答案', 'muted');
@@ -1244,6 +1829,19 @@ export class Room {
         this.restartTimer -= clamp(finiteNumber(deltaSeconds, 0), 0, 0.25);
         if (this.restartTimer <= 0) {
           this.restartTimer = 0;
+          // Death is the only way out of the red room; wake up back in the
+          // main level the party entered from instead of reloading the trap.
+          if (LEVELS[this.level]?.redTrap && Number.isInteger(this.returnMainLevel)) {
+            const target = this.returnMainLevel;
+            this.returnMainLevel = null;
+            this.pendingEntry = {
+              by: null,
+              byName: '红室',
+              source: 'redRestart',
+              fromLevel: this.level,
+            };
+            this.level = target;
+          }
           this._loadLevel(true);
         }
       }
@@ -1251,9 +1849,26 @@ export class Room {
     }
     if (this.phase !== 'playing' || !this.map) return;
     const dt = clamp(finiteNumber(deltaSeconds, 0), 0, 0.25);
-    if (dt <= 0) return;
-    this.elapsed += dt;
-    this.snapAccum += dt;
+  if (dt <= 0) return;
+  this.elapsed += dt;
+  this.snapAccum += dt;
+  this._updateSideDoors(dt);
+  this._updateSteamVents();
+  if (this.objectives?.kingStarted && !this.objectives.powered && (this.objectives.kingRemaining ?? 0) > 0) {
+    this.objectives.kingRemaining = Math.max(0, this.objectives.kingRemaining - dt);
+    if (this.objectives.kingRemaining <= 0) {
+      this._checkPower(true);
+      this._sendSnapshots();
+    }
+  }
+  if (this.objectives?.endBlackoutStarted && !this.objectives.powered
+    && (this.objectives.endBlackoutRemaining ?? 0) > 0) {
+    this.objectives.endBlackoutRemaining = Math.max(0, this.objectives.endBlackoutRemaining - dt);
+    if (this.objectives.endBlackoutRemaining <= 0) {
+      this._checkPower(true);
+      this._sendSnapshots();
+    }
+  }
 
     for (const player of this.players.values()) {
       player._threat = false;
@@ -1290,11 +1905,41 @@ export class Room {
       } else {
         player.hallucinationTimer = Math.max(player.hallucinationTimer ?? 7, 6);
       }
+      const levelConfig = LEVELS[this.level] ?? LEVELS[0];
+      if (levelConfig.redTrap) {
+        // One-way red room: no supplies, no exit. Hunger and exhaustion drain
+        // both bars until death returns the whole party to the main level.
+        player._threat = true;
+        player.hp = Math.max(0, player.hp - 2.4 * dt);
+        player.sanity = Math.max(0, player.sanity - 4.2 * dt);
+        if (player.hp <= 0) {
+          this._killPlayer(player, 'redtrap');
+          continue;
+        }
+      } else if (levelConfig.safeRoom || this._inManilaRoom(player)) {
+        // The physical Level 0 Manila chamber is a safe pocket inside the
+        // normal lobby: slow recovery, no hostile spawns or detection.
+        player.hp = Math.min(100, player.hp + 1.2 * dt);
+        player.sanity = Math.min(100, player.sanity + 2.2 * dt);
+      }
+      if (this._inManilaRoom(player)) {
+        if (!player.manilaAnnounced) {
+          player.manilaAnnounced = true;
+          this._toast(player.id, '马尼拉房间 · 这里没有实体，生命与理智会缓慢恢复', 'good');
+        }
+      } else {
+        player.manilaAnnounced = false;
+      }
     }
+
+    // A portal can replace this.map/this.level mid-tick. If it crossed levels,
+    // _loadLevel already produced fresh snapshots, so stop this update here.
+    if (this._updatePortals()) return;
 
     for (const monster of this.monsters) {
       if (monster.type === 'smiler') this._updateSmiler(monster, dt);
       else if (monster.type === 'faceling') this._updateFaceling(monster, dt);
+      else if (monster.type === 'window') this._updateWindow(monster, dt);
       else if (monster.type === 'kitty') this._updateKitty(monster, dt);
       else if (monster.type === 'party_host') this._updatePartyHost(monster, dt);
       else if (monster.type === 'killjoy') this._updateKilljoy(monster, dt);
@@ -1314,6 +1959,84 @@ export class Room {
       this.snapAccum = 0;
       this._sendSnapshots();
     }
+  }
+
+  /**
+   * v1.23 immersive portals. Every player is tested independently for standing
+   * on a gate; same-level travel moves only that player, while cross-level
+   * travel (Level 0 <-> Manila Room <-> gallery, Level 0 -> Red Room) takes the
+   * whole party, matching how every other level transition works.
+   * Returns true only when the map was replaced this tick.
+   */
+  _updatePortals() {
+    if (!this.map) return false;
+    const portals = this.map.portals ?? [];
+    if (!portals.length) return false;
+    for (const player of [...this.players.values()]) {
+      if (!player.alive) continue;
+      if (this.elapsed < (player.portalCooldown ?? 0)) continue;
+      for (const portal of portals) {
+        if (!portalContains(portal, player.x, player.z)) continue;
+        if (this._usePortal(player, portal) === 'level') return true;
+        break;
+      }
+    }
+    return false;
+  }
+
+  _usePortal(player, portal, bypassCooldown = false) {
+    if (!player?.alive || !portal) return 'none';
+    if (!bypassCooldown && this.elapsed < (player.portalCooldown ?? 0)) return 'none';
+    const targetLevel = portal.targetLevel;
+    const crossLevel = Number.isInteger(targetLevel) && targetLevel !== this.level;
+    const fromLevel = this.level;
+    if (crossLevel) {
+      const targetConfig = LEVELS[targetLevel] ?? null;
+      if (!LEVELS[fromLevel]?.special && targetConfig?.special) this.returnMainLevel = fromLevel;
+      if (targetLevel === 0 || (targetConfig && !targetConfig.special)) this.returnMainLevel = null;
+      this.pendingEntry = {
+        by: player.id,
+        byName: player.name,
+        source: 'seam',
+        portalKind: portal.kind,
+        fromLevel,
+        seamless: true,
+        preserveHeading: Boolean(portal.preserveHeading),
+      };
+      this.level = targetLevel;
+      this._loadLevel(false, {
+        preserveVitals: true,
+        spawnPortalId: portal.targetPortal,
+        gravity: portal.gravity,
+        seamless: true,
+        preserveHeading: Boolean(portal.preserveHeading),
+      });
+      return 'level';
+    }
+
+    const target = (this.map.portals ?? []).find((entry) => entry.id === portal.targetPortal);
+    if (!target) return 'none';
+    player.x = target.arriveX;
+    player.z = target.arriveZ;
+    // Generated corridor pairs are pure translations: keep the source heading,
+    // pitch and vertical motion so crossing does not snap the camera. Designed
+    // loops/doorways still use the target's authored heading.
+    if (!portal.preserveHeading || portal.gravity) {
+      player.yaw = target.arriveYaw ?? ((target.yaw + Math.PI) % (Math.PI * 2));
+      player.lookX = Math.sin(player.yaw);
+      player.lookZ = Math.cos(player.yaw);
+    }
+    if (portal.gravity) {
+      player.pitch = 0;
+      player.y = 0;
+      player.vy = 0;
+    }
+    if (typeof portal.gravity === 'boolean') player.gravityFlipped = portal.gravity;
+    player.portalCooldown = this.elapsed + 1.35;
+    // No event, toast, sound or screen tear: a same-level seam is meant to be
+    // indistinguishable from walking around a corner.
+    this._sendSnapshots();
+    return 'same';
   }
 
   _checkPartyState() {
@@ -1358,6 +2081,9 @@ export class Room {
       killjoy: '被扫兴客吹熄了最后一点光',
       kitty: '被猫灵 Kitty 从背后扑倒',
       jester: '在镜厅里被小丑逗笑到最后一刻',
+      window: '背对百叶窗太久，被窗户里的脸贴了上来',
+      spider: '被玻璃长廊顶上的蜘蛛扑倒',
+      redtrap: '在红室里被饥饿与衰竭耗尽了最后一丝生命',
       slide: '在滑梯的笑声里被集体吞没',
     };
     const causeText = causeTexts[cause] ?? '因理智崩溃而倒下';
@@ -1388,6 +2114,41 @@ export class Room {
       return cell;
     }
     return this.floorCells[Math.floor(this.aiRand() * this.floorCells.length)];
+  }
+
+  _inSpiderHide(player) {
+    const hide = this.map?.spiderHide;
+    if (!hide || !this.map) return false;
+    const cell = worldToCell(player.x, player.z, this.map.size);
+    return cell.x >= hide.x0 && cell.x <= hide.x1 && cell.z >= hide.z0 && cell.z <= hide.z1;
+  }
+
+  _inTableHide(player) {
+    for (const table of this.map?.tableHides ?? []) {
+      if (Math.hypot(player.x - table.x, player.z - table.z) <= table.r) return true;
+    }
+    return false;
+  }
+
+  _inManilaRoom(player) {
+    const room = this.map?.manilaRoom;
+    if (!room || !this.map) return false;
+    const cell = worldToCell(player.x, player.z, this.map.size);
+    return cell.x >= room.x0 && cell.x <= room.x1 && cell.z >= room.z0 && cell.z <= room.z1;
+  }
+
+  _randomSpiderPatrolCell(monster) {
+    const zone = this.map?.spiderZone;
+    if (!zone || !this.map) return this._randomFloorCell(4, monster.x, monster.z);
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      const x = zone.x0 + Math.floor(this.aiRand() * (zone.x1 - zone.x0 + 1));
+      const z = zone.z0 + Math.floor(this.aiRand() * (zone.z1 - zone.z0 + 1));
+      if (this.map.grid[z]?.[x] !== 0) continue;
+      const pos = cellToWorld(x, z, this.map.size);
+      if (Math.hypot(pos.x - monster.x, pos.z - monster.z) < 1.6) continue;
+      return { x, z };
+    }
+    return null;
   }
 
   _moveMonsterToward(monster, targetX, targetZ, speed, dt, repathInterval = 0.45) {
@@ -1467,6 +2228,58 @@ export class Room {
     hound.growlCd = Math.max(0, (hound.growlCd ?? 3) - dt);
     hound.surge = Math.max(0, (hound.surge ?? 0) - dt);
     hound.surgeCd = Math.max(0, (hound.surgeCd ?? 6) - dt);
+    if (this.houndLightRepel) {
+      // v1.33 Stage A5: a flashlight aimed straight at a Hound pins it in
+      // place. The beam must stay on it; looking away lets the hunt resume.
+      let litBy = null;
+      for (const player of this.players.values()) {
+        if (!player.alive || player.spawnProtection > 0) continue;
+        const dx = hound.x - player.x;
+        const dz = hound.z - player.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > 14 || !hasLineOfSight(this.map.grid, player.x, player.z, hound.x, hound.z)) continue;
+        const dot = (player.lookX * dx + player.lookZ * dz) / Math.max(0.001, distance);
+        if (player.flash && player.battery > 0 && dot > 0.9) {
+          litBy = player;
+          break;
+        }
+      }
+      hound.lit = Boolean(litBy);
+      if (litBy) {
+        litBy._threat = true;
+        return;
+      }
+    }
+    if (hound.targetId) {
+      const target = this.players.get(hound.targetId);
+      if (target && this._inManilaRoom(target)) {
+        hound.targetId = null;
+        hound.mode = 'patrol';
+        hound.alert = 0;
+        hound.path = [];
+        hound.repath = 0;
+      }
+    }
+    if (hound.type === 'partygoer' && hound.targetId) {
+      const target = this.players.get(hound.targetId);
+      if (target?.crouching && this._inTableHide(target)) {
+        hound.targetId = null;
+        hound.mode = 'patrol';
+        hound.alert = 0;
+        hound.path = [];
+        hound.repath = 0;
+      }
+    }
+    if (this.wretchBlind && hound.type === 'wretch' && hound.targetId) {
+      const target = this.players.get(hound.targetId);
+      if (target?.crouching) {
+        hound.targetId = null;
+        hound.mode = 'patrol';
+        hound.alert = 0;
+        hound.path = [];
+        hound.repath = 0;
+      }
+    }
     // The bone thief grabs one supply and instantly bolts for the dark instead
     // of continuing to fight. It cannot be caught while fleeing.
     if (hound.type === 'bone_thief' && (hound.flee ?? 0) > 0) {
@@ -1487,6 +2300,7 @@ export class Room {
     let bestDistance = Infinity;
     for (const player of this.players.values()) {
       if (!player.alive) continue;
+      if (this._inManilaRoom(player)) continue;
       if (hound.runChaser) {
         // Relentless: always knows where the nearest survivor is, even around
         // a corner and after the ordinary alert window has expired.
@@ -1498,12 +2312,16 @@ export class Room {
         continue;
       }
       if (player.spawnProtection > 0) continue;
+      if (hound.type === 'spider' && player.crouching && this._inSpiderHide(player)) continue;
+      if (hound.type === 'partygoer' && player.crouching && this._inTableHide(player)) continue;
+      if (this.wretchBlind && hound.type === 'wretch' && player.crouching) continue;
       const distance = Math.hypot(player.x - hound.x, player.z - hound.z);
       const los = hasLineOfSight(this.map.grid, hound.x, hound.z, player.x, player.z);
       let noise = 0.5 * profile.noiseScale;
       if (player.moving) noise = (player.crouching ? 1.25 : player.sprinting ? 9.2 : 4.3) * profile.noiseScale;
       if (player.flash) noise += 2.2 * profile.noiseScale;
       let sightRange = player.crouching ? profile.sightCrouch : profile.sight;
+      if (this.wretchBlind && hound.type === 'wretch') sightRange = 0;
       // The Deathmoth is drawn to torchlight, as its dossier tip says.
       if (hound.type === 'deathmoth' && player.flash) sightRange *= 1.35;
       const sees = distance < sightRange && los;
@@ -1632,7 +2450,9 @@ export class Room {
     const toTarget = Math.hypot(hound.patrolX - hound.x, hound.patrolZ - hound.z);
     if (toTarget < 0.6) {
       if (hound.wait <= 0) {
-        const cell = this._randomFloorCell(Math.floor(this.map.size * 0.8), hound.x, hound.z);
+        const cell = hound.type === 'spider'
+          ? this._randomSpiderPatrolCell(hound)
+          : this._randomFloorCell(Math.floor(this.map.size * 0.8), hound.x, hound.z);
         if (cell) {
           const pos = cellToWorld(cell.x, cell.z, this.map.size);
           hound.patrolX = pos.x;
@@ -1770,6 +2590,73 @@ export class Room {
     return false;
   }
 
+  /**
+   * LEVEL 188 · 窗户. A wall-mounted watcher that never chases. Each living
+   * player in the same open space (LOS) is tracked separately:
+   *   - looking straight at it resets the timer but drains sanity;
+   *   - looking away accumulates "back time"; at 10 s it opens the blinds,
+   *     appears in the player's face and kills instantly;
+   *   - leaving the room (LOS broken) clears the timer.
+   */
+  _updateWindow(windowMonster, dt) {
+    let anyLooking = false;
+    let maxBack = 0;
+    let killed = false;
+    for (const player of this.players.values()) {
+      if (!player.alive) continue;
+      if (!player.windowWatch) player.windowWatch = {};
+      const dx = windowMonster.x - player.x;
+      const dz = windowMonster.z - player.z;
+      const distance = Math.hypot(dx, dz);
+      const key = windowMonster.id;
+      const canSee = distance <= 28 && hasLineOfSight(this.map.grid, player.x, player.z, windowMonster.x, windowMonster.z);
+      if (!canSee || player.spawnProtection > 0) {
+        delete player.windowWatch[key];
+        continue;
+      }
+      const lookX = player.lookX ?? Math.sin(player.yaw);
+      const lookZ = player.lookZ ?? Math.cos(player.yaw);
+      const dot = (lookX * dx + lookZ * dz) / Math.max(0.001, distance);
+      if (dot > 0.55) {
+        anyLooking = true;
+        player._threat = true;
+        player.sanity = Math.max(0, player.sanity - 3.2 * dt);
+        delete player.windowWatch[key];
+        continue;
+      }
+      const record = player.windowWatch[key] ?? { back: 0, warned6: false, warned9: false };
+      record.back += dt;
+      player.windowWatch[key] = record;
+      maxBack = Math.max(maxBack, record.back);
+      if (!record.warned6 && record.back >= 6) {
+        record.warned6 = true;
+        this._toast(player.id, '背后有点冷……那扇窗在等你回头', 'warn');
+      }
+      if (!record.warned9 && record.back >= 9) {
+        record.warned9 = true;
+        this._toast(player.id, '百叶窗正在自己打开——快回头！', 'danger');
+      }
+      if (record.back >= 10) {
+        windowMonster.mode = 'attack';
+        delete player.windowWatch[key];
+        this._killPlayer(player, 'window');
+        killed = true;
+      }
+    }
+    windowMonster.whisperCd = Math.max(0, (windowMonster.whisperCd ?? 0) - dt);
+    if (!killed) windowMonster.mode = maxBack > 5.5 ? 'wake' : anyLooking ? 'stare' : 'wall';
+    if ((anyLooking || maxBack > 2) && windowMonster.whisperCd <= 0) {
+      windowMonster.whisperCd = 4.5 + this.aiRand() * 2.5;
+      this._event({
+        kind: 'roar',
+        monsterId: windowMonster.id,
+        monsterType: 'window',
+        x: windowMonster.x,
+        z: windowMonster.z,
+      });
+    }
+  }
+
   _updateKitty(kitty, dt) {
     const profile = MONSTER_PROFILES.kitty;
     kitty.attackCd = Math.max(0, kitty.attackCd - dt);
@@ -1783,7 +2670,7 @@ export class Room {
     let nearest = null;
     let nearestDistance = Infinity;
     for (const player of this.players.values()) {
-      if (!player.alive || player.spawnProtection > 0) continue;
+      if (!player.alive || player.spawnProtection > 0 || this._inManilaRoom(player)) continue;
       const distance = Math.hypot(player.x - kitty.x, player.z - kitty.z);
       if (distance < nearestDistance) {
         nearestDistance = distance;
@@ -1857,7 +2744,7 @@ export class Room {
       if (nearestDistance > 2.7) this._moveMonsterToward(faceling, nearest.x, nearest.z, 2.05, dt, 0.55);
       // Facelings never lay a hand on you; their silent stare eats sanity.
       for (const player of this.players.values()) {
-        if (!player.alive || player.spawnProtection > 0) continue;
+        if (!player.alive || player.spawnProtection > 0 || this._inManilaRoom(player)) continue;
         const distance = Math.hypot(player.x - faceling.x, player.z - faceling.z);
         if (distance > 6.5) continue;
         if (!hasLineOfSight(this.map.grid, faceling.x, faceling.z, player.x, player.z)) continue;
@@ -1906,7 +2793,7 @@ export class Room {
     let nearest = null;
     let nearestDistance = Infinity;
     for (const player of this.players.values()) {
-      if (!player.alive) continue;
+      if (!player.alive || this._inManilaRoom(player)) continue;
       const dx = smiler.x - player.x;
       const dz = smiler.z - player.z;
       const distance = Math.hypot(dx, dz);

@@ -87,7 +87,7 @@ try {
   await bang.waitForFunction(() => Boolean(window.__backrooms?.game));
   await bang.locator('.level-tab[data-level="7"]').click();
   await bang.waitForFunction(() => window.__backrooms.game.attractLevel === 7);
-  await bang.locator('.dev-toggle').click();
+  await bang.locator('.dev-dock-head .dev-toggle').click();
   await bang.waitForFunction(() => window.__backrooms.state.devMode === true);
   await bang.locator('#dev-start-btn').click();
   await bang.waitForFunction(() => {

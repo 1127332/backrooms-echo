@@ -584,6 +584,13 @@ export class AudioEngine {
       for (let i = 0; i < 3; i += 1) {
         this._tone({ freq: 1480 + i * 120, endFreq: 1200, type: 'sine', duration: 0.2, gain: 0.02 * gain, delay: 0.36 + i * 0.1, attack: 0.004 });
       }
+    } else if (type === 'window') {
+      // Dry wooden slats rattling in an empty room, with a breath behind them.
+      for (let i = 0; i < 4; i += 1) {
+        this._noiseBurst({ duration: 0.09, gain: 0.05 * gain, type: 'bandpass', freq: 1200 + i * 80, endFreq: 760, q: 3.4, delay: i * 0.16, attack: 0.01 });
+        this._tone({ freq: 260 - i * 12, endFreq: 180, type: 'triangle', duration: 0.14, gain: 0.025 * gain, delay: i * 0.16 + 0.02, attack: 0.01 });
+      }
+      this._noiseBurst({ duration: 1.1, gain: 0.035 * gain, type: 'lowpass', freq: 620, endFreq: 280, q: 3, delay: 0.2, attack: 0.3 });
     } else if (type === 'smiler') {
       this.smilerWake(gain * 0.8);
     } else {

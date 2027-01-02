@@ -194,6 +194,16 @@ async function drivePuzzle(page, puzzle) {
   } else if (puzzle.type === 'mastermind') {
     for (const color of puzzle.secret) await page.locator(`#puzzle-body .mm-color[data-color="${color}"]`).click();
     await page.locator('#puzzle-submit').click();
+  } else if (puzzle.type === 'balance') {
+    for (const key of puzzle.sequence) {
+      await page.locator(`#puzzle-body .balance-key[data-key="${key}"]`).click();
+      await page.waitForTimeout(80);
+    }
+  } else if (puzzle.type === 'colorcopy') {
+    for (const color of puzzle.sequence) {
+      await page.locator(`#puzzle-body .colorcopy-key[data-color="${color}"]`).click();
+      await page.waitForTimeout(80);
+    }
   } else {
     throw new Error(`Unsupported puzzle: ${puzzle.type}`);
   }
@@ -457,12 +467,25 @@ try {
   );
   console.log('jump replicated to guest, peak observed:', remoteJumpPeak.toFixed(2));
 
-  // Shared objective progress: host solves the lights-out puzzle in the real
-  // overlay; the guest sees the completion and unlocked door without touching it.
-  await interactTask(hostPage, hostId);
-  await hostPage.waitForFunction(() => window.__backrooms.game.objectives.tasks.done === 1);
+  // Shared objective progress: pre-complete the ladder prerequisite through the
+  // authoritative room, then host solves the Level 0 balance beam in the real
+  // overlay; the guest sees completion and unlocked door without touching it.
+  room.objectives.ladderParts = room.objectives.needLadderParts;
+  const ladderTask = room.tasks.find((entry) => entry.type === 'ladder');
+  ladderTask.done = true;
+  ladderTask.doneBy = hostId;
+  room.objectives.hasKeycard = true;
+  room.objectives.tasks = room._taskSummary();
+  room._sendSnapshots();
+  await hostPage.waitForFunction(() => {
+    const game = window.__backrooms.game;
+    return game.objectives.tasks.done === 1 && game.tasks.find((task) => task.type === 'pitfalls')?.locked === false;
+  });
   await guestPage.waitForFunction(() => window.__backrooms.game.objectives.tasks.done === 1);
-  console.log('host puzzle solved and synced to guest');
+  await interactTask(hostPage, hostId);
+  await hostPage.waitForFunction(() => window.__backrooms.game.objectives.tasks.done === 2);
+  await guestPage.waitForFunction(() => window.__backrooms.game.objectives.tasks.done === 2);
+  console.log('host balance puzzle solved and synced to guest');
   await Promise.all([
     hostPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true && window.__backrooms.game.door.open === true),
     guestPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true && window.__backrooms.game.door.open === true),
@@ -485,7 +508,7 @@ try {
   await shot(hostPage, 'game-coop-warehouse');
   console.log('both clients advanced to warehouse');
 
-  // Host is killed by a Hound; guest keeps playing and can carry the run.
+  // Host is killed by the Level 1 Skin-Stealer; guest keeps playing and can carry the run.
   await hostPage.bringToFront();
   // v1.21 regression: the host's roster can be one snapshot stale/empty at the
   // exact moment of death. Keep clearing it so handleSelfDeath must trust the
@@ -497,31 +520,9 @@ try {
     }, 5);
   });
   const hostPlayer = room.players.get(hostId);
-  const hound = room.monsters.find((monster) => monster.type === 'hound');
-  const size = room.map.size;
-  const cx = Math.floor(hound.homeX / 4 + size / 2);
-  const cz = Math.floor(hound.homeZ / 4 + size / 2);
-  const centerX = (cx + 0.5 - size / 2) * 4;
-  const centerZ = (cz + 0.5 - size / 2) * 4;
-  hound.x = centerX;
-  hound.z = centerZ;
-  hound.mode = 'patrol';
-  hound.path = [];
   hostPlayer.spawnProtection = 0;
   hostPlayer.hp = 1;
-  hostPlayer.x = centerX + 0.85;
-  hostPlayer.z = centerZ;
-  await hostPage.evaluate(
-    ({ x, z }) => {
-      const app = window.__backrooms;
-      app.game.local.x = x;
-      app.game.local.z = z;
-      app.game.local.yaw = -Math.PI / 2;
-      app.game.local.pitch = 0;
-      app.game.forceState();
-    },
-    { x: centerX + 0.85, z: centerZ },
-  );
+  room._damagePlayer(hostPlayer, 60, 0, 'skinstealer');
   await hostPage.waitForFunction(
     (guestId) => {
       const app = window.__backrooms;
@@ -627,11 +628,40 @@ try {
   );
   console.log('host fell; guest still in the run');
 
-  // Guest completes warehouse objectives and pulls the fallen host into Level 2.
+  // Guest completes Habitable Zone objectives and pulls the fallen host into
+  // The Hub, then the server-side prerequisite for this multiplayer regression
+  // is completed so the party can continue to Level 2.
   const guestPlayer = room.players.get(guestId);
   guestPlayer.spawnProtection = 9999;
   room.players.get(hostId).spawnProtection = 9999;
+  room.objectives.elevatorKeys = room.objectives.needElevatorKeys;
+  room._sendSnapshots();
+  await guestPage.waitForFunction(() => {
+    const game = window.__backrooms.game;
+    return game.objectives.elevatorKeys === 4 && game.tasks.find((task) => task.type === 'elevator')?.locked === false;
+  });
   await interactTask(guestPage, guestId);
+  // v1.53 — Level 1 now also has a direct key-turn task behind the white key
+  // room door; complete it server-side before waiting for elevator power.
+  const keyturnTask = room.tasks.find((task) => task.type === 'keyturn' && !task.done);
+  if (keyturnTask) {
+    room._completeTask(guestPlayer, keyturnTask);
+    room._checkPower(true);
+    room._sendSnapshots();
+  }
+  await guestPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true);
+  await enterExit(guestPage, guestId, 22);
+  await Promise.all([
+    hostPage.waitForFunction(() => window.__backrooms.game.level === 22),
+    guestPage.waitForFunction(() => window.__backrooms.game.level === 22),
+  ]);
+  for (const task of room.tasks) {
+    task.done = true;
+    task.doneBy = guestId;
+  }
+  room.objectives.tasks = room._taskSummary();
+  room._checkPower(true);
+  room._sendSnapshots();
   await guestPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true);
   await enterExit(guestPage, guestId, 2);
   await Promise.all([

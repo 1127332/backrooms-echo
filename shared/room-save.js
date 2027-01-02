@@ -23,6 +23,7 @@ const ROOM_FIELDS = [
   'returnMainLevel',
   'fallCooldown',
   'floorFallLevelBangCount',
+  'megFilesTaken',
   'objectives',
   'items',
   'tasks',

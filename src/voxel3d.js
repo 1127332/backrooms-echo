@@ -3,10 +3,15 @@
 // and 3D characters. The Canvas 2D software renderer in game.js stays available
 // as a fallback when WebGL is unavailable (or ?renderer=canvas is requested).
 import * as THREE from 'three';
-import { CELL, TASK_INFO } from '../shared/config.js';
+import { CELL, PLAYER, TASK_INFO, WALL_HEIGHT } from '../shared/config.js';
+import { cellToWorld, worldToCell } from '../shared/mapgen.js';
+import { portalCenter } from '../shared/portal-geometry.js';
 import { getThemeTextures, getSpriteTexture } from './textures.js';
 
 const TAU = Math.PI * 2;
+// v1.47 — hinged door leaf timing / max swing angle.
+const SIDE_DOOR_SWING_SECONDS = 0.55;
+const SIDE_DOOR_MAX_ANGLE = Math.PI * 0.56;
 const PROFILES = {
   low: { dpr: 0.72, shadows: false, lights: 3, shadowSize: 512 },
   medium: { dpr: 1, shadows: true, lights: 6, shadowSize: 1024 },
@@ -101,6 +106,20 @@ const LOOKS = {
     wallHeight: 3,
     exposure: 1.06,
     fov: 76,
+  },
+  lightsout: {
+    fog: 0x030405,
+    fogDensity: 0.055,
+    hemiSky: 0x39434a,
+    hemiGround: 0x050607,
+    hemiIntensity: 0.22,
+    lightColor: 0x8a9aa5,
+    lightIntensity: 2,
+    flashIntensity: 30,
+    wallHeight: 3,
+    exposure: 1.05,
+    fov: 76,
+    litMod: 1000,
   },
   carnival: {
     fog: 0xc58fa7,
@@ -246,6 +265,76 @@ const LOOKS = {
     fov: 76,
     litMod: 3,
   },
+  blinds: {
+    fog: 0x8c7a5a,
+    fogDensity: 0.014,
+    hemiSky: 0xffe3b0,
+    hemiGround: 0x3a3024,
+    hemiIntensity: 1.35,
+    lightColor: 0xffe2b0,
+    lightIntensity: 28,
+    flashIntensity: 40,
+    wallHeight: 3,
+    exposure: 1.04,
+    fov: 77,
+    litMod: 3,
+  },
+  manila: {
+    fog: 0x75603a,
+    fogDensity: 0.012,
+    hemiSky: 0xffe5ae,
+    hemiGround: 0x473522,
+    hemiIntensity: 1.5,
+    lightColor: 0xffd18a,
+    lightIntensity: 30,
+    flashIntensity: 40,
+    wallHeight: 3,
+    exposure: 1.06,
+    fov: 76,
+    litMod: 3,
+  },
+  portal: {
+    fog: 0x241d3f,
+    fogDensity: 0.013,
+    hemiSky: 0xc3b2ff,
+    hemiGround: 0x1b1730,
+    hemiIntensity: 1.15,
+    lightColor: 0xb8a2ff,
+    lightIntensity: 27,
+    flashIntensity: 44,
+    wallHeight: 3,
+    exposure: 1.02,
+    fov: 77,
+    litMod: 4,
+  },
+  hotel188: {
+    fog: 0xac9674,
+    fogDensity: 0.0085,
+    hemiSky: 0xfff0d5,
+    hemiGround: 0x5c4630,
+    hemiIntensity: 1.75,
+    lightColor: 0xffdfaa,
+    lightIntensity: 34,
+    flashIntensity: 28,
+    wallHeight: 3,
+    exposure: 1.12,
+    fov: 76,
+    litMod: 3,
+  },
+  cheat363: {
+    fog: 0xe3dfd6,
+    fogDensity: 0.007,
+    hemiSky: 0xffffff,
+    hemiGround: 0xa8a49b,
+    hemiIntensity: 1.95,
+    lightColor: 0xfffaf0,
+    lightIntensity: 28,
+    flashIntensity: 20,
+    wallHeight: 3,
+    exposure: 1.08,
+    fov: 76,
+    litMod: 3,
+  },
   cathedral: {
     fog: 0x2c1854,
     fogDensity: 0.0096,
@@ -337,7 +426,14 @@ const PROP_BUILDERS = {
   gift: buildGiftModel,
   cakeTable: buildCakeTableModel,
   desk: buildDeskModel,
+  officeChair: buildOfficeChairModel,
+  waterCooler: buildWaterCoolerModel,
+  bookStack: buildBookStackModel,
   parkedCar: buildParkedCarModel,
+  carRed: buildCarRedModel,
+  carBlue: buildCarBlueModel,
+  carGreen: buildCarGreenModel,
+  carYellow: buildCarYellowModel,
   trafficCone: buildTrafficConeModel,
   tireStack: buildTireStackModel,
   barrier: buildBarrierModel,
@@ -368,6 +464,20 @@ const PROP_BUILDERS = {
   toyBlocks: buildToyBlocksModel,
   mirrorStand: buildMirrorStandModel,
   circusHoop: buildCircusHoopModel,
+  portalGrid: buildPortalGridModel,
+  portalPlane: buildPortalPlaneModel,
+  bed: buildHotelBedModel,
+  wardrobe: buildHotelWardrobeModel,
+  bedsideLamp: buildBedsideLampModel,
+  armchair: buildHotelArmchairModel,
+  sofa: buildHotelSofaModel,
+  hotelBar: buildHotelBarModel,
+  boilerPipe: buildBoilerPipeModel,
+  boilerTank: buildBoilerTankModel,
+  valveWheel: buildValveWheelModel,
+  gauge: buildGaugeModel,
+  exitLamp: buildExitLampModel,
+  steamVent: buildSteamVentModel,
 };
 
 // Level ! replaces the pursuers with ONE picture of the whole pack. It is
@@ -405,6 +515,47 @@ function getHordeSpriteTexture() {
   hordeSpriteTexture.generateMipmaps = false;
   return hordeSpriteTexture;
 }
+
+// v1.22: low-sanity phantom billboards. They reuse the original pixel-art
+// sprites, rendered as flickering translucent sprites that only this client
+// can see (the room simulation never knows they exist).
+const phantomTextureCache = new Map();
+function getPhantomSpriteTexture(type) {
+  if (phantomTextureCache.has(type)) return phantomTextureCache.get(type);
+  const sprite = getSpriteTexture(type);
+  const canvas = document.createElement('canvas');
+  canvas.width = sprite.w;
+  canvas.height = sprite.h;
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(sprite.w, sprite.h);
+  for (let i = 0; i < sprite.data.length; i += 1) {
+    const index = sprite.data[i];
+    if (!index) continue;
+    const color = sprite.palette[index];
+    const offset = i * 4;
+    image.data[offset] = color & 255;
+    image.data[offset + 1] = (color >>> 8) & 255;
+    image.data[offset + 2] = (color >>> 16) & 255;
+    image.data[offset + 3] = (color >>> 24) & 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.generateMipmaps = false;
+  phantomTextureCache.set(type, texture);
+  return texture;
+}
+
+const PHANTOM_HEIGHTS = {
+  kitty: 1.1,
+  deathmoth: 1.9,
+  clump: 1.95,
+  window: 2.95,
+  watcher: 2.4,
+  party_host: 3.0,
+};
 
 function buildHordeBillboardModel() {
   const g = new THREE.Group();
@@ -711,6 +862,14 @@ export class VoxelDreamRenderer {
     this.look = LOOKS.lobby;
     this.itemGroups = new Map();
     this.monsterGroups = new Map();
+    this.portalGroups = new Map();
+    this.phantomSprites = new Map();
+    this.debugCollisions = false;
+    this.debugGroup = null;
+    this.debugMaterials = new Map();
+    this.debugLabelMaterials = new Map();
+    this.debugLastBuiltAt = 0;
+    this.debugCellKey = '';
     this.playerGroups = new Map();
     this.taskGroups = new Map();
     this.hordeGroup = null;
@@ -1011,6 +1170,14 @@ export class VoxelDreamRenderer {
       }
       map.clear();
     }
+    for (const group of this.portalGroups.values()) {
+      group.parent?.remove(group);
+      group.traverse((obj) => {
+        obj.geometry?.dispose();
+        if (obj.material && obj.material !== obj.userData?.sharedMaterial) obj.material.dispose?.();
+      });
+    }
+    this.portalGroups.clear();
     for (const sprite of this.particlePool) sprite.visible = false;
     if (this.hordeGroup) {
       this.hordeGroup.parent?.remove(this.hordeGroup);
@@ -1019,6 +1186,11 @@ export class VoxelDreamRenderer {
       });
       this.hordeGroup = null;
     }
+    for (const sprite of this.phantomSprites.values()) {
+      sprite.parent?.remove(sprite);
+      sprite.material?.dispose();
+    }
+    this.phantomSprites.clear();
     this.doorGroup = null;
   }
 
@@ -1162,7 +1334,10 @@ export class VoxelDreamRenderer {
       if (game.levelInfo?.theme === 'greenhouse') this._addGreenhouseExtras(game, world);
       else this._addCourtyardExtras(game, world);
     }
+    if (game.map?.liminal?.voidRoom) this._addLiminalVoid(game, world);
     this._addDecor(game, world);
+    this._addWhiteRooms(game, world);
+    this._addBoilerRoom(game, world);
     if (game.levelInfo?.theme === 'cathedral') this._addCathedralExtras(game, world);
     this._buildSideDoors(game, world);
     this._buildSlides(game.slides || []);
@@ -1423,6 +1598,123 @@ export class VoxelDreamRenderer {
     }
   }
 
+  // v1.58 — Level 1's white-room annex. The collision grid is authoritative;
+  // this only overlays pale walls/floor/ceiling and leaves the corridor and
+  // hinged door cells open. Furniture comes from the map's normal props.
+  _addWhiteRooms(game, world) {
+    const rooms = game.map?.garage?.whiteRooms;
+    if (!rooms?.length) return;
+    const size = game.map.size;
+    const h = this.wallHeight || 3;
+    const floorMat = new THREE.MeshLambertMaterial({ color: 0xd8d4c8, emissive: 0x24221e });
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0xe9e4d8, emissive: 0x34312b });
+    const ceilMat = new THREE.MeshLambertMaterial({ color: 0xcfcbc0, emissive: 0x24221e });
+    for (const room of rooms) {
+      const left = (room.x0 - size / 2) * CELL;
+      const right = (room.x1 + 1 - size / 2) * CELL;
+      const top = (room.z0 - size / 2) * CELL;
+      const bottom = (room.z1 + 1 - size / 2) * CELL;
+      const cx = (left + right) / 2;
+      const cz = (top + bottom) / 2;
+      const w = right - left;
+      const d = bottom - top;
+      addBox(world, w, 0.035, d, 0, cx, 0.02, cz, floorMat);
+      addBox(world, w, 0.035, d, 0, cx, h - 0.02, cz, ceilMat);
+      const openings = room.openings ?? {};
+      const openAt = (side, cell) => Array.isArray(openings[side]) && openings[side].includes(cell);
+      for (let x = room.x0; x <= room.x1; x += 1) {
+        const px = (x + 0.5 - size / 2) * CELL;
+        if (!openAt('north', x)) addBox(world, CELL, h - 0.1, 0.06, 0, px, h / 2, top + 0.04, wallMat);
+        if (!openAt('south', x)) addBox(world, CELL, h - 0.1, 0.06, 0, px, h / 2, bottom - 0.04, wallMat);
+      }
+      for (let z = room.z0; z <= room.z1; z += 1) {
+        const pz = (z + 0.5 - size / 2) * CELL;
+        if (!openAt('west', z)) addBox(world, 0.06, h - 0.1, CELL, 0, left + 0.04, h / 2, pz, wallMat);
+        if (!openAt('east', z)) addBox(world, 0.06, h - 0.1, CELL, 0, right - 0.04, h / 2, pz, wallMat);
+      }
+    }
+  }
+
+  // v1.60 — P8 boiler room: overlay the hotel188 wallpaper/carpet with a dark
+  // concrete industrial shell. The corridor entrance and the exit-wall cell
+  // stay uncovered; the two offset partition columns are clad as well.
+  _addBoilerRoom(game, world) {
+    const boiler = game.map?.hotel?.boiler;
+    if (!boiler?.dark) return;
+    const size = game.map.size;
+    const h = this.wallHeight || 3;
+    const left = (boiler.x0 - size / 2) * CELL;
+    const right = (boiler.x1 + 1 - size / 2) * CELL;
+    const top = (boiler.z0 - size / 2) * CELL;
+    const bottom = (boiler.z1 + 1 - size / 2) * CELL;
+    const cx = (left + right) / 2;
+    const cz = (top + bottom) / 2;
+    const w = right - left;
+    const d = bottom - top;
+    const floorMat = new THREE.MeshLambertMaterial({ color: 0x292826, emissive: 0x090908 });
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0x393832, emissive: 0x0e0e0b });
+    const ceilMat = new THREE.MeshLambertMaterial({ color: 0x20211f, emissive: 0x070706 });
+    const partitionMat = new THREE.MeshLambertMaterial({ color: 0x34332e, emissive: 0x0c0c0a });
+    addBox(world, w, 0.04, d, 0, cx, 0.025, cz, floorMat);
+    addBox(world, w, 0.04, d, 0, cx, h - 0.025, cz, ceilMat);
+    const exitCell = { x: game.map.exit?.cellX, z: game.map.exit?.cellZ };
+    const exitWallX = game.map.exit?.doorWallX ?? 0;
+    const exitWallZ = game.map.exit?.doorWallZ ?? 0;
+    const openNorth = (x) => x === boiler.entranceX
+      || (exitWallZ === -1 && exitCell.z === boiler.z0 && exitCell.x === x);
+    const openSouth = (x) => exitWallZ === 1 && exitCell.z === boiler.z1 && exitCell.x === x;
+    const openWest = (z) => exitWallX === -1 && exitCell.x === boiler.x0 && exitCell.z === z;
+    const openEast = (z) => exitWallX === 1 && exitCell.x === boiler.x1 && exitCell.z === z;
+    for (let x = boiler.x0; x <= boiler.x1; x += 1) {
+      const px = (x + 0.5 - size / 2) * CELL;
+      if (!openNorth(x)) addBox(world, CELL, h - 0.1, 0.06, 0, px, h / 2, top + 0.04, wallMat);
+      if (!openSouth(x)) addBox(world, CELL, h - 0.1, 0.06, 0, px, h / 2, bottom - 0.04, wallMat);
+    }
+    for (let z = boiler.z0; z <= boiler.z1; z += 1) {
+      const pz = (z + 0.5 - size / 2) * CELL;
+      if (!openWest(z)) addBox(world, 0.06, h - 0.1, CELL, 0, left + 0.04, h / 2, pz, wallMat);
+      if (!openEast(z)) addBox(world, 0.06, h - 0.1, CELL, 0, right - 0.04, h / 2, pz, wallMat);
+    }
+    const bc = Math.round((boiler.x0 + boiler.x1) / 2);
+    for (let z = boiler.z0; z <= boiler.z1 - 1; z += 1) {
+      addBox(world, CELL + 0.03, h - 0.1, CELL + 0.03, 0,
+        (bc - 2 + 0.5 - size / 2) * CELL, h / 2, (z + 0.5 - size / 2) * CELL, partitionMat);
+    }
+    for (let z = boiler.z0 + 1; z <= boiler.z1; z += 1) {
+      addBox(world, CELL + 0.03, h - 0.1, CELL + 0.03, 0,
+        (bc + 2 + 0.5 - size / 2) * CELL, h / 2, (z + 0.5 - size / 2) * CELL, partitionMat);
+    }
+    const lamp = new THREE.PointLight(0x87b39a, 6, 15, 2);
+    lamp.position.set(cx, h - 0.35, cz);
+    world.add(lamp);
+  }
+
+  // v1.28: the dark chamber behind Level 0's double-sided portal. The room is
+  // part of the same authoritative Level 0 grid; only its visual shell is dark.
+  _addLiminalVoid(game, world) {
+    const room = game.map?.liminal?.voidRoom;
+    if (!room) return;
+    const size = game.map.size;
+    const x0 = (room.x0 - size / 2) * CELL;
+    const x1 = (room.x1 + 1 - size / 2) * CELL;
+    const z0 = (room.z0 - size / 2) * CELL;
+    const z1 = (room.z1 + 1 - size / 2) * CELL;
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+    const w = x1 - x0;
+    const d = z1 - z0;
+    const h = this.wallHeight || 3.2;
+    addBox(world, w, 0.05, d, 0x08060e, cx, 0.03, cz, true);
+    addBox(world, w, 0.05, d, 0x08060e, cx, h - 0.03, cz, true);
+    addBox(world, 0.07, h, d, 0x0d0917, x0 + 0.04, h / 2, cz, true);
+    addBox(world, 0.07, h, d, 0x0d0917, x1 - 0.04, h / 2, cz, true);
+    addBox(world, w, h, 0.07, 0x0d0917, cx, h / 2, z0 + 0.04, true);
+    addBox(world, w, h, 0.07, 0x0d0917, cx, h / 2, z1 - 0.04, true);
+    for (const [ox, oz] of [[-2.8, -2.8], [2.8, 2.8]]) {
+      addBox(world, 0.16, h * 0.42, 0.16, 0x6d3fa0, cx + ox, h * 0.25, cz + oz, true);
+    }
+  }
+
   // v1.21 紫晶圣堂 set dressing: ribbed pointed arches down the nave, a giant
   // slowly rotating rose window above the exit, drifting star points and a
   // translucent star-jelly (the creature in the reference image) gliding near
@@ -1584,36 +1876,69 @@ export class VoxelDreamRenderer {
   }
 
   _buildSideDoors(game, world) {
+    // v1.47 — hinged real doors. The frame stays in place and the leaf is
+    // attached to a pivot at its left edge; the pivot rotates from 0° (closed)
+    // to about 100° (open, swinging into the room). Doors are never removed
+    // when opened: the leaf stays visible and can swing back to close.
+    this.sideDoorGroups = new Map();
     for (const door of game.sideDoors ?? []) {
-      if (door.opened) continue;
       const group = new THREE.Group();
       group.name = 'side-door';
       group.userData.doorId = door.id;
-      const frontZ = -door.wallZ * 1.992;
-      group.position.set(door.x, 0, door.z + frontZ);
-      group.rotation.y = door.wallZ > 0 ? Math.PI : 0;
-      const doorMat = new THREE.MeshLambertMaterial({ color: door.marked ? 0x5c1e1a : 0x4d3729 });
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.05, 0.16), doorMat);
-      panel.position.y = 1.55;
-      group.add(panel);
-      const frameMat = new THREE.MeshLambertMaterial({ color: 0xb48a52 });
+      // v1.46: doors can sit in either a z-normal wall (Level ! side rooms)
+      // or an x-normal wall (Terror Hotel guest rooms). panelX/panelZ is the
+      // corridor-facing surface; fall back to the old offset for old saves.
+      const panelX = Number.isFinite(door.panelX)
+        ? door.panelX
+        : door.x - (door.wallX || 0) * 1.992;
+      const panelZ = Number.isFinite(door.panelZ)
+        ? door.panelZ
+        : door.z - (door.wallZ || 0) * 1.992;
+      group.position.set(panelX, 0, panelZ);
+      if ((door.wallZ || 0) !== 0) {
+        group.rotation.y = door.wallZ > 0 ? Math.PI : 0;
+      } else {
+        // local +z (the door front) must face away from the room, toward the
+        // corridor: direction = -wallX on the x axis.
+        group.rotation.y = -door.wallX * Math.PI / 2;
+      }
+      const whiteDoor = door.kind === 'keyRoom' || door.kind === 'whiteRoom';
+      const frameMat = new THREE.MeshLambertMaterial({ color: whiteDoor ? 0xdfd9cb : 0xb48a52 });
       for (const x of [-1.36, 1.36]) addBox(group, 0.22, 3.3, 0.26, frameMat, x, 1.65, 0.03);
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.24, 0.26), frameMat);
       lintel.position.set(0, 3.2, 0.03);
       group.add(lintel);
-      addBox(group, 0.17, 0.28, 0.19, new THREE.MeshBasicMaterial({ color: 0xe9c66b }), 0.86, 1.5, 0.14);
+
+      const leafPivot = new THREE.Group();
+      leafPivot.name = 'door-leaf-pivot';
+      leafPivot.position.set(-1.25, 0, 0.02);
+      group.add(leafPivot);
+      const doorMat = new THREE.MeshLambertMaterial({ color: door.marked ? 0x5c1e1a : whiteDoor ? 0xe7e2d5 : 0x4d3729 });
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.05, 0.16), doorMat);
+      panel.position.set(1.25, 1.55, 0);
+      leafPivot.add(panel);
+      // Raised inset panels make the swing readable even at low resolution.
+      const insetMat = new THREE.MeshLambertMaterial({ color: door.marked ? 0x6d2620 : whiteDoor ? 0xd8d2c4 : 0x5d4432 });
+      for (const y of [0.92, 2.2]) {
+        addBox(leafPivot, 1.72, 0.98, 0.05, insetMat, 1.25, y, 0.095);
+      }
+      addBox(leafPivot, 0.17, 0.28, 0.19, new THREE.MeshBasicMaterial({ color: 0xe9c66b }), 2.11, 1.5, 0.14);
+      // Small brass number plate (the HUD shows the actual room number).
+      addBox(leafPivot, 0.58, 0.22, 0.045, new THREE.MeshBasicMaterial({ color: 0xb8944f }), 1.25, 1.8, 0.105);
       if (door.marked) {
         const xMat = new THREE.MeshBasicMaterial({ color: 0xff3d35, toneMapped: false });
         for (const angle of [-0.68, 0.68]) {
           const stroke = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.1, 0.1), xMat);
-          stroke.position.set(0, 1.72, 0.16);
+          stroke.position.set(1.25, 1.72, 0.18);
           stroke.rotation.z = angle;
-          group.add(stroke);
+          leafPivot.add(stroke);
         }
         const glow = this._glowSprite(0xff3b2e, 3.4, 0.45);
-        glow.position.set(0, 1.72, 0.25);
-        group.add(glow);
+        glow.position.set(1.25, 1.72, 0.27);
+        leafPivot.add(glow);
       }
+      const progress = Number.isFinite(door.progress) ? door.progress : (door.opened ? 1 : 0);
+      leafPivot.rotation.y = progress * SIDE_DOOR_MAX_ANGLE;
       group.traverse((child) => {
         if (child.isMesh) {
           child.castShadow = true;
@@ -1621,6 +1946,23 @@ export class VoxelDreamRenderer {
         }
       });
       world.add(group);
+      this.sideDoorGroups.set(door.id, leafPivot);
+    }
+  }
+
+  _syncSideDoors(game, dt) {
+    if (!this.sideDoorGroups) return;
+    for (const door of game.sideDoors ?? []) {
+      const leaf = this.sideDoorGroups.get(door.id);
+      if (!leaf) continue;
+      const state = door.state ?? (door.opened ? 'open' : 'closed');
+      let current = Number.isFinite(door.progress) ? door.progress : (door.opened ? 1 : 0);
+      if (state === 'opening') current = Math.min(1, current + dt / SIDE_DOOR_SWING_SECONDS);
+      else if (state === 'closing') current = Math.max(0, current - dt / SIDE_DOOR_SWING_SECONDS);
+      else if (state === 'open') current = 1;
+      else current = 0;
+      door.progress = current;
+      leaf.rotation.y = current * SIDE_DOOR_MAX_ANGLE;
     }
   }
 
@@ -1760,6 +2102,10 @@ export class VoxelDreamRenderer {
       kit.glow.material.color.setHex(wanted ? 0x69ffcb : 0xff503c);
       kit.glow.material.opacity = (wanted ? 0.48 : 0.32) + Math.sin(time * 3.4) * 0.06;
       kit.inner.material.color.setHex(wanted ? 0x135a4d : 0x020706);
+    } else if (kit.kind === 'slide') {
+      kit.glow.material.color.setHex(wanted ? 0xffe078 : 0xff503c);
+      kit.glow.material.opacity = (wanted ? 0.5 : 0.32) + Math.sin(time * 3.3) * 0.06;
+      kit.inner.material.color.setHex(wanted ? 0x6a3418 : 0x020706);
     } else {
       kit.glow.material.color.setHex(wanted ? 0x7dffb0 : 0xff503c);
       kit.glow.material.opacity = (wanted ? 0.5 : 0.34) + Math.sin(time * 3.1) * 0.06;
@@ -1820,6 +2166,28 @@ export class VoxelDreamRenderer {
       group.add(sign);
       kit.glow = this._glowSprite(0xff503c, 4.2, 0.32);
       kit.glow.position.set(0, 1.5, 0.25);
+      group.add(kit.glow);
+    } else if (kind === 'slide') {
+      const slideMat = new THREE.MeshLambertMaterial({ color: 0xff9b45, side: THREE.DoubleSide });
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 3.2, 22, 1, true), slideMat);
+      tube.rotation.x = Math.PI / 2;
+      tube.position.set(0, 1.35, -0.18);
+      group.add(tube);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.16, 8, 28), yellow);
+      rim.position.set(0, 1.35, 0.06);
+      group.add(rim);
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (index / 8) * Math.PI * 2;
+        addBox(group, 0.2, 0.12, 0.3, index % 2 ? 0x4fc9d8 : 0xffd45a, Math.cos(angle) * 1.29, 1.35 + Math.sin(angle) * 1.29, 0.2);
+      }
+      kit.inner = new THREE.Mesh(new THREE.CircleGeometry(1.06, 24), new THREE.MeshLambertMaterial({ color: 0x020706 }));
+      kit.inner.position.set(0, 1.35, -0.24);
+      group.add(kit.inner);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.23), new THREE.MeshBasicMaterial({ map: getExitSignTexture(), toneMapped: false }));
+      sign.position.set(0, 2.9, 0.28);
+      group.add(sign);
+      kit.glow = this._glowSprite(0xffc04a, 4.2, 0.34);
+      kit.glow.position.set(0, 1.45, 0.25);
       group.add(kit.glow);
     } else {
       addBox(group, 0.36, 2.98, 0.46, metal, -1.35, 1.49, -0.1);
@@ -1943,6 +2311,42 @@ export class VoxelDreamRenderer {
     }
   }
 
+  _syncPortals(game, time) {
+    if (!this.world) return;
+    const seen = new Set();
+    for (const [index, portal] of (game.map?.portals ?? []).entries()) {
+      seen.add(portal.id);
+      let group = this.portalGroups.get(portal.id);
+      if (!group) {
+        group = buildPortalModel(portal.kind);
+        group.position.set(portal.x, 0, portal.z);
+        group.rotation.y = portal.yaw;
+        group.userData.phase = index * 1.37 + portal.x * 0.04;
+        this.world.add(group);
+        this.portalGroups.set(portal.id, group);
+      }
+      const data = group.userData;
+      const pulse = 0.5 + 0.5 * Math.sin(time * (portal.kind === 'loop' ? 7.5 : 2.8) + data.phase);
+      if (data.surface) {
+        data.surface.material.opacity = 0.68 + pulse * 0.24;
+        data.surface.scale.x = 1 + Math.sin(time * 2.2 + data.phase) * 0.018;
+        if (portal.kind === 'loop' || portal.kind === 'mirror') {
+          data.surface.position.x = Math.sin(time * 17 + data.phase) * 0.025;
+        }
+      }
+      if (data.glowSprite) data.glowSprite.material.opacity = 0.24 + pulse * 0.18;
+    }
+    for (const [id, group] of [...this.portalGroups]) {
+      if (seen.has(id)) continue;
+      group.parent?.remove(group);
+      group.traverse((obj) => {
+        obj.geometry?.dispose();
+        obj.material?.dispose?.();
+      });
+      this.portalGroups.delete(id);
+    }
+  }
+
   _syncMonsters(game, time) {
     if (!this.world) return;
     const seen = new Set();
@@ -1977,13 +2381,19 @@ export class VoxelDreamRenderer {
       }
       group.visible = true;
       const target = monster.target;
-      const chasing = monster.mode === 'chase';
+      const mode = monster.mode ?? 'patrol';
+      const chasing = mode === 'chase';
       group.position.set(target.x, target.y ?? 0, target.z);
       // Monsters are the uncanny things in the dream: let them face the camera
       // directly (a 2D-billboard-style stare in full 3D), so their eyes and
       // grins are never accidentally shown from the back.
-      group.rotation.y = Math.atan2(game.view.x - target.x, game.view.z - target.z);
-      animateMonster(group, monster.type, time, monster.phase, chasing, monster.lit || monster.stunned);
+      // v1.22 · LEVEL 188 windows are fixed to the wall and keep the yaw
+      // chosen by mapgen so they face into their room.
+      group.rotation.y =
+        monster.type === 'window'
+          ? target.yaw ?? 0
+          : Math.atan2(game.view.x - target.x, game.view.z - target.z);
+      animateMonster(group, monster.type, time, monster.phase, chasing, monster.lit || monster.stunned, mode);
     }
     for (const [id, group] of [...this.monsterGroups]) {
       if (seen.has(id)) continue;
@@ -2015,6 +2425,47 @@ export class VoxelDreamRenderer {
       this.hordeGroup.parent?.remove(this.hordeGroup);
       this.hordeGroup.traverse((o) => o.geometry?.dispose());
       this.hordeGroup = null;
+    }
+  }
+
+  _syncPhantoms(game, time) {
+    if (!this.world) return;
+    const phantoms = game.phantoms;
+    const seen = new Set();
+    if (phantoms?.size) {
+      for (const [id, phantom] of phantoms) {
+        seen.add(id);
+        let sprite = this.phantomSprites.get(id);
+        if (!sprite) {
+          const texture = getPhantomSpriteTexture(phantom.type);
+          const material = new THREE.SpriteMaterial({
+            map: texture,
+            transparent: true,
+            opacity: 0.55,
+            depthWrite: false,
+            color: 0xd9c9ff,
+            toneMapped: false,
+          });
+          sprite = new THREE.Sprite(material);
+          this.world.add(sprite);
+          this.phantomSprites.set(id, sprite);
+        }
+        const height = PHANTOM_HEIGHTS[phantom.type] ?? 2.25;
+        const texture = sprite.material.map;
+        const width = height * (texture.image.width / texture.image.height);
+        const fade = Math.min(1, phantom.life * 3.2);
+        const flicker = Math.sin(time * 21 + phantom.phase);
+        sprite.scale.set(width, height, 1);
+        sprite.position.set(phantom.x, height * 0.5 + Math.sin(time * 4.2 + phantom.phase) * 0.07, phantom.z);
+        sprite.material.opacity = (game.self.sanity <= 0.01 ? 0.74 : 0.52) * fade * (0.58 + 0.42 * Math.abs(flicker));
+        sprite.visible = flicker > -0.86;
+      }
+    }
+    for (const [id, sprite] of [...this.phantomSprites]) {
+      if (seen.has(id)) continue;
+      sprite.parent?.remove(sprite);
+      sprite.material?.dispose();
+      this.phantomSprites.delete(id);
     }
   }
 
@@ -2053,6 +2504,211 @@ export class VoxelDreamRenderer {
       group.traverse((o) => o.geometry?.dispose());
       this.playerGroups.delete(id);
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // v1.26 developer collision visualisation
+  // ---------------------------------------------------------------------------
+  setDebugCollisions(enabled) {
+    this.debugCollisions = Boolean(enabled);
+    if (this.debugGroup) this.debugGroup.visible = this.debugCollisions;
+    if (this.debugCollisions) this.debugLastBuiltAt = 0;
+  }
+
+  _debugMaterial(color, opacity = 0.82) {
+    const key = `${color}:${opacity}`;
+    if (!this.debugMaterials.has(key)) {
+      this.debugMaterials.set(key, new THREE.LineBasicMaterial({
+        color,
+        transparent: true,
+        opacity,
+        depthTest: false,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      }));
+    }
+    return this.debugMaterials.get(key);
+  }
+
+  _debugLabelMaterial(text, color) {
+    const key = `${color}:${text}`;
+    if (this.debugLabelMaterials.has(key)) return this.debugLabelMaterials.get(key);
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 512, 128);
+    ctx.fillStyle = 'rgba(5, 10, 12, 0.82)';
+    ctx.fillRect(4, 22, 504, 84);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 22, 504, 84);
+    ctx.font = 'bold 42px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(String(text).slice(0, 22), 256, 66, 476);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    });
+    this.debugLabelMaterials.set(key, material);
+    return material;
+  }
+
+  _clearDebugGroup() {
+    if (!this.debugGroup) return;
+    for (const child of [...this.debugGroup.children]) {
+      this.debugGroup.remove(child);
+      child.geometry?.dispose?.();
+    }
+  }
+
+  _syncDebugCollisions(game, time) {
+    if (!this.world || !game.map) return;
+    if (!this.debugGroup) {
+      this.debugGroup = new THREE.Group();
+      this.debugGroup.name = 'debug-collision-boxes';
+      this.debugGroup.renderOrder = 1000;
+      this.scene.add(this.debugGroup);
+    }
+    if (!this.debugCollisions) {
+      this.debugGroup.visible = false;
+      return;
+    }
+    const now = performance.now();
+    const map = game.map;
+    const pcell = worldToCell(game.local.x, game.local.z, map.size);
+    const cellKey = `${game.level}:${map.seed}:${pcell.x}:${pcell.z}`;
+    if (this.debugGroup.visible && cellKey === this.debugCellKey && now - this.debugLastBuiltAt < 260) return;
+    this.debugLastBuiltAt = now;
+    this.debugCellKey = cellKey;
+    this.debugGroup.visible = true;
+    this._clearDebugGroup();
+
+    const wallLines = [];
+    const portalLines = [];
+    const selfLines = [];
+    const remoteLines = [];
+    const monsterLines = [];
+    const obstacleLines = [];
+    const labels = [];
+    const pushEdge = (arr, ax, ay, az, bx, by, bz) => {
+      arr.push(ax, ay, az, bx, by, bz);
+    };
+    const pushBox = (arr, cx, cy, cz, w, h, d) => {
+      const x0 = cx - w / 2;
+      const x1 = cx + w / 2;
+      const y0 = cy - h / 2;
+      const y1 = cy + h / 2;
+      const z0 = cz - d / 2;
+      const z1 = cz + d / 2;
+      const corners = [
+        [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1],
+        [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1],
+      ];
+      for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) {
+        pushEdge(arr, ...corners[a], ...corners[b]);
+      }
+    };
+    const pushCylinder = (arr, cx, cz, radius, height, baseY = 0.04, segments = 20) => {
+      const top = baseY + height;
+      for (let i = 0; i < segments; i += 1) {
+        const a0 = (i / segments) * TAU;
+        const a1 = ((i + 1) / segments) * TAU;
+        const x0 = cx + Math.cos(a0) * radius;
+        const z0 = cz + Math.sin(a0) * radius;
+        const x1 = cx + Math.cos(a1) * radius;
+        const z1 = cz + Math.sin(a1) * radius;
+        pushEdge(arr, x0, baseY, z0, x1, baseY, z1);
+        pushEdge(arr, x0, top, z0, x1, top, z1);
+        if (i % 4 === 0) pushEdge(arr, x0, baseY, z0, x0, top, z0);
+      }
+    };
+    const addLabel = (text, color, x, y, z) => {
+      const sprite = new THREE.Sprite(this._debugLabelMaterial(text, color));
+      sprite.name = `debug-label:${text}`;
+      sprite.position.set(x, y, z);
+      sprite.scale.set(2.5, 0.625, 1);
+      sprite.renderOrder = 1001;
+      labels.push(sprite);
+    };
+
+    // Nearby solid wall cells.
+    const wallHeight = this.wallHeight || WALL_HEIGHT;
+    const range = 8;
+    for (let cz = Math.max(0, pcell.z - range); cz <= Math.min(map.size - 1, pcell.z + range); cz += 1) {
+      for (let cx = Math.max(0, pcell.x - range); cx <= Math.min(map.size - 1, pcell.x + range); cx += 1) {
+        if (map.grid[cz]?.[cx] === 0) continue;
+        const pos = cellToWorld(cx, cz, map.size);
+        pushBox(wallLines, pos.x, wallHeight / 2, pos.z, CELL, wallHeight, CELL);
+      }
+    }
+    for (const obstacle of game.escapeObstacles ?? []) {
+      pushBox(obstacleLines, obstacle.x, 0.95, obstacle.z, obstacle.w, 1.9, obstacle.d);
+    }
+    for (const portal of map.portals ?? []) {
+      const center = portalCenter(portal);
+      if (portal.trigger) {
+        pushBox(
+          portalLines,
+          center.x,
+          1.14,
+          center.z,
+          portal.trigger.x1 - portal.trigger.x0,
+          2.2,
+          portal.trigger.z1 - portal.trigger.z0,
+        );
+      } else {
+        pushCylinder(portalLines, center.x, center.z, portal.radius, 2.2);
+      }
+      addLabel(portal.id, '#ffd24a', center.x, 2.45, center.z);
+    }
+    pushCylinder(selfLines, game.local.x, game.local.z, PLAYER.RADIUS, 1.8);
+    addLabel('YOU', '#7dff98', game.local.x, 2.1, game.local.z);
+    for (const remote of game.remoteMeshes?.values?.() ?? []) {
+      if (!remote.target?.alive) continue;
+      pushCylinder(remoteLines, remote.target.x, remote.target.z, PLAYER.RADIUS, 1.8);
+      addLabel(remote.target.name || 'PLAYER', '#b4ff7e', remote.target.x, 2.1, remote.target.z);
+    }
+    const monsterRadius = {
+      clump: 0.95, party_host: 0.72, bacteria: 0.62, hound: 0.5, window: 0.38,
+      kitty: 0.28, deathmoth: 0.55, wretch: 0.62, scratcher: 0.55, spider: 1.05,
+    };
+    for (const monster of game.monsterMeshes?.values?.() ?? []) {
+      if (!monster.target || monster.hidden) continue;
+      const radius = monsterRadius[monster.type] ?? 0.55;
+      const height = monster.type === 'window' ? 2.4 : monster.type === 'kitty' ? 0.8 : 1.9;
+      pushCylinder(monsterLines, monster.target.x, monster.target.z, radius, height);
+      addLabel(String(monster.type), '#ff6957', monster.target.x, height + 0.35, monster.target.z);
+    }
+
+    const addLines = (coords, color, opacity = 0.82) => {
+      if (!coords.length) return;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
+      const lines = new THREE.LineSegments(geometry, this._debugMaterial(color, opacity));
+      lines.frustumCulled = false;
+      lines.renderOrder = 1000;
+      this.debugGroup.add(lines);
+    };
+    addLines(wallLines, 0x48d7ff, 0.46);
+    addLines(obstacleLines, 0xffab4d, 0.9);
+    addLines(portalLines, 0xffd24a, 0.95);
+    addLines(selfLines, 0x7dff98, 0.95);
+    addLines(remoteLines, 0xb4ff7e, 0.95);
+    addLines(monsterLines, 0xff6957, 0.95);
+    for (const sprite of labels) this.debugGroup.add(sprite);
+    void time;
   }
 
   _syncParticles(game, time) {
@@ -2181,6 +2837,8 @@ export class VoxelDreamRenderer {
     }
     const v = game.view;
     const time = game.time;
+    const dt = Math.min(0.1, Math.max(0, time - (this._sideDoorLastTime ?? time)));
+    this._sideDoorLastTime = time;
     this.camera.position.set(v.x, v.eye, v.z);
     this.camera.rotation.set(
       (v.pitch || 0) + Math.sin(time * 1.3) * 0.002 * (v.fear || 0),
@@ -2207,11 +2865,16 @@ export class VoxelDreamRenderer {
     this._updateArm(game, time);
     this._updateSky(time);
     this._syncDoor(game, time);
+    this._syncSideDoors(game, dt);
     this._syncItems(game, time);
     this._syncTasks(game, time);
+    // v1.24: portal/seam gates are intentionally invisible (no models, no
+    // glow, no portal surface) so crossings read as ordinary corners.
     this._syncMonsters(game, time);
+    this._syncPhantoms(game, time);
     this._syncPlayers(game, time);
     this._syncParticles(game, time);
+    this._syncDebugCollisions(game, time);
     this._animateCathedral(time);
 
     this.renderer.render(this.scene, this.camera);
@@ -2266,6 +2929,51 @@ function buildHaybaleModel() {
   addBox(g, 0.06, 0.79, 1.09, 0x7e6127, -0.35, 0.39, 0);
   addBox(g, 0.06, 0.79, 1.09, 0x7e6127, 0.35, 0.39, 0);
   return finishModel(g, 0.8);
+}
+
+function buildPortalGridModel() {
+  const g = new THREE.Group();
+  addBox(g, 4.08, 2.92, 0.12, 0x17110c, 0, 1.46, 0);
+  addBox(g, 4.16, 0.16, 0.26, 0x9c7038, 0, 2.84, 0.08);
+  addBox(g, 4.16, 0.16, 0.26, 0x6f4b26, 0, 0.1, 0.08);
+  addBox(g, 0.16, 2.9, 0.26, 0x9c7038, -2.0, 1.46, 0.08);
+  addBox(g, 0.16, 2.9, 0.26, 0x6f4b26, 2.0, 1.46, 0.08);
+  const cols = 4;
+  const rows = 3;
+  const paneW = 3.64 / cols;
+  const paneH = 2.52 / rows;
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const x = -1.82 + (col + 0.5) * paneW;
+      const y = 0.22 + (row + 0.5) * paneH;
+      const wrong = col === 2 && row === 1;
+      const color = wrong ? 0xa92b43 : (col + row) % 2 ? 0x183d4c : 0x111e2a;
+      addBox(g, paneW - 0.12, paneH - 0.12, 0.055, color, x, y, 0.09, true);
+      if (!wrong) {
+        addBox(g, 0.18, 0.32, 0.03, 0x8ee0e2, x - 0.12, y + 0.12, 0.125, true);
+        addBox(g, 0.34, 0.07, 0.03, 0xe3c06b, x + 0.1, y - 0.2, 0.125, true);
+      } else {
+        addBox(g, 0.08, 0.62, 0.03, 0xf1b3bb, x, y, 0.125, true);
+        addBox(g, 0.46, 0.08, 0.03, 0xf1b3bb, x, y, 0.125, true);
+      }
+    }
+  }
+  return finishModel(g, 2.95);
+}
+
+function buildPortalPlaneModel() {
+  const g = new THREE.Group();
+  addBox(g, 1.62, 2.42, 0.13, 0x2b2435, 0, 1.22, 0);
+  addBox(g, 1.86, 0.15, 0.25, 0xc4bed1, 0, 2.38, 0.06);
+  addBox(g, 1.86, 0.15, 0.25, 0x696274, 0, 0.08, 0.06);
+  addBox(g, 0.14, 2.36, 0.25, 0xc4bed1, -0.86, 1.22, 0.06);
+  addBox(g, 0.14, 2.36, 0.25, 0x696274, 0.86, 1.22, 0.06);
+  addBox(g, 1.38, 2.12, 0.06, 0x2b1248, 0, 1.22, 0.1, true);
+  for (let i = 0; i < 5; i += 1) {
+    addBox(g, 1.28 - i * 0.11, 0.07, 0.035, i % 2 ? 0x76b7d0 : 0x7b4cb6, 0, 0.36 + i * 0.43, 0.145, true);
+  }
+  addBox(g, 0.16, 1.82, 0.04, 0xb5eef0, 0, 1.22, 0.15, true);
+  return finishModel(g, 2.45);
 }
 
 function buildCrateModel() {
@@ -2420,11 +3128,14 @@ function buildGeneratorModel() {
 // v1.12 identity props: a car park, a greenhouse, an airport gate, a cinema
 // foyer and a hospital ward each get their own silhouettes, not warehouse crates.
 function buildParkedCarModel() {
+  return buildColoredCarModel(0x527c86, 0x36545c);
+}
+
+function buildColoredCarModel(bodyColor, lowerColor) {
   const g = new THREE.Group();
-  const paint = getMat(0x527c86);
-  addBox(g, 2.16, 0.5, 0.96, 0x527c86, 0, 0.58, 0);
-  addBox(g, 2.0, 0.12, 0.9, 0x36545c, 0, 0.3, 0);
-  addBox(g, 1.18, 0.49, 0.86, 0x5b8790, -0.1, 1.02, 0);
+  addBox(g, 2.16, 0.5, 0.96, bodyColor, 0, 0.58, 0);
+  addBox(g, 2.0, 0.12, 0.9, lowerColor, 0, 0.3, 0);
+  addBox(g, 1.18, 0.49, 0.86, bodyColor, -0.1, 1.02, 0);
   addBox(g, 1.1, 0.35, 0.84, 0x17262e, -0.1, 1.04, 0);
   addBox(g, 0.05, 0.3, 0.7, 0x273b43, 1.06, 1.04, 0);
   addBox(g, 0.05, 0.3, 0.7, 0x273b43, -1.27, 1.03, 0);
@@ -2444,6 +3155,11 @@ function buildParkedCarModel() {
   addBox(g, 0.3, 0.035, 0.12, 0xe5c15c, -0.1, 1.28, 0);
   return finishModel(g, 1.4);
 }
+
+function buildCarRedModel() { return buildColoredCarModel(0xb84b3e, 0x6e2b24); }
+function buildCarBlueModel() { return buildColoredCarModel(0x3f7fae, 0x244b6e); }
+function buildCarGreenModel() { return buildColoredCarModel(0x47875a, 0x285238); }
+function buildCarYellowModel() { return buildColoredCarModel(0xcfa947, 0x80652a); }
 
 function buildTrafficConeModel() {
   const g = new THREE.Group();
@@ -2562,6 +3278,163 @@ function buildGateSeatsModel() {
     if (i < 3) addBox(g, 0.045, 0.065, 0.43, 0x9dacaa, x + 0.25, 0.7, 0.02);
   }
   return finishModel(g, 1.18);
+}
+
+// v1.46 — real furniture for the Terror Hotel guest rooms. The old hotel
+// corridor only had wall-texture doors; these models give every enterable
+// room an actual bed, wardrobe, bedside lamp and armchair.
+function buildHotelBedModel() {
+  const g = new THREE.Group();
+  addBox(g, 2.08, 0.16, 1.42, 0x2b1b12, 0, 0.24, 0);
+  addBox(g, 0.14, 0.92, 1.42, 0x3d2718, -1.0, 0.64, 0);
+  addBox(g, 0.1, 0.42, 1.4, 0x2b1b12, 1.0, 0.44, 0);
+  addBox(g, 1.92, 0.26, 1.3, 0xd8cdb7, 0, 0.46, 0);
+  addBox(g, 1.86, 0.08, 1.25, 0xf0eadb, 0, 0.62, 0);
+  addBox(g, 0.62, 0.14, 0.9, 0xf4efe3, -0.62, 0.72, 0);
+  addBox(g, 1.18, 0.12, 1.26, 0x6b2d2d, 0.37, 0.69, 0);
+  addBox(g, 1.18, 0.05, 1.28, 0x873b38, 0.37, 0.77, 0);
+  for (const z of [-0.58, 0.58]) addBox(g, 0.1, 1.02, 0.12, 0x4c301d, -1.0, 0.64, z);
+  return finishModel(g, 1.12);
+}
+
+function buildHotelWardrobeModel() {
+  const g = new THREE.Group();
+  addBox(g, 1.26, 2.22, 0.62, 0x2a1b13, 0, 1.11, 0);
+  addBox(g, 1.16, 0.12, 0.68, 0x503421, 0, 2.18, 0);
+  addBox(g, 1.1, 1.88, 0.06, 0x472c1c, 0, 1.12, 0.33);
+  addBox(g, 0.04, 1.78, 0.08, 0x1b110c, 0, 1.12, 0.36);
+  addBox(g, 0.05, 0.18, 0.09, 0xd9b25e, -0.11, 1.12, 0.39);
+  addBox(g, 0.05, 0.18, 0.09, 0xd9b25e, 0.11, 1.12, 0.39);
+  addBox(g, 1.16, 0.16, 0.56, 0x1f140e, 0, 0.08, 0);
+  return finishModel(g, 2.25);
+}
+
+function buildBedsideLampModel() {
+  const g = new THREE.Group();
+  addBox(g, 0.64, 0.08, 0.56, 0x4a2f1e, 0, 0.56, 0);
+  for (const x of [-0.25, 0.25]) for (const z of [-0.2, 0.2]) {
+    addBox(g, 0.06, 0.56, 0.06, 0x2e1d13, x, 0.28, z);
+  }
+  addBox(g, 0.5, 0.07, 0.42, 0x2a1b12, 0, 0.3, 0);
+  addBox(g, 0.05, 0.38, 0.05, 0x8c6a37, 0, 0.78, 0);
+  addBox(g, 0.42, 0.3, 0.42, 0xf0d191, 0, 0.98, 0, true);
+  addBox(g, 0.5, 0.06, 0.5, 0x4b2e20, 0, 1.15, 0);
+  return finishModel(g, 1.2);
+}
+
+function buildHotelArmchairModel() {
+  const g = new THREE.Group();
+  addBox(g, 0.9, 0.16, 0.82, 0x4a2e20, 0, 0.52, 0);
+  addBox(g, 0.72, 0.16, 0.7, 0x6e4430, 0, 0.64, 0.02);
+  addBox(g, 0.9, 0.86, 0.16, 0x40271b, 0, 0.94, -0.36);
+  addBox(g, 0.18, 0.52, 0.82, 0x3a2419, -0.4, 0.67, 0);
+  addBox(g, 0.18, 0.52, 0.82, 0x3a2419, 0.4, 0.67, 0);
+  for (const x of [-0.35, 0.35]) for (const z of [-0.33, 0.33]) {
+    addBox(g, 0.08, 0.44, 0.08, 0x26170f, x, 0.22, z);
+  }
+  return finishModel(g, 1.38);
+}
+
+// v1.48 — grand hotel lobby furniture from the Bilibili P6 reference.
+function buildHotelSofaModel() {
+  const g = new THREE.Group();
+  addBox(g, 2.35, 0.24, 0.95, 0x2f1a12, 0, 0.22, 0);
+  addBox(g, 2.2, 0.26, 0.82, 0x6b2f2a, 0, 0.47, 0.03);
+  addBox(g, 2.35, 0.72, 0.22, 0x4a211b, 0, 0.86, -0.37);
+  addBox(g, 0.26, 0.6, 0.95, 0x3a1f16, -1.06, 0.58, 0.02);
+  addBox(g, 0.26, 0.6, 0.95, 0x3a1f16, 1.06, 0.58, 0.02);
+  for (const x of [-0.6, 0, 0.6]) addBox(g, 0.5, 0.14, 0.7, 0x7b352f, x, 0.65, 0.06);
+  for (const x of [-0.95, 0.95]) for (const z of [-0.35, 0.35]) {
+    addBox(g, 0.12, 0.2, 0.12, 0x1c100c, x, 0.1, z);
+  }
+  return finishModel(g, 1.2);
+}
+
+function buildHotelBarModel() {
+  const g = new THREE.Group();
+  addBox(g, 3.5, 1.02, 0.82, 0x4b2b1b, 0, 0.54, 0);
+  addBox(g, 3.75, 0.12, 0.98, 0x7c5433, 0, 1.12, 0);
+  addBox(g, 3.3, 0.08, 0.07, 0x2c190f, 0, 0.36, 0.42);
+  addBox(g, 3.3, 0.08, 0.07, 0x2c190f, 0, 0.78, 0.42);
+  for (const x of [-1.15, 1.15]) addBox(g, 0.22, 1.1, 0.86, 0x2a1710, x, 0.55, 0);
+  for (const x of [-0.95, -0.55, 0.05]) {
+    addBox(g, 0.16, 0.46, 0.16, 0x2d6a3c, x, 1.42, 0.1, true);
+    addBox(g, 0.09, 0.1, 0.09, 0xc4a14e, x, 1.7, 0.1, true);
+  }
+  return finishModel(g, 1.75);
+}
+
+// v1.51 — P8 boiler-room props (pipes, red tank, valve wheel, thermometer,
+// green exit lamp). They are fixed visual landmarks, not yet interactive.
+function buildBoilerPipeModel() {
+  const g = new THREE.Group();
+  const pipeMat = 0x735746;
+  addBox(g, 1.55, 0.3, 0.3, pipeMat, 0, 0.6, 0);
+  addBox(g, 0.16, 0.44, 0.44, 0x4b382d, -0.68, 0.6, 0);
+  addBox(g, 0.16, 0.44, 0.44, 0x4b382d, 0.68, 0.6, 0);
+  addBox(g, 0.3, 0.62, 0.3, pipeMat, 0.55, 0.32, 0);
+  addBox(g, 0.38, 0.1, 0.38, 0x352820, 0.55, 0.05, 0);
+  return finishModel(g, 0.82);
+}
+
+function buildBoilerTankModel() {
+  const g = new THREE.Group();
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.85, 14), getMat(0x8f2f2a));
+  tank.position.y = 0.925;
+  g.add(tank);
+  addBox(g, 1.04, 0.12, 1.04, 0x3a201c, 0, 0.08, 0);
+  addBox(g, 1.04, 0.1, 1.04, 0x4a2621, 0, 0.95, 0);
+  addBox(g, 0.2, 0.16, 0.2, 0xb06c55, 0, 1.9, 0);
+  addBox(g, 0.14, 0.55, 0.14, 0x5b4033, 0.42, 2.15, 0);
+  return finishModel(g, 2.45);
+}
+
+function buildValveWheelModel() {
+  const g = new THREE.Group();
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.075, 6, 14), getMat(0xb62f28));
+  wheel.position.set(0, 1.15, 0.18);
+  g.add(wheel);
+  addBox(g, 0.09, 0.78, 0.09, 0x8a2722, 0, 1.15, 0.18);
+  addBox(g, 0.78, 0.09, 0.09, 0x8a2722, 0, 1.15, 0.18);
+  addBox(g, 0.14, 0.14, 0.24, 0x4d4038, 0, 1.15, 0.04);
+  addBox(g, 0.14, 1.15, 0.14, 0x5a4a3f, 0, 0.58, 0);
+  addBox(g, 0.42, 0.1, 0.42, 0x322a25, 0, 0.05, 0);
+  return finishModel(g, 1.6);
+}
+
+function buildGaugeModel() {
+  const g = new THREE.Group();
+  addBox(g, 0.12, 1.0, 0.12, 0x5b5046, 0, 0.5, 0);
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20), getMat(0xd9d7ca));
+  face.rotation.x = Math.PI / 2;
+  face.position.set(0, 1.08, 0.08);
+  g.add(face);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.045, 6, 18), getMat(0x3c342e));
+  rim.position.set(0, 1.08, 0.13);
+  g.add(rim);
+  const needle = addBox(g, 0.035, 0.24, 0.02, 0xb12e2a, 0.04, 1.17, 0.14);
+  needle.rotation.z = -0.5;
+  return finishModel(g, 1.2);
+}
+
+function buildExitLampModel() {
+  const g = new THREE.Group();
+  addBox(g, 0.42, 0.14, 0.28, 0x1c1f1c, 0, 0.42, 0);
+  addBox(g, 0.36, 0.26, 0.2, 0x1f7a4c, 0, 0.33, 0.02);
+  addBox(g, 0.28, 0.18, 0.22, 0x6dffb0, 0, 0.33, 0.05, true);
+  addBox(g, 0.08, 0.24, 0.08, 0x2a2a26, 0, 0.2, 0);
+  return finishModel(g, 0.7);
+}
+
+function buildSteamVentModel() {
+  const g = new THREE.Group();
+  addBox(g, 1.15, 0.1, 1.15, 0x2c3236, 0, 0.06, 0);
+  for (let i = 0; i < 4; i += 1) {
+    addBox(g, 0.15, 0.055, 0.86, 0x5a6268, -0.34 + i * 0.23, 0.125, 0);
+  }
+  addBox(g, 0.22, 0.1, 0.5, 0x8a3a2a, 0, 0.17, 0);
+  addBox(g, 0.8, 0.06, 0.16, 0xb9c2c6, 0, 0.2, 0);
+  return finishModel(g, 0.4);
 }
 
 function buildFlightBoardModel() {
@@ -2797,6 +3670,50 @@ function buildTaskModel(type) {
   const g = new THREE.Group();
   // v1.12: each late-wing puzzle has its own physical device rather than a
   // renamed breaker / lamp / terminal / arcade silhouette.
+  if (type === 'elevator') {
+    addBox(g, 0.94, 1.02, 0.22, 0x2d3133, 0, 1.2, 0);
+    addBox(g, 1.0, 0.08, 0.25, 0x7d8582, 0, 1.75, 0);
+    addBox(g, 0.74, 0.14, 0.05, 0x0e1718, 0, 1.55, 0.15, true);
+    const colors = [0xb84b3e, 0x3f7fae, 0x47875a, 0xcfa947];
+    colors.forEach((color, index) => addBox(g, 0.2, 0.2, 0.07, color, -0.27 + index * 0.18, 1.3, 0.17, true));
+    for (const sx of [-0.3, 0.3]) addBox(g, 0.18, 0.18, 0.07, sx < 0 ? 0xd9c78e : 0x6c7575, sx, 0.98, 0.17, true);
+    addBox(g, 0.06, 0.08, 0.06, 0xffd66b, 0, 2.0, 0.16, true);
+    return finishTaskDevice(g, 0xf0b35b, 1.5, 2.05, 2.1);
+  }
+  if (type === 'ladder') {
+    for (const sx of [-0.34, 0.34]) {
+      addBox(g, 0.09, 2.55, 0.09, 0x9a6c39, sx, 1.36, 0);
+      addBox(g, 0.11, 0.1, 0.12, 0x5c3e20, sx, 2.62, 0);
+    }
+    for (let i = 0; i < 7; i += 1) addBox(g, 0.77, 0.07, 0.08, 0xc99755, 0, 0.28 + i * 0.36, 0);
+    addBox(g, 0.92, 0.09, 0.2, 0x5c3e20, 0, 0.08, 0.04);
+    return finishTaskDevice(g, 0xffcf7a, 1.3, 2.35, 2.7);
+  }
+  if (type === 'pitfalls') {
+    addBox(g, 1.5, 0.1, 0.46, 0x4a4237, 0, 0.33, 0);
+    addBox(g, 1.16, 0.08, 0.29, 0x9c8657, 0, 0.42, 0);
+    for (const sx of [-0.58, 0.58]) addBox(g, 0.2, 0.1, 0.47, sx < 0 ? 0xd6aa46 : 0x4b98bb, sx, 0.36, 0);
+    for (const sx of [-0.58, 0.58]) for (const sz of [-0.17, 0.17]) addBox(g, 0.08, 0.5, 0.08, 0x394148, sx, 0.2, sz);
+    addBox(g, 0.08, 0.62, 0.08, 0x8fd3ff, 0, 0.66, 0, true);
+    return finishTaskDevice(g, 0x8fd3ff, 1.4, 1.0, 1.15);
+  }
+  if (type === 'tvwall') {
+    addBox(g, 1.82, 1.42, 0.34, 0x2b2a28, 0, 1.48, 0);
+    addBox(g, 1.94, 0.12, 0.42, 0x141413, 0, 2.23, 0);
+    addBox(g, 0.08, 1.55, 0.36, 0x111211, -0.82, 0.95, 0);
+    addBox(g, 0.08, 1.55, 0.36, 0x111211, 0.82, 0.95, 0);
+    addBox(g, 1.4, 0.18, 0.62, 0x3a2e26, 0, 0.5, 0.08);
+    for (const sx of [-0.44, 0.44]) {
+      for (const sy of [1.72, 1.12]) {
+        addBox(g, 0.74, 0.5, 0.16, 0x77705f, sx, sy, 0.25);
+        addBox(g, 0.62, 0.38, 0.045, 0x101b1e, sx, sy + 0.01, 0.345, true);
+        addBox(g, 0.48, 0.045, 0.03, 0xa8ecdf, sx - 0.02, sy + 0.09, 0.375, true);
+        addBox(g, 0.24, 0.035, 0.03, 0x7fd6ca, sx - 0.14, sy - 0.08, 0.375, true);
+        addBox(g, 0.07, 0.07, 0.035, 0xe1bb62, sx + 0.26, sy - 0.14, 0.375, true);
+      }
+    }
+    return finishTaskDevice(g, 0xf3d58a, 2.8, 1.75, 2.05);
+  }
   if (type === 'ampbox') {
     addBox(g, 0.9, 0.82, 0.22, 0x344143, 0, 0.93, 0);
     addBox(g, 0.96, 0.07, 0.27, 0x1a2222, 0, 1.36, 0);
@@ -3232,6 +4149,117 @@ function buildContainerModel(style) {
   return g;
 }
 
+// v1.23 · immersive portals. The WebGL gate is a real free-standing frame with
+// an animated additive surface. It is deliberately a threshold rather than a
+// second camera: entering it hands the player to the server's portal graph.
+const portalTextureCache = new Map();
+function getPortalTexture(kind) {
+  if (portalTextureCache.has(kind)) return portalTextureCache.get(kind);
+  const palettes = {
+    manila: ['#ffc56d', '#8b4c22', '#fff1bd'],
+    return: ['#82efd6', '#1f716b', '#e5fff9'],
+    red: ['#ff473b', '#6b1413', '#ffc1aa'],
+    loop: ['#b48cff', '#3531a8', '#8ef5ff'],
+    mirror: ['#8fd9ff', '#2c5f9d', '#ffffff'],
+  };
+  const [core, dark, bright] = palettes[kind] ?? palettes.loop;
+  const canvas = document.createElement('canvas');
+  canvas.width = 192;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+  const bg = ctx.createLinearGradient(0, 0, 192, 320);
+  bg.addColorStop(0, dark);
+  bg.addColorStop(0.48, core);
+  bg.addColorStop(1, '#090711');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 192, 320);
+  const glow = ctx.createRadialGradient(96, 160, 8, 96, 160, 138);
+  glow.addColorStop(0, bright);
+  glow.addColorStop(0.22, core);
+  glow.addColorStop(0.72, dark);
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 192, 320);
+  ctx.lineWidth = 5;
+  for (let i = 0; i < 7; i += 1) {
+    ctx.strokeStyle = i % 2 === 0 ? bright : core;
+    ctx.globalAlpha = 0.2 + i * 0.07;
+    ctx.beginPath();
+    ctx.ellipse(96, 164, 30 + i * 10, 58 + i * 18, i * 0.18, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  if (kind === 'loop' || kind === 'mirror') {
+    for (let y = 18; y < 318; y += 23) {
+      ctx.fillStyle = kind === 'mirror' ? 'rgba(255,255,255,.32)' : 'rgba(142,245,255,.34)';
+      const shift = (y * 7) % 34;
+      ctx.fillRect(shift, y, 138, 3);
+      ctx.fillStyle = 'rgba(15,8,35,.42)';
+      ctx.fillRect(0, y + 7, 58 + shift, 2);
+    }
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,.36)';
+    ctx.fillRect(94, 10, 4, 298);
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    for (let y = 0; y < 320; y += 19) ctx.fillRect(0, y, 192, 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  portalTextureCache.set(kind, texture);
+  return texture;
+}
+
+function buildPortalModel(kind) {
+  const configs = {
+    manila: { wood: 0x3b2416, trim: 0x8a5a2f, glow: 0xffc56d },
+    return: { wood: 0x1d3734, trim: 0x62a69b, glow: 0x82efd6 },
+    red: { wood: 0x3a0d0d, trim: 0xba2e25, glow: 0xff473b },
+    loop: { wood: 0x1c1835, trim: 0x7a62e6, glow: 0xb48cff },
+    mirror: { wood: 0x182b40, trim: 0x7cbde6, glow: 0x8fd9ff },
+  };
+  const conf = configs[kind] ?? configs.loop;
+  const g = new THREE.Group();
+  // Chunky free-standing portal frame: two posts, a lintel and a threshold.
+  addBox(g, 0.2, 2.95, 0.28, conf.wood, -0.98, 1.48, 0);
+  addBox(g, 0.2, 2.95, 0.28, conf.wood, 0.98, 1.48, 0);
+  addBox(g, 2.18, 0.22, 0.34, conf.wood, 0, 2.99, 0);
+  addBox(g, 1.96, 0.1, 0.38, conf.wood, 0, 0.05, 0);
+  addBox(g, 0.07, 2.65, 0.06, conf.trim, -0.86, 1.48, 0.16);
+  addBox(g, 0.07, 2.65, 0.06, conf.trim, 0.86, 1.48, 0.16);
+  addBox(g, 1.79, 0.08, 0.08, conf.trim, 0, 2.82, 0.16);
+  if (kind === 'loop' || kind === 'mirror') {
+    // Two extra offset strips suggest the two glued-together ends of space.
+    addBox(g, 0.05, 2.55, 0.05, conf.glow, -1.1, 1.48, 0.08, true);
+    addBox(g, 0.05, 2.55, 0.05, conf.glow, 1.1, 1.48, 0.08, true);
+  }
+  const surface = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.64, 2.63),
+    new THREE.MeshBasicMaterial({
+      map: getPortalTexture(kind),
+      transparent: true,
+      opacity: 0.86,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+      blending: kind === 'loop' || kind === 'mirror' ? THREE.AdditiveBlending : THREE.NormalBlending,
+    }),
+  );
+  surface.position.set(0, 1.5, 0.17);
+  g.add(surface);
+  const glowSprite = addSprite(g, conf.glow, 3.8, 0.36);
+  glowSprite.position.set(0, 1.5, 0.3);
+  g.userData = { surface, glowSprite, kind, phase: 0 };
+  g.userData.height = 3.15;
+  g.traverse((o) => {
+    if (o.isMesh) o.castShadow = false;
+  });
+  return g;
+}
+
 function buildItemModel(type) {
   const g = new THREE.Group();
   const mkBox = (w, h, d, color, x = 0, y = 0, z = 0, basic = false) => {
@@ -3273,6 +4301,51 @@ function buildItemModel(type) {
     mkBox(0.21, 0.18, 0.21, 0xe3554e, 0, -0.03, 0);
     mkBox(0.12, 0.2, 0.04, 0xfff8db, 0, 0.06, 0.11, true);
     g.userData.glow = addSprite(g, 0xffd166, 1.3, 0.44);
+  } else if (type === 'crt') {
+    mkBox(0.72, 0.56, 0.5, 0x8ea3a1);
+    mkBox(0.56, 0.39, 0.04, 0xb9ddd7, 0, 0.04, 0.27, true);
+    mkBox(0.1, 0.1, 0.05, 0x314449, 0.27, -0.15, 0.27);
+    mkBox(0.08, 0.08, 0.05, 0xff5a43, 0.27, -0.02, 0.27, true);
+    mkBox(0.5, 0.08, 0.3, 0x1b1b19, 0, -0.31, 0);
+    g.userData.glow = addSprite(g, 0x9be8ff, 1.35, 0.34);
+  } else if (type === 'megfile') {
+    mkBox(0.46, 0.62, 0.045, 0xf0dfae);
+    mkBox(0.36, 0.025, 0.055, 0x8a6c3f, 0, 0.18, 0.03, true);
+    mkBox(0.28, 0.025, 0.055, 0x8a6c3f, -0.03, 0.06, 0.03, true);
+    mkBox(0.32, 0.025, 0.055, 0x8a6c3f, -0.01, -0.06, 0.03, true);
+    mkBox(0.14, 0.14, 0.06, 0xd65b47, 0.18, -0.22, 0.04, true);
+    g.userData.glow = addSprite(g, 0xffe6a6, 1.35, 0.38);
+  } else if (type === 'ration') {
+    mkBox(0.54, 0.4, 0.26, 0xb68b55);
+    mkBox(0.55, 0.08, 0.27, 0x75532f, 0, 0.08, 0);
+    mkBox(0.18, 0.3, 0.28, 0xe0bd83, 0, 0, 0);
+    g.userData.glow = addSprite(g, 0xe0bd83, 1.25, 0.36);
+  } else if (type === 'bread') {
+    mkBox(0.56, 0.26, 0.34, 0xc9975e);
+    mkBox(0.6, 0.12, 0.38, 0x4b3420, 0, -0.13, 0);
+    mkBox(0.46, 0.07, 0.3, 0xe5bb7c, 0, 0.12, 0);
+    g.userData.glow = addSprite(g, 0xe5bb7c, 1.25, 0.36);
+  } else if (type === 'cookie') {
+    const cookie = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.1, 10), getMat(0xc7894c));
+    cookie.rotation.x = Math.PI / 2;
+    g.add(cookie);
+    for (const [cx, cy] of [[-0.11, 0.08], [0.12, 0.03], [0.02, -0.11], [-0.06, -0.03], [0.13, -0.1]]) {
+      mkBox(0.07, 0.07, 0.12, 0x5d3720, cx, cy, 0.01, true);
+    }
+    g.userData.glow = addSprite(g, 0xe4af6d, 1.25, 0.36);
+  } else if (type.startsWith('canned_')) {
+    const colors = {
+      canned_meat: [0xd8c7ba, 0xb98574, 0xa34f45],
+      canned_fish: [0xc6d6da, 0x7ea9bb, 0x3e6c89],
+      canned_veg: [0xd0d7b4, 0x92b676, 0x4e7846],
+    };
+    const [tin, label, dark] = colors[type] ?? colors.canned_meat;
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.42, 12), getMat(tin));
+    g.add(can);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.23, 12), getMat(label));
+    g.add(band);
+    mkBox(0.22, 0.04, 0.3, dark, 0, 0.03, 0.01, true);
+    g.userData.glow = addSprite(g, label, 1.25, 0.36);
   } else {
     mkBox(0.19, 0.34, 0.19, 0x6edb7a);
     mkBox(0.24, 0.08, 0.24, 0xe2c65d, 0, 0.2, 0);
@@ -3378,6 +4451,37 @@ function buildDeskModel() {
   addBox(g, 0.22, 0.16, 0.08, 0xb0484c, 0.45, 0.88, 0.13);
   addBox(g, 0.3, 0.26, 0.3, 0xd1b48b, -0.6, 0.94, 0.05);
   return finishModel(g, 1.45);
+}
+
+function buildOfficeChairModel() {
+  const g = new THREE.Group();
+  addBox(g, 0.72, 0.13, 0.72, 0x3d4951, 0, 0.55, 0);
+  addBox(g, 0.72, 0.72, 0.11, 0x4e5c65, 0, 0.98, -0.31);
+  addBox(g, 0.1, 0.56, 0.1, 0x252d31, 0, 0.28, 0);
+  for (const [x, z] of [[-0.32, 0], [0.32, 0], [0, -0.32], [0, 0.32]]) {
+    addBox(g, 0.12, 0.08, 0.58, 0x232a2e, x, 0.06, z);
+  }
+  return finishModel(g, 1.36);
+}
+
+function buildWaterCoolerModel() {
+  const g = new THREE.Group();
+  addBox(g, 0.56, 1.0, 0.54, 0x98a7a8, 0, 0.5, 0);
+  addBox(g, 0.62, 0.08, 0.6, 0x5f6d70, 0, 1.02, 0);
+  addBox(g, 0.4, 0.56, 0.4, 0x6aa9c2, 0, 1.34, 0);
+  addBox(g, 0.46, 0.06, 0.46, 0x4d869c, 0, 1.64, 0);
+  addBox(g, 0.16, 0.14, 0.08, 0x9b3f39, -0.13, 0.88, 0.3);
+  addBox(g, 0.16, 0.14, 0.08, 0x3b6f9b, 0.13, 0.88, 0.3);
+  return finishModel(g, 1.72);
+}
+
+function buildBookStackModel() {
+  const g = new THREE.Group();
+  const colors = [0x7b3f3a, 0x445b73, 0x6d5b3d, 0x3f5c4a, 0x70607f, 0x8a6a42];
+  for (let i = 0; i < 6; i += 1) {
+    addBox(g, 0.62 - (i % 2) * 0.05, 0.11, 0.44 + (i % 3) * 0.02, colors[i], (i % 2 ? 0.03 : -0.02), 0.07 + i * 0.105, 0);
+  }
+  return finishModel(g, 0.72);
 }
 
 function buildHoundModel() {
@@ -3978,6 +5082,8 @@ function buildMonsterModel(type) {
       return buildWatcherModel();
     case 'scratcher':
       return buildScratcherModel();
+    case 'spider':
+      return buildSpiderModel();
     case 'deathmoth':
       return buildDeathmothModel();
     case 'wretch':
@@ -3992,6 +5098,8 @@ function buildMonsterModel(type) {
       return buildKittyModel();
     case 'jester':
       return buildJesterModel();
+    case 'window':
+      return buildWindowModel();
     default:
       return buildHoundOrganicModel();
   }
@@ -4462,6 +5570,52 @@ function buildScratcherModel() {
   return finishModel(g, 2.0);
 }
 
+function buildSpiderModel() {
+  const g = new THREE.Group();
+  const shell = organicMat(0x17120f, { roughness: 0.86, emissive: 0x070403, emissiveIntensity: 0.35 });
+  const shellLight = organicMat(0x3e2d20, { roughness: 0.82 });
+  const mawMat = organicMat(0x160606, { roughness: 0.6 });
+  const eyeGlow = getBasic(0xff4e32);
+  const fang = getBasic(0xd6bd8e);
+  // Fat abdomen behind a smaller cephalothorax.
+  addEllipsoid(g, 0, 1.0, -0.55, 0.62, 0.5, 0.82, shell);
+  addEllipsoid(g, 0, 0.98, -0.52, 0.42, 0.34, 0.56, shellLight);
+  addEllipsoid(g, 0, 0.96, 0.28, 0.4, 0.33, 0.45, shell);
+  for (const [x, y, z, r] of [[-0.2, 1.08, 0.66, 0.055], [0.2, 1.08, 0.66, 0.055], [-0.1, 1.16, 0.69, 0.035], [0.1, 1.16, 0.69, 0.035], [-0.3, 0.98, 0.61, 0.035], [0.3, 0.98, 0.61, 0.035]]) {
+    addEllipsoid(g, x, y, z, r, r, r * 0.7, eyeGlow);
+    const glow = addSprite(g, 0xff5a34, 0.32, 0.36);
+    glow.position.set(x, y, z + 0.04);
+  }
+  for (const sx of [-1, 1]) {
+    addOrganic(g, new THREE.ConeGeometry(0.05, 0.28, 5), fang, sx * 0.11, 0.68, 0.64, { x: Math.PI });
+    addOrganic(g, new THREE.ConeGeometry(0.035, 0.24, 5), fang, sx * 0.2, 0.8, 0.6, { x: 2.5 });
+  }
+  addEllipsoid(g, 0, 0.84, 0.62, 0.13, 0.08, 0.1, mawMat);
+  const head = new THREE.Group();
+  addEllipsoid(head, 0, 0, 0, 0.3, 0.2, 0.24, shell);
+  for (const sx of [-1, 1]) addEllipsoid(head, sx * 0.13, 0.04, 0.2, 0.045, 0.045, 0.03, eyeGlow);
+  head.position.set(0, 0.96, 0.46);
+  g.add(head);
+  const limbs = [];
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 4; i += 1) {
+      const leg = new THREE.Group();
+      addOrganic(leg, new THREE.CylinderGeometry(0.075, 0.045, 0.72, 5), shell, 0, -0.3, 0, { z: sx * 0.55 });
+      addOrganic(leg, new THREE.CylinderGeometry(0.045, 0.022, 0.9, 5), shellLight, sx * 0.58, -0.7, 0, { z: sx * -0.25 });
+      addOrganic(leg, new THREE.ConeGeometry(0.03, 0.24, 4), fang, sx * 0.96, -1.04, 0, { z: sx * -0.12 });
+      leg.position.set(sx * 0.28, 0.92, -0.42 + i * 0.23);
+      leg.rotation.z = sx * (0.78 - i * 0.04);
+      leg.rotation.x = (i - 1.5) * 0.12;
+      leg.userData.baseX = leg.rotation.x;
+      leg.userData.baseZ = leg.rotation.z;
+      g.add(leg);
+      limbs.push(leg);
+    }
+  }
+  g.userData = { family: 'crawler', limbs, head };
+  return finishModel(g, 1.9);
+}
+
 function buildDeathmothModel() {
   const g = new THREE.Group();
   const fur = organicMat(0x8f7658, { roughness: 0.95, emissive: 0x2a1c0e, emissiveIntensity: 0.35 });
@@ -4591,7 +5745,7 @@ function buildWretchModel() {
   return finishModel(g, 2.75);
 }
 
-function animateMonster(group, type, time, phase, chasing, lit) {
+function animateMonster(group, type, time, phase, chasing, lit, mode = 'patrol') {
   const data = group.userData;
   const family = data.family ?? (type === 'hound' ? 'hound' : type === 'smiler' ? 'smiler' : 'humanoid');
   if (family === 'hound') {
@@ -4633,6 +5787,24 @@ function animateMonster(group, type, time, phase, chasing, lit) {
           ear.rotation.x = (ear.userData.baseX ?? 0) + Math.sin(time * 2.1 + phase + i) * 0.06;
         });
       }
+    } else if (family === 'window') {
+      // LEVEL 188: the blinds stay mostly shut while it is merely watching;
+      // they rattle and peel open as the player's back timer runs out.
+      const agitated = mode === 'wake' || mode === 'attack';
+      const open = mode === 'attack' ? 1.18 : mode === 'wake' ? 0.78 : 0.34;
+      if (data.slats) {
+        data.slats.forEach((slat, i) => {
+          slat.rotation.x = open * (i % 2 ? 1 : -1) * 0.42 + Math.sin(time * (agitated ? 13 : 1.4) + i * 0.7 + phase) * (agitated ? 0.09 : 0.015);
+        });
+      }
+      if (data.eyes) {
+        const glow = mode === 'attack' ? 1.55 : mode === 'wake' ? 1.22 : mode === 'stare' ? 1.06 : 0.9;
+        data.eyes.forEach((eye, i) => {
+          eye.scale.setScalar(glow + Math.sin(time * (agitated ? 16 : 2.1) + i + phase) * 0.06);
+        });
+      }
+      if (data.aura) data.aura.material.opacity = (mode === 'attack' ? 0.5 : mode === 'wake' ? 0.35 : mode === 'stare' ? 0.24 : 0.14) + Math.sin(time * 2.3 + phase) * 0.04;
+      if (data.face) data.face.position.z = 0.16 + (mode === 'attack' ? 0.12 : 0) + Math.sin(time * 1.1 + phase) * 0.01;
     } else if (family === 'crawler') {
       const step = time * (chasing ? 16 : 6) + phase;
       group.position.y = Math.abs(Math.sin(step)) * (chasing ? 0.055 : 0.022);
@@ -5267,4 +6439,70 @@ function buildJesterModel() {
   glow.position.set(0, 1.4, 0);
   g.userData = { family: 'humanoid', arms, legs, head };
   return finishModel(g, 2.4);
+}
+
+// v1.22 · LEVEL 188 窗户: a wall-mounted sash window with venetian blinds and
+// a pale face pressed against the glass. It never walks; mapgen mounts it on
+// the inner face of a room wall and chooses the yaw toward the room.
+function buildWindowModel() {
+  const g = new THREE.Group();
+  const frame = organicMat(0x3a2a1a, { roughness: 0.72 });
+  const frameLight = organicMat(0x5a4128, { roughness: 0.66 });
+  const slat = organicMat(0xcdb687, { roughness: 0.5, emissive: 0x1a1206, emissiveIntensity: 0.5 });
+  const slatLight = organicMat(0xf0dfb7, { roughness: 0.45, emissive: 0x221a0c, emissiveIntensity: 0.5 });
+  const voidMat = getBasic(0x070605);
+  const pale = organicMat(0xe2d6ba, { roughness: 0.62, emissive: 0x2a2418, emissiveIntensity: 0.45 });
+  const whiteEye = getBasic(0xfff3cc);
+  const redEye = getBasic(0xff5e4d);
+  // Outer window frame and sill.
+  const outer = new THREE.Mesh(new THREE.BoxGeometry(2.16, 2.56, 0.24), frame);
+  outer.position.set(0, 1.65, 0);
+  g.add(outer);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.84, 2.24, 0.06), voidMat);
+  glass.position.set(0, 1.65, 0.14);
+  g.add(glass);
+  for (const sx of [-1, 1]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.5, 0.3), frameLight);
+    jamb.position.set(sx * 0.96, 1.65, 0.16);
+    g.add(jamb);
+  }
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.15, 0.38), frame);
+  sill.position.set(0, 0.43, 0.1);
+  g.add(sill);
+  // Face behind the glass.
+  const face = new THREE.Group();
+  addEllipsoid(face, 0, 1.72, 0, 0.52, 0.7, 0.13, pale);
+  addEllipsoid(face, 0, 2.16, 0.03, 0.58, 0.25, 0.12, frame);
+  for (const sx of [-1, 1]) {
+    addEllipsoid(face, sx * 0.2, 1.84, 0.12, 0.11, 0.15, 0.04, getBasic(0x1a130e));
+  }
+  addBox(face, 0.38, 0.09, 0.05, 0x22100f, 0, 1.4, 0.14);
+  for (const x of [-0.13, -0.04, 0.05, 0.13]) addBox(face, 0.045, 0.07, 0.04, 0xf7ecd0, x, 1.4, 0.17, true);
+  face.position.set(0, 0, 0.16);
+  g.add(face);
+  const eyes = [];
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), sx < 0 ? whiteEye : redEye);
+    eye.position.set(sx * 0.2, 1.85, 0.15);
+    eye.scale.set(1, 2.1, 0.55);
+    face.add(eye);
+    eyes.push(eye);
+  }
+  // Venetian blinds. A vertical mullion runs through them.
+  const slats = [];
+  for (let i = 0; i < 15; i += 1) {
+    const y = 0.62 + i * 0.155;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.075, 0.115), i % 2 ? slat : slatLight);
+    bar.position.set(0, y, 0.265);
+    bar.userData.baseX = 0;
+    g.add(bar);
+    slats.push(bar);
+  }
+  const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.24, 0.15), frameLight);
+  mullion.position.set(0, 1.65, 0.31);
+  g.add(mullion);
+  const aura = addSprite(g, 0xa89a74, 3.2, 0.14);
+  aura.position.set(0, 1.65, 0.08);
+  g.userData = { family: 'window', slats, eyes, aura, face };
+  return finishModel(g, 2.95);
 }

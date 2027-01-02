@@ -143,7 +143,7 @@ try {
     const app = window.__backrooms;
     const room = app.state.session.room;
     const player = room.players.get('solo');
-    const fuse = room.items.find((entry) => entry.type === 'almond' && !entry.taken);
+    const fuse = room.items.find((entry) => entry.type === 'almond' && entry.container?.style === 'drawer' && !entry.taken);
     player.spawnProtection = 999;
     player.x = fuse.x;
     player.z = fuse.z;
@@ -179,7 +179,7 @@ try {
     await page.locator(`.level-tab[data-level="${level}"]`).click();
     await page.waitForFunction((index) => window.__backrooms.game.attractLevel === index, level);
     if (!canvasDevOn) {
-      await page.locator('.dev-toggle').click();
+      await page.locator('.dev-dock-head .dev-toggle').click();
       await page.waitForFunction(() => window.__backrooms.state.devMode === true);
       canvasDevOn = true;
     }

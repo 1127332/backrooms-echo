@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CELL, LEVELS, MAIN_LEVEL_INDICES, PLAYER, TASK_INFO, levelSeed } from '../shared/config.js';
-import { cellToWorld, generateMap, worldToCell } from '../shared/mapgen.js';
+import { cellToWorld, generateMap, hasLineOfSight, isWalkableWorld, worldToCell } from '../shared/mapgen.js';
+import { portalCenter, portalContains } from '../shared/portal-geometry.js';
 import { Room, createRoomCode } from '../shared/room.js';
 import { expectedAnswer } from '../shared/puzzles.js';
 
@@ -33,6 +34,11 @@ function completeTasks(room, playerId) {
     player.z = task.z;
     if (task.puzzle) {
       room.handle(playerId, { t: 'solvePuzzle', taskId: task.id, answer: expectedAnswer(task.puzzle) });
+    } else if (task.type === 'keyturn') {
+      for (let turn = 0; turn < 6; turn += 1) {
+        room.elapsed += 0.15;
+        room.handle(playerId, { t: 'interact', taskId: task.id });
+      }
     } else {
       room.handle(playerId, { t: 'interact', taskId: task.id });
     }
@@ -42,9 +48,14 @@ function completeTasks(room, playerId) {
 function completeObjectives(room, playerId) {
   const player = room.players.get(playerId);
   for (const item of room.items) {
-    if (item.taken || (item.type !== 'fuse' && item.type !== 'keycard')) continue;
-    if (item.type === 'fuse' && room.objectives.fuses >= room.objectives.needFuses) continue;
-    if (item.type === 'keycard' && !room.objectives.needKeycard) continue;
+    const wanted = (item.type === 'crt' && (room.objectives.tvs ?? 0) < (room.objectives.needTvs ?? 0))
+      || (item.type === 'ladder_part' && (room.objectives.ladderParts ?? 0) < (room.objectives.needLadderParts ?? 0))
+      || (item.type === 'elevator_key' && (room.objectives.elevatorKeys ?? 0) < (room.objectives.needElevatorKeys ?? 0))
+      || (item.type === 'moth_jelly' && (room.objectives.mothJellies ?? 0) < (room.objectives.needMothJellies ?? 0))
+      || (item.type === 'vhs' && (room.objectives.vhsTapes ?? 0) < (room.objectives.needVhsTapes ?? 0))
+      || (item.type === 'fuse' && room.objectives.fuses < room.objectives.needFuses)
+      || (item.type === 'keycard' && room.objectives.needKeycard && !room.objectives.hasKeycard);
+    if (item.taken || !wanted) continue;
     player.x = item.x;
     player.z = item.z;
     if (item.container && !item.container.opened) {
@@ -94,36 +105,51 @@ test('co-op run completes all fourteen levels, shares objectives, and wins', () 
   assert.ok(levelMessage.spawns.host && levelMessage.spawns.guest);
   assert.equal(levelMessage.items.filter((item) => item.type === 'fuse').length, 0);
   assert.equal(levelMessage.items.some((item) => item.type === 'keycard'), false);
-  assert.equal(levelMessage.tasks.length, 1);
-  assert.equal(levelMessage.tasks[0].type, 'panel');
+  assert.equal(levelMessage.tasks.length, 2);
+  assert.equal(levelMessage.tasks[0].type, 'ladder');
   assert.equal(levelMessage.tasks[0].done, false);
-  assert.equal(levelMessage.tasks[0].puzzle.type, 'lightsout');
-  assert.equal(levelMessage.tasks[0].puzzle.size, 3);
-  assert.deepEqual(Object.keys(room.objectives.tasks.byType), ['panel']);
-  assert.equal(room.objectives.tasks.total, 1);
+  assert.equal(levelMessage.tasks[0].puzzle, null);
+  assert.equal(levelMessage.tasks[0].locked, true, 'ladder is locked until four pieces are carried');
+  assert.equal(levelMessage.tasks[1].type, 'pitfalls');
+  assert.equal(levelMessage.tasks[1].puzzle.type, 'balance');
+  assert.equal(levelMessage.tasks[1].locked, true, 'pitfalls stays locked until the ladder yields the key');
+  assert.deepEqual(Object.keys(room.objectives.tasks.byType), ['ladder', 'pitfalls']);
+  assert.equal(room.objectives.tasks.total, 2);
 
-  // Pressing E alone opens the puzzle UI client-side; the room only accepts a
-  // correct answer through solvePuzzle. Wrong answers never unlock the exit.
-  const task0 = room.tasks[0];
-  teleportToItem(room, 'guest', task0);
-  room.handle('guest', { t: 'interact', taskId: task0.id });
-  assert.equal(room.objectives.tasks.done, 0, 'interacting must not auto-complete a puzzle');
-  room.handle('guest', { t: 'solvePuzzle', taskId: task0.id, answer: new Array(9).fill(0) });
-  assert.equal(room.objectives.tasks.done, 0, 'a wrong puzzle answer must not power the exit');
-  assert.ok(sent.some((entry) => entry.target === 'guest' && entry.message.t === 'puzzleReject'));
   const guest = room.players.get('guest');
-  guest.x = task0.x + 14;
-  guest.z = task0.z;
-  room.handle('guest', { t: 'solvePuzzle', taskId: task0.id, answer: expectedAnswer(task0.puzzle) });
-  assert.equal(room.objectives.tasks.done, 0, 'a distant player cannot submit the puzzle answer');
-  guest.x = task0.x;
-  guest.z = task0.z;
-  room.handle('guest', { t: 'solvePuzzle', taskId: task0.id, answer: expectedAnswer(task0.puzzle) });
+  const ladderTask = room.tasks[0];
+  const pitfallTask = room.tasks[1];
+  for (const item of room.items.filter((entry) => entry.type === 'ladder_part')) {
+    teleportToItem(room, 'guest', item);
+    if (item.container && !item.container.opened) room.handle('guest', { t: 'openContainer', itemId: item.id });
+    room.handle('guest', { t: 'pickup', itemId: item.id });
+  }
+  assert.equal(room.objectives.ladderParts, 4);
+  teleportToItem(room, 'guest', ladderTask);
+  room.handle('guest', { t: 'interact', taskId: ladderTask.id });
+  assert.equal(ladderTask.done, true, 'a direct E interaction builds the ladder');
+  assert.equal(room.objectives.hasKeycard, true, 'building the ladder yields the exit key');
   assert.equal(room.objectives.tasks.done, 1);
-  assert.equal(room.objectives.tasks.byType.panel.done, 1);
+
+  // Pressing E alone on the balance beam only opens the UI; the room accepts
+  // the Q/E sequence through solvePuzzle. Wrong or distant answers fail.
+  teleportToItem(room, 'guest', pitfallTask);
+  room.handle('guest', { t: 'interact', taskId: pitfallTask.id });
+  assert.equal(room.objectives.tasks.done, 1);
+  room.handle('guest', { t: 'solvePuzzle', taskId: pitfallTask.id, answer: ['Q'] });
+  assert.equal(room.objectives.tasks.done, 1, 'a wrong balance sequence must not power the exit');
+  assert.ok(sent.some((entry) => entry.target === 'guest' && entry.message.t === 'puzzleReject'));
+  guest.x = pitfallTask.x + 14;
+  guest.z = pitfallTask.z;
+  room.handle('guest', { t: 'solvePuzzle', taskId: pitfallTask.id, answer: expectedAnswer(pitfallTask.puzzle) });
+  assert.equal(room.objectives.tasks.done, 1, 'a distant player cannot submit the balance answer');
+  teleportToItem(room, 'guest', pitfallTask);
+  room.handle('guest', { t: 'solvePuzzle', taskId: pitfallTask.id, answer: expectedAnswer(pitfallTask.puzzle) });
+  assert.equal(room.objectives.tasks.done, 2);
+  assert.equal(room.objectives.tasks.byType.pitfalls.done, 1);
   assert.equal(room.players.get('guest').inv.fuse, undefined);
   assert.equal(room.objectives.powered, true);
-  assert.ok(sent.some((entry) => entry.message.t === 'event' && entry.message.kind === 'task' && entry.message.taskType === 'panel'));
+  assert.ok(sent.some((entry) => entry.message.t === 'event' && entry.message.kind === 'task' && entry.message.taskType === 'pitfalls'));
   assert.ok(sent.some((entry) => entry.message.t === 'event' && entry.message.kind === 'doorOpen'));
   assert.equal(room.handle('guest', { t: 'restart' }), undefined);
   assert.equal(room.phase, 'playing');
@@ -139,9 +165,11 @@ test('co-op run completes all fourteen levels, shares objectives, and wins', () 
   assert.equal(levelMessage.map.size, 37);
   assert.equal(levelMessage.items.filter((item) => item.type === 'keycard').length, 0);
   assert.equal(levelMessage.items.filter((item) => item.type === 'fuse').length, 0);
-  assert.equal(levelMessage.tasks.length, 1);
-  assert.equal(levelMessage.tasks[0].type, 'lockbox');
-  assert.equal(levelMessage.tasks[0].puzzle.type, 'keypad');
+  assert.equal(levelMessage.tasks.length, 2);
+  assert.equal(levelMessage.tasks[0].type, 'elevator');
+  assert.equal(levelMessage.tasks[0].puzzle.type, 'colorcopy');
+  assert.equal(levelMessage.tasks[1].type, 'keyturn');
+  assert.equal(levelMessage.tasks[1].puzzle, null);
   assert.equal(levelMessage.spawns.guest.x, room.players.get('guest').x);
   assert.equal(room.players.get('guest').hp, 100);
 
@@ -157,10 +185,18 @@ test('co-op run completes all fourteen levels, shares objectives, and wins', () 
         true,
       );
     } else {
-      assert.equal(room.tasks.length, 1);
-      assert.equal(room.tasks[0].puzzle?.type, config.puzzle);
+      assert.equal(room.tasks.length, (config.tasks ?? []).reduce((sum, definition) => sum + definition.count, 0));
+      if (config.puzzle) assert.equal(room.tasks[0].puzzle?.type, config.puzzle);
     }
     completeObjectives(room, 'guest');
+    if (config.kingSurvival) {
+      room.objectives.kingRemaining = 0;
+      room._checkPower(true);
+    }
+    if (config.endBlackout) {
+      room.objectives.endBlackoutRemaining = 0;
+      room._checkPower(true);
+    }
     assert.equal(room.objectives.fuses, config.fuses);
     assert.equal(room.objectives.tasks.done, room.tasks.length);
     assert.equal(room.objectives.powered, true);
@@ -193,7 +229,7 @@ test('consumables, inventory cap, locked door feedback and invalid pickups', () 
   assert.equal(room.level, 0);
   assert.ok(messagesOfType(sent, 'toast', 'p1').at(-1).message.text.includes('出口仍被锁住'));
 
-  const almond = room.items.find((item) => item.type === 'almond');
+  const almond = room.items.find((item) => item.type === 'almond' && item.container?.style === 'drawer');
   player.x = almond.x;
   player.z = almond.z;
   player.inv.almond = 2;
@@ -462,8 +498,6 @@ test('if the last living teammate leaves, the remaining spectator can restart', 
 
 test('developer mode can start a solo room directly at any chosen level', () => {
   for (const [level, type, puzzleType] of [
-    [5, 'cake', 'sliding'],
-    [6, 'files', 'ordering'],
     [8, 'terminal', 'mastermind'],
   ]) {
     const { room } = makeRoom(0x0de710 + level);
@@ -477,6 +511,17 @@ test('developer mode can start a solo room directly at any chosen level', () => 
     assert.equal(room.objectives.powered, false);
     assert.ok(room.map.grid[1][1] === 0, 'the solo player spawns on walkable floor');
   }
+
+  const { room: fun } = makeRoom(0x0de705);
+  fun.addPlayer('dev', '开发者');
+  assert.equal(fun.start('dev', 5), true);
+  assert.equal(fun.level, 5);
+  assert.equal(fun.tasks.length, 0);
+  assert.equal(LEVELS[5].layout, 'levelfun');
+  assert.equal(LEVELS[5].autoPowered, true);
+  assert.equal(fun.objectives.powered, true, 'Level Fun opens on the slide exit without a puzzle task');
+  assert.equal(fun.monsters.filter((monster) => monster.type === 'partygoer').length, 4);
+  assert.equal(fun.monsters.some((monster) => monster.type === 'hound'), false);
 
   const { room: chase } = makeRoom(0x0de777);
   chase.addPlayer('dev', '开发者');
@@ -513,10 +558,10 @@ test('new entities have distinct behaviours: partygoers, skin-stealers, faceling
   assert.equal(partygoer.mode, 'chase', 'a partygoer should chase after seeing the player');
   assert.equal(partygoer.type, 'partygoer');
 
-  // Office: a disguised skin-stealer stays still until the player is close.
+  // Level 1: a disguised skin-stealer stays still until the player is close.
   const { room: office } = makeRoom(0x0ff1ce);
   office.addPlayer('p1', '测试员');
-  office.start('p1', 6);
+  office.start('p1', 1);
   const staff = office.players.get('p1');
   staff.spawnProtection = 0;
   const skinstealer = office.monsters.find((m) => m.type === 'skinstealer');
@@ -558,7 +603,7 @@ test('new entities have distinct behaviours: partygoers, skin-stealers, faceling
   assert.equal(chase.monsters.find((m) => m.type === 'clump').mode, 'chase');
   const { room: officeBacteria } = makeRoom(0xbac7e41a);
   officeBacteria.addPlayer('p1', '测试员');
-  officeBacteria.start('p1', 6);
+  officeBacteria.start('p1', 8);
   assert.ok(officeBacteria.monsters.some((m) => m.type === 'bacteria'));
 });
 
@@ -1068,7 +1113,7 @@ test('v1.13.2 walking floor-fall drops the WHOLE party into Level ! or Red Room'
   assert.equal(room.level, after, 'walking inside a special layer cannot chain-fall again');
 });
 
-test('v1.18 floor falls enter Level ! at most twice; after that 0.1% and Red Room only', () => {
+test('v1.18 after Level ! becomes a main chapter, floor falls only choose Red Room', () => {
   const { room } = makeRoom(0xfa11);
   room.addPlayer('p1', '甲');
   room.addPlayer('p2', '乙');
@@ -1086,40 +1131,20 @@ test('v1.18 floor falls enter Level ! at most twice; after that 0.1% and Red Roo
     room.aiRand = typeof roll === 'function' ? roll : () => roll;
     room._triggerFall(player);
   };
-  // Roll 0 succeeds at 1.8% and picks the first special level: Level !.
   fall(0);
   fall(0);
-  assert.deepEqual(visited.map((entry) => entry.dangerIndex), [7, 7]);
-  assert.equal(room.floorFallLevelBangCount, 2, 'two Level ! falls have been used');
-  assert.ok(visited.every((entry) => entry.source === 'fall'));
-
-  // The old 1.8% band must now be rejected: only 0.1% remains.
+  assert.deepEqual(visited.map((entry) => entry.dangerIndex), [14, 14]);
+  assert.equal(room.floorFallLevelBangCount, 0, 'Level ! is no longer a floor-fall target');
   const before = visited.length;
   fall(0.005);
-  assert.equal(visited.length, before, 'a 0.5% roll must fail once the 0.1% limit applies');
-  fall(0.004);
-  assert.equal(visited.length, before, 'the 1.8% fall chance must no longer apply');
-  // A roll inside the new 0.1% band must always land in Red Room (L0.1).
-  fall(0.0005);
-  assert.equal(visited.length, before + 1);
-  assert.equal(visited.at(-1).dangerIndex, 14, 'the 0.1% roll must enter L0.1');
-  assert.equal(room.floorFallLevelBangCount, 2);
-  // Even a zero roll (which used to pick Level !) now goes to Red Room only.
-  fall(0);
+  assert.equal(visited.length, before + 1, 'the 1.8% band still succeeds');
   assert.equal(visited.at(-1).dangerIndex, 14);
-  assert.equal(visited.filter((entry) => entry.dangerIndex === 7).length, 2, 'Level ! can never be entered a third time by a fall');
-
-  // The cap survives a level restart in the same run...
-  room.phase = 'playing';
-  room.handle('p1', { t: 'restartLevel' });
-  assert.equal(room.floorFallLevelBangCount, 2, 'restarting a level must not refill the Level ! fall allowance');
-  // ...and resets when the host starts a fresh game.
-  room.phase = 'lobby';
-  assert.equal(room.start('p1', 0), true);
-  assert.equal(room.floorFallLevelBangCount, 0, 'a brand new run starts with two Level ! falls available');
+  fall(0.5);
+  assert.equal(visited.length, before + 1, 'a roll above 1.8% fails');
+  assert.ok(visited.every((entry) => entry.source === 'fall'));
 });
 
-test('v1.13.2 Level ! exit returns to the main chapter remembered when the party fell', () => {
+test('v1.13.2 Level ! is now a main chapter and its elevator advances to The End', () => {
   const { room } = makeRoom(0xbab3);
   room.addPlayer('p1', '甲');
   room.start('p1', 7);
@@ -1128,8 +1153,7 @@ test('v1.13.2 Level ! exit returns to the main chapter remembered when the party
   p.x = room.map.exit.x;
   p.z = room.map.exit.z;
   room.handle('p1', { t: 'interact' });
-  assert.equal(room.level, 3, 'Level ! elevator returns to the chapter the party came from');
-  assert.equal(room.returnMainLevel, null);
+  assert.equal(room.level, 26, 'mainline Level ! advances to The End (index 26)');
 });
 
 test('v1.13.2 host restart-level revives everyone, refreshes loot/entities and clears inventories', () => {
@@ -1175,9 +1199,8 @@ test('v1.15 snapshots run at 20 Hz and carry timestamps for client interpolation
 
 test('v1.16 new entities spawn in their levels and follow their ambush / hunter profiles', () => {
   const expectations = [
-    [1, 'scratcher'],
-    [2, 'watcher'],
-    [3, 'deathmoth'],
+    [1, 'skinstealer'],
+    [3, 'hound'],
     [6, 'wretch'],
     [8, 'scratcher'],
     [10, 'deathmoth'],
@@ -1194,7 +1217,7 @@ test('v1.16 new entities spawn in their levels and follow their ambush / hunter 
   // The Watcher waits like the Skin-Stealer, then springs when approached.
   const { room: pool } = makeRoom(0x604ce);
   pool.addPlayer('p1', '测试员');
-  pool.start('p1', 2);
+  pool.start('p1', 12);
   const player = pool.players.get('p1');
   player.spawnProtection = 0;
   const watcher = pool.monsters.find((monster) => monster.type === 'watcher');
@@ -1423,4 +1446,431 @@ test('v1.21 the death event tells a dead host whether a living teammate remains'
   const secondDeath = messagesOfType(sent, 'event').find((entry) => entry.message.kind === 'death' && entry.message.targetId === 'p2');
   assert.equal(secondDeath.message.othersAlive, false, 'the last survivor has nobody to spectate');
   assert.equal(room.phase, 'failed');
+});
+
+test('v1.26 Level 188 is a hotel floor: collect four CRT TVs, then solve the Mastermind TV wall', () => {
+  const config = LEVELS[20];
+  assert.equal(config.name, '百叶窗');
+  assert.equal(config.displayIndex, '188');
+  assert.equal(config.theme, 'hotel188');
+  assert.equal(config.layout, 'hotel188');
+  assert.equal(config.puzzle, 'mastermind');
+  assert.equal(config.tasks[0].type, 'tvwall');
+  assert.equal(config.crtTvs, 4);
+  assert.equal(config.spiders, 1);
+  assert.equal(config.special, undefined);
+
+  const { room, sent } = makeRoom(0x12600);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 20);
+  const player = room.players.get('p1');
+  const task = room.tasks[0];
+  assert.equal(task.puzzle.type, 'mastermind');
+  assert.equal(room.map.exit.cellX, 21);
+  assert.equal(room.map.exit.cellZ, 43, 'the exit belongs to the southern TV room');
+  assert.equal(room._publicTask(task).locked, true);
+  assert.equal(room._publicTask(task).lockReason, '电视墙还缺 4 台 CRT 电视机');
+  assert.equal(room.monsters.filter((monster) => monster.type === 'spider').length, 1);
+  assert.equal(room.monsters.some((monster) => monster.type === 'window'), false);
+
+  player.x = task.x;
+  player.z = task.z;
+  room.handle('p1', { t: 'solvePuzzle', taskId: task.id, answer: expectedAnswer(task.puzzle) });
+  assert.equal(room.tasks[0].done, false, 'the TV wall rejects answers before the four CRT sets arrive');
+  assert.ok(messagesOfType(sent, 'toast', 'p1').at(-1).message.text.includes('还缺 4 台 CRT'));
+
+  const crts = room.items.filter((item) => item.type === 'crt');
+  assert.equal(crts.length, 4);
+  for (const item of crts) {
+    teleportToItem(room, 'p1', item);
+    if (item.container && !item.container.opened) room.handle('p1', { t: 'openContainer', itemId: item.id });
+    room.handle('p1', { t: 'pickup', itemId: item.id });
+  }
+  assert.equal(room.objectives.tvs, 4);
+  assert.equal(room._publicTask(task).locked, false);
+  assert.equal(room.objectives.powered, false, 'TVs alone do not open the exit');
+
+  teleportToItem(room, 'p1', task);
+  room.handle('p1', { t: 'solvePuzzle', taskId: task.id, answer: expectedAnswer(task.puzzle) });
+  assert.equal(room.tasks[0].done, true);
+  assert.equal(room.objectives.powered, true);
+  player.x = room.map.exit.x;
+  player.z = room.map.exit.z;
+  room.handle('p1', { t: 'interact' });
+  assert.equal(room.phase, 'won', 'Level 188 now closes the mainline run');
+});
+
+test('v1.26 the glass-gallery spider ignores a crouched player in the hide lane and patrols its zone', () => {
+  const { room } = makeRoom(0x12601);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 20);
+  const player = room.players.get('p1');
+  const spider = room.monsters.find((monster) => monster.type === 'spider');
+  assert.ok(spider);
+  const size = room.map.size;
+  const hideSpot = cellToWorld(37, 4, size);
+  player.spawnProtection = 0;
+  player.x = hideSpot.x;
+  player.z = hideSpot.z;
+  player.crouching = true;
+  player.moving = true;
+  player.sprinting = true;
+  player.flash = true;
+  spider.mode = 'patrol';
+  spider.targetId = null;
+  spider.alert = 0;
+  spider.attackCd = 0;
+  room._updateHound(spider, 0.05);
+  assert.notEqual(spider.mode, 'chase', 'crouching behind the glass breaks the spider lock');
+  assert.equal(spider.targetId, null);
+
+  const zone = room.map.spiderZone;
+  assert.ok(zone);
+  for (let i = 0; i < 24; i += 1) {
+    const cell = room._randomSpiderPatrolCell(spider);
+    assert.ok(cell, 'a patrol target must exist inside the glass gallery');
+    assert.ok(cell.x >= zone.x0 && cell.x <= zone.x1 && cell.z >= zone.z0 && cell.z <= zone.z1);
+  }
+
+  player.crouching = false;
+  spider.mode = 'patrol';
+  spider.targetId = null;
+  spider.alert = 0;
+  room._updateHound(spider, 0.05);
+  assert.equal(spider.mode, 'chase', 'standing in the same spot lets the spider hear and lock on');
+  assert.equal(spider.targetId, 'p1');
+});
+
+test('v1.26 the hidden seam at the end of the glass gallery enters Level 363 and Level 363 is inescapable', () => {
+  const { room } = makeRoom(0x12602);
+  room.addPlayer('p1', '测试员');
+  room.addPlayer('p2', '队友');
+  room.start('p1', 20);
+  const player = room.players.get('p1');
+  const seam = room.map.portals.find((portal) => portal.id === 'cheat-seam');
+  assert.ok(seam, 'Level 188 has a dedicated glass-gallery seam');
+  assert.equal(seam.targetLevel, 23);
+  assert.equal(seam.targetPortal, 'cheat-arrival');
+  assert.equal(seam.oneWay, true);
+  player.portalCooldown = 0;
+  assert.equal(room._usePortal(player, seam, true), 'level');
+  assert.equal(room.level, 23);
+  assert.equal(LEVELS[room.level].name, '你作弊了');
+  assert.equal(room.entryInfo?.seamless, true);
+  assert.equal(room.entryInfo?.source, 'seam');
+  assert.equal(room.items.length, 0, 'the cheat room has no supplies');
+  assert.equal(room.tasks.length, 0, 'the cheat room has no puzzles');
+  assert.equal(room.monsters.length, 0, 'the cheat room has no entities');
+  assert.equal(room.noEscape, true);
+  assert.equal(room.phase, 'playing');
+  assert.equal(room.map.portals.some((portal) => portal.id === 'cheat-arrival'), true);
+  const arrival = room.map.portals.find((portal) => portal.id === 'cheat-arrival');
+  assert.ok(Math.hypot(player.x - arrival.arriveX, player.z - arrival.arriveZ) < 1.2);
+  assert.ok(Math.hypot(player.x - arrival.x, player.z - arrival.z) > arrival.radius, 'arrival does not bounce straight back');
+  assert.equal(room._usePortal(player, arrival, true), 'none', 'the arrival anchor is one-way and has no return target');
+  assert.equal(room.level, 23);
+});
+
+test('v1.28 physical Level 0 Manila room, liminal mirror, loop and double-sided portals', () => {
+  const { room, sent } = makeRoom(0x12801);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 0);
+  const player = room.players.get('p1');
+  const manila = room.map.manilaRoom;
+  assert.ok(manila);
+  const center = cellToWorld(16, 16, room.map.size);
+  player.x = center.x;
+  player.z = center.z;
+  player.hp = 40;
+  player.sanity = 40;
+  player.spawnProtection = 0;
+  const hound = room.monsters.find((monster) => monster.type === 'hound');
+  hound.mode = 'patrol';
+  hound.targetId = null;
+  hound.alert = 0;
+  hound.attackCd = 0;
+  hound.x = center.x + 5.5;
+  hound.z = center.z;
+  room.update(0.5);
+  assert.equal(room.level, 0, 'entering Manila never leaves Level 0');
+  assert.ok(player.hp > 40 && player.hp < 41, 'physical Manila room restores HP slowly');
+  assert.ok(player.sanity > 40 && player.sanity < 42, 'physical Manila room restores sanity slowly');
+  assert.notEqual(hound.mode, 'chase', 'hostile hunters do not lock onto a player inside Manila');
+  assert.ok(messagesOfType(sent, 'toast', 'p1').some((entry) => entry.message.text.includes('马尼拉房间')));
+
+  const gridWrong = room.map.portals.find((entry) => entry.id === 'liminal-grid-wrong');
+  const mirrorArrive = room.map.portals.find((entry) => entry.id === gridWrong.targetPortal);
+  assert.equal(room._usePortal(player, gridWrong, true), 'same');
+  assert.equal(room.level, 0);
+  assert.equal(player.gravityFlipped, true, 'the wrong wooden cell flips gravity');
+  assert.ok(Math.abs(player.x - mirrorArrive.arriveX) < 0.001);
+  assert.ok(Math.abs(player.z - mirrorArrive.arriveZ) < 0.001);
+
+  const mirrorExit = room.map.portals.find((entry) => entry.id === 'liminal-mirror-exit');
+  const loopStart = room.map.portals.find((entry) => entry.id === 'liminal-loop-start');
+  room._usePortal(player, mirrorExit, true);
+  assert.equal(room.level, 0);
+  assert.equal(player.gravityFlipped, false, 'leaving the mirror room restores gravity');
+  assert.ok(Math.abs(player.x - loopStart.arriveX) < 0.001);
+  assert.ok(Math.abs(player.z - loopStart.arriveZ) < 0.001);
+
+  const loopEnd = room.map.portals.find((entry) => entry.id === 'liminal-loop-end');
+  room._usePortal(player, loopEnd, true);
+  assert.equal(room.level, 0);
+  assert.ok(Math.abs(player.x - loopStart.arriveX) < 0.001, 'the fault corridor loops back to its west end');
+  assert.ok(Math.abs(player.z - loopStart.arriveZ) < 0.001);
+
+  const doubleA = room.map.portals.find((entry) => entry.id === 'liminal-double-a');
+  const doubleB = room.map.portals.find((entry) => entry.id === 'liminal-double-b');
+  assert.equal(room._usePortal(player, doubleA, true), 'same');
+  assert.ok(Math.abs(player.x - doubleB.arriveX) < 0.001);
+  assert.ok(Math.abs(player.z - doubleB.arriveZ) < 0.001);
+  assert.equal(room._usePortal(player, doubleB, true), 'same');
+  assert.ok(Math.abs(player.x - doubleA.arriveX) < 0.001);
+  assert.ok(Math.abs(player.z - doubleA.arriveZ) < 0.001);
+  assert.deepEqual(room.map.specialProps.map((entry) => entry.type), ['portalGrid', 'portalPlane', 'portalPlane']);
+});
+
+test('v1.23 the red door is one-way, strips supplies, drains vitals and sends the party back on death', () => {
+  const { room, sent } = makeRoom(0x654321);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 0);
+  const player = room.players.get('p1');
+  const redDoor = room.map.portals.find((portal) => portal.kind === 'red');
+  assert.equal(room._usePortal(player, redDoor, true), 'level');
+  assert.equal(room.level, 14);
+  assert.equal(room.returnMainLevel, 0);
+  assert.equal(room.items.length, 0, 'the red trap has no supplies');
+  assert.equal(room.monsters.length, 0, 'the room kills with hunger/exhaustion, not entities');
+  player.spawnProtection = 0;
+  player.hp = 1.4;
+  player.sanity = 100;
+  room.update(0.25);
+  room.update(0.25);
+  room.update(0.25);
+  assert.equal(player.alive, false, 'hunger/exhaustion eventually kills');
+  assert.equal(player.hp, 0);
+  assert.equal(
+    messagesOfType(sent, 'event').filter((entry) => entry.message.kind === 'portal').length,
+    0,
+    'hidden seams must not announce themselves with a portal event',
+  );
+  for (let i = 0; i < 12; i += 1) room.update(0.25);
+  assert.equal(room.level, 0, 'death wakes the party back in the main level');
+  assert.equal(room.phase, 'playing');
+  assert.equal(player.alive, true);
+  assert.equal(player.hp, 100);
+});
+
+test('v1.23 Manila food heals immediately and M.E.G. files are delivered only to the picker', () => {
+  const { room, sent } = makeRoom(0xabcdef);
+  room.addPlayer('p1', '读者');
+  room.addPlayer('p2', '旁观者');
+  room.start('p1', 21);
+  const reader = room.players.get('p1');
+  const fileItem = room.items.find((item) => item.type === 'megfile');
+  assert.ok(fileItem);
+  reader.x = fileItem.x;
+  reader.z = fileItem.z;
+  room.handle('p1', { t: 'openContainer', itemId: fileItem.id });
+  room.handle('p1', { t: 'pickup', itemId: fileItem.id });
+  const megEvents = messagesOfType(sent, 'event', 'p1').filter((entry) => entry.message.kind === 'megfile');
+  assert.equal(megEvents.length, 1);
+  assert.match(megEvents[0].message.title, /M\.E\.G\./);
+  assert.ok(megEvents[0].message.body.length > 40);
+  assert.equal(room.items.find((entry) => entry.id === fileItem.id).taken, true);
+
+  const food = room.items.find((item) => item.type === 'ration');
+  assert.ok(food);
+  reader.x = food.x;
+  reader.z = food.z;
+  reader.hp = 40;
+  reader.sanity = 40;
+  room.handle('p1', { t: 'openContainer', itemId: food.id });
+  room.handle('p1', { t: 'pickup', itemId: food.id });
+  assert.equal(reader.hp, 58);
+  assert.equal(reader.sanity, 45);
+  assert.equal(food.taken, true);
+  assert.ok(Object.values(reader.inv).every(Number.isFinite), 'instant food never corrupts the inventory counters');
+  assert.equal(room.monsters.length, 0);
+
+  // Re-entering Manila must not respawn a document this run already read.
+  // Level 22 is The Hub since v1.31, so re-entry is simulated by reloading the
+  // same level rather than through the retired gallery portal.
+  const takenDoc = fileItem.docId;
+  assert.equal(room._usePortal(reader, room.map.portals.find((entry) => entry.id === 'manila-return-0'), true), 'level');
+  assert.equal(room.level, 0);
+  room.level = 21;
+  room._loadLevel(true);
+  const remainingFiles = room.items.filter((item) => item.type === 'megfile');
+  assert.equal(remainingFiles.length, 1);
+  assert.notEqual(remainingFiles[0].docId, takenDoc);
+});
+
+test('v1.24 every-level hidden seams loop locally, silently and without swapping layers', () => {
+  for (const levelIndex of [1, 3, 7, 14]) {
+    const { room, sent } = makeRoom(0x1a2b3c + levelIndex);
+    room.addPlayer('p1', '测试员');
+    room.start('p1', levelIndex);
+    const player = room.players.get('p1');
+    const first = room.map.portals.find((portal) => portal.id === 'seam-loop-a');
+    const second = room.map.portals.find((portal) => portal.id === 'seam-loop-b');
+    assert.ok(first && second, `L${levelIndex} should expose its generic seam pair`);
+    assert.equal(first.hidden, true);
+    assert.equal(first.seamless, true);
+    player.spawnProtection = 999;
+    player.x = first.x;
+    player.z = first.z;
+    player.portalCooldown = 0;
+    sent.length = 0;
+    const beforeLevel = room.level;
+    room.update(0.05);
+    assert.equal(room.level, beforeLevel, 'a loop seam never swaps the layer');
+    assert.ok(Math.abs(player.x - second.arriveX) < 0.001);
+    assert.ok(Math.abs(player.z - second.arriveZ) < 0.001);
+    assert.equal(
+      messagesOfType(sent, 'event').filter((entry) => entry.message.kind === 'portal').length,
+      0,
+      'hidden seams must not announce themselves',
+    );
+    assert.equal(
+      messagesOfType(sent, 'toast').filter((entry) => /进入 /.test(entry.message.text)).length,
+      0,
+      'no level-entered toast should reveal a local seam',
+    );
+  }
+});
+
+test('v1.44 straight-corridor seam triggers preserve heading and arrive two cells behind', () => {
+  const { room } = makeRoom(0x12701);
+  room.addPlayer('p1', '测试员');
+  room.start('p1', 11);
+  const player = room.players.get('p1');
+  const portal = room.map.portals.find((entry) => entry.id === 'seam-loop-a');
+  const target = room.map.portals.find((entry) => entry.id === portal.targetPortal);
+  assert.ok(portal.trigger && target);
+  // A straight corridor slice: the trigger fills exactly one 4 m cell, not a
+  // 2×2 corner quadrant.
+  assert.equal(portal.trigger.x1 - portal.trigger.x0, CELL);
+  assert.equal(portal.trigger.z1 - portal.trigger.z0, CELL);
+  const center = portalCenter(portal);
+  assert.ok(Math.abs(center.x - portal.x) < 0.001 && Math.abs(center.z - portal.z) < 0.001);
+  assert.equal(portal.seamArrival, true);
+  assert.equal(target.seamArrival, true);
+  assert.ok(
+    Math.abs(Math.hypot(target.arriveX - target.x, target.arriveZ - target.z) - CELL * 2) < 0.01,
+    'the destination arrival point sits two cells behind its trigger',
+  );
+
+  player.x = portal.x;
+  player.z = portal.z;
+  player.y = 0.3;
+  player.vy = 1;
+  player.grounded = false;
+  player.yaw = 0.7;
+  player.pitch = -0.33;
+  player.portalCooldown = 0;
+
+  room.handle('p1', { t: 'portal', level: 11, portalId: portal.id });
+  assert.equal(room.level, 11, 'a loop prediction never changes the layer');
+  assert.ok(Math.abs(player.x - target.arriveX) < 0.001);
+  assert.ok(Math.abs(player.z - target.arriveZ) < 0.001);
+  assert.equal(portalContains(target, player.x, player.z), false, 'arrival starts outside the destination box');
+  assert.equal(player.yaw, 0.7, 'generated seam pairs keep the source heading');
+  assert.equal(player.pitch, -0.33, 'the camera pitch is not snapped on a loop seam');
+  assert.equal(player.y, 0.3, 'vertical motion survives the seam');
+  assert.equal(player.vy, 1);
+  assert.equal(player.grounded, false);
+
+  // The destination trigger is 10 m from the arrival point to its far edge.
+  // During the 1.35 s cooldown no allowed speed can clear that span, so a
+  // player walking straight must cross the trigger again: the seam loops.
+  for (const speed of [PLAYER.CROUCH_SPEED, PLAYER.WALK_SPEED, PLAYER.SPRINT_SPEED]) {
+    assert.ok(
+      speed * 1.35 < CELL * 2 + CELL / 2,
+      `speed ${speed} m/s must not leave the trigger box before the cooldown ends`,
+    );
+  }
+  // Sprinting diagonal/north along the destination corridor: after the
+  // cooldown the player is still inside the trigger box and the server sends
+  // them back to the original seam's arrival point, not through the corridor.
+  const heading = target.yaw + Math.PI; // from arrival toward the trigger
+  player.x = target.arriveX + Math.sin(heading) * PLAYER.SPRINT_SPEED * 1.35;
+  player.z = target.arriveZ + Math.cos(heading) * PLAYER.SPRINT_SPEED * 1.35;
+  assert.equal(portalContains(target, player.x, player.z), true, 'sprinters are still inside the trigger at cooldown end');
+  player.portalCooldown = 0;
+  room.elapsed += 2;
+  assert.equal(room._updatePortals(), false, 'a same-level loop does not replace the map');
+  assert.ok(Math.abs(player.x - portal.arriveX) < 0.001, 'looping returns to the paired seam arrival');
+  assert.ok(Math.abs(player.z - portal.arriveZ) < 0.001);
+  assert.equal(portalContains(portal, player.x, player.z), false, 'looping arrival starts outside the paired box');
+
+  // Server fallback without the prediction packet: standing on the trigger's
+  // edge still counts as inside the whole corridor cell.
+  const edge = { x: portal.trigger.x0 + 0.25, z: portal.trigger.z0 + 0.25 };
+  player.x = edge.x;
+  player.z = edge.z;
+  player.portalCooldown = 0;
+  room.elapsed += 2;
+  assert.equal(room._updatePortals(), false, 'a same-level loop does not replace the map');
+  assert.ok(Math.abs(player.x - target.arriveX) < 0.001);
+  assert.ok(Math.abs(player.z - target.arriveZ) < 0.001);
+});
+
+test('v1.44 sprinting straight through paired seams loops for the whole run', () => {
+  const { room } = makeRoom(0x14401);
+  room.addPlayer('p1', '循环测试员');
+  room.start('p1', 11);
+  const player = room.players.get('p1');
+  player.alive = true;
+  const first = room.map.portals.find((entry) => entry.id === 'seam-loop-a');
+  const second = room.map.portals.find((entry) => entry.id === 'seam-loop-b');
+  assert.ok(first && second);
+  assert.ok(Math.abs(first.yaw - second.yaw) < 1e-9, 'both seams face the same way');
+  // Arrival sits behind each trigger. Walking opposite the inward vector from
+  // an arrival point reaches that corridor's trigger, and after teleporting it
+  // reaches the paired corridor's trigger the same way.
+  const heading = first.yaw + Math.PI;
+  const vx = Math.sin(heading) * PLAYER.SPRINT_SPEED;
+  const vz = Math.cos(heading) * PLAYER.SPRINT_SPEED;
+  player.x = first.arriveX;
+  player.z = first.arriveZ;
+  player.y = 0;
+  player.portalCooldown = 0;
+  room.elapsed = 0;
+  const arrivals = [];
+  const dt = 0.02;
+  for (let step = 0; step < 500; step += 1) {
+    room.elapsed += dt;
+    player.x += vx * dt;
+    player.z += vz * dt;
+    const beforeX = player.x;
+    const beforeZ = player.z;
+    const levelBefore = room.level;
+    assert.equal(room._updatePortals(), false, 'a same-level seam never replaces the map');
+    assert.equal(room.level, levelBefore);
+    if (player.x !== beforeX || player.z !== beforeZ) {
+      const toFirst = Math.hypot(player.x - first.arriveX, player.z - first.arriveZ);
+      const toSecond = Math.hypot(player.x - second.arriveX, player.z - second.arriveZ);
+      assert.ok(Math.min(toFirst, toSecond) < 0.001, 'each teleport lands on a paired seam arrival');
+      arrivals.push(toFirst < toSecond ? 'a' : 'b');
+    }
+    assert.ok(
+      isWalkableWorld(room.map.grid, player.x, player.z, PLAYER.RADIUS),
+      `player stays on a walkable corridor cell at step ${step}`,
+    );
+  }
+  assert.ok(arrivals.length >= 5, `ten seconds of sprinting must loop repeatedly, got ${arrivals.length} hops`);
+  assert.equal(new Set(arrivals).size, 2, 'the loop alternates between both seam corridors');
+  for (let index = 1; index < arrivals.length; index += 1) {
+    assert.notEqual(arrivals[index], arrivals[index - 1], 'consecutive hops alternate seams');
+  }
+  // The player must never escape to the corridor's far end after the first
+  // teleport: a final position belongs to one of the two arrival zones.
+  const finalToFirst = Math.hypot(player.x - first.arriveX, player.z - first.arriveZ);
+  const finalToSecond = Math.hypot(player.x - second.arriveX, player.z - second.arriveZ);
+  assert.ok(
+    Math.min(finalToFirst, finalToSecond) < PLAYER.SPRINT_SPEED * 1.35 + CELL,
+    'after ten seconds the player is still cycling within the seam corridors',
+  );
 });

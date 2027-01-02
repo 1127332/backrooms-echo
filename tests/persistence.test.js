@@ -217,7 +217,10 @@ test('v1.19 online rooms autosave to disk and resume with the same player keys a
   assert.ok(host2Level.elapsed >= expected.elapsed, 'the level timestamp continues from the save');
   assert.ok(host2Level.spawns[host2Welcome.id]);
   assert.equal(host2Level.items.find((candidate) => candidate.id === item.id).taken, true);
-  assert.equal(loaded.room.players.get(host2Welcome.id).hp, expected.hp);
+  assert.ok(
+    Math.abs(loaded.room.players.get(host2Welcome.id).hp - expected.hp) < 0.5,
+    'persisted HP should resume (a fraction may recover inside the physical safe room)',
+  );
   assert.equal(loaded.room.players.get(host2Welcome.id).x, expected.x);
   assert.equal(loaded.room.players.get(host2Welcome.id).z, expected.z);
   assert.equal(loaded.room.players.get(host2Welcome.id).inv[savedType], expected.inv[savedType]);
@@ -403,6 +406,7 @@ test('v1.20 an online room where everyone is down auto-restarts the same level',
 test('v1.20 continuing the same save from a second page tells the old page and takes over', async (t) => {
   let server = null;
   const clients = [];
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'backrooms-persist-v120-'));
   t.after(async () => {
     for (const client of clients) {
       try {
@@ -412,8 +416,9 @@ test('v1.20 continuing the same save from a second page tells the old page and t
       }
     }
     await server?.close().catch(() => {});
+    await fs.rm(dir, { recursive: true, force: true });
   });
-  server = createGameServer({ port: 0, host: '127.0.0.1', persist: true });
+  server = createGameServer({ port: 0, host: '127.0.0.1', persist: true, saveDir: dir, autosaveMs: 5000 });
   const address = await server.start();
   const wsUrl = `ws://127.0.0.1:${address.port}/ws`;
   const first = await openClient(wsUrl);

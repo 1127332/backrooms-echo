@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, MAIN_LEVELS, TASK_INFO } from '../shared/config.js';
+import { ITEM_INFO, LEVELS, MAIN_LEVELS, MONSTER_INFO, TASK_INFO } from '../shared/config.js';
 import {
   PUZZLE_TYPES,
   applyLightClick,
@@ -45,6 +45,20 @@ test('every puzzle type is deterministic, solvable and rejects wrong answers', (
   }
 });
 
+test('v1.29 Level 0 balance beam uses a six-step Q/E sequence and rejects any wrong key', () => {
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const puzzle = createPuzzle('balance', seed * 977);
+    assert.equal(puzzle.type, 'balance');
+    assert.equal(puzzle.sequence.length, 6);
+    assert.equal(puzzle.sequence.every((key) => key === 'Q' || key === 'E'), true);
+    assert.equal(checkPuzzle(puzzle, [...puzzle.sequence]), true);
+    const wrong = [...puzzle.sequence];
+    wrong[3] = wrong[3] === 'Q' ? 'E' : 'Q';
+    assert.equal(checkPuzzle(puzzle, wrong), false);
+    assert.equal(checkPuzzle(puzzle, wrong.slice(0, 5)), false);
+  }
+});
+
 test('lights-out boards are solvable with the shared click solver', () => {
   for (let seed = 1; seed <= 30; seed += 1) {
     const puzzle = createPuzzle('lightsout', seed * 131);
@@ -77,16 +91,16 @@ test('pipes connectivity and mastermind feedback behave like the overlay', () =>
 test('fourteen levels use thirteen mechanics, one escape run and five advanced wings', () => {
   assert.deepEqual(PUZZLE_TYPES, [
     'lightsout', 'keypad', 'pipes', 'simon', 'pairs', 'sliding', 'ordering', 'mastermind',
-    'fuses', 'garden', 'cipher', 'frames', 'pouring',
+    'fuses', 'garden', 'cipher', 'frames', 'pouring', 'balance', 'colorcopy', 'password',
   ]);
   assert.deepEqual(LEVELS.map((level) => level.puzzle), [
-    'lightsout', 'keypad', 'pipes', 'simon', 'pairs', 'sliding', 'ordering', null, 'mastermind',
+    'balance', 'colorcopy', null, null, 'keypad', null, null, null, 'mastermind',
     'fuses', 'garden', 'cipher', 'frames', 'pouring', null,
-    'simon', 'keypad', 'sliding', 'pairs', 'frames',
+    'simon', 'keypad', 'sliding', 'pairs', 'frames', 'mastermind', null, null, null, null, null, null, null, null, null, null,
   ]);
-  assert.equal(LEVELS.length, 20);
+  assert.equal(LEVELS.length, 31);
   assert.equal(LEVELS[7].escapeRun, true);
-  assert.equal(LEVELS[7].special, true);
+  assert.equal(Boolean(LEVELS[7].special), false);
   assert.equal(LEVELS.slice(9, 14).every((level) => Boolean(level.puzzle) && !level.escapeRun), true);
   assert.deepEqual(LEVELS.slice(9, 14).map((level) => level.theme), ['parking', 'greenhouse', 'airport', 'cinema', 'ward']);
   // v1.13.2: Red Room + Level ! are special detours; mainline keeps 13 chapters/puzzles.
@@ -96,20 +110,52 @@ test('fourteen levels use thirteen mechanics, one escape run and five advanced w
   assert.equal(LEVELS[14].noEscape, true);
   assert.equal(LEVELS[14].theme, 'redroom');
   assert.equal(LEVELS[14].tasks.length, 0);
-  assert.equal(MAIN_LEVELS.length, 18);
-  assert.equal(MAIN_LEVELS.some((level) => level.index === 7 || level.index === 14), false);
+  assert.equal(MAIN_LEVELS.length, 28);
+  assert.equal(MAIN_LEVELS.some((level) => level.index === 7), true);
+  assert.equal(MAIN_LEVELS.some((level) => level.index === 14), false);
   // v1.21: five late chapters with new themes, entities and re-skinned puzzles.
-  assert.deepEqual(LEVELS.slice(15).map((level) => level.name), ['紫晶圣堂', '藏骨堂', '永夜派对厅', '凯蒂的玩具屋', '镜中马戏团']);
-  assert.deepEqual(LEVELS.slice(15).map((level) => level.theme), ['cathedral', 'ossuary', 'partyhall', 'toyroom', 'circus']);
+  assert.deepEqual(LEVELS.slice(15).map((level) => level.name), [
+    '紫晶圣堂', '藏骨堂', '永夜派对厅', '凯蒂的玩具屋', '镜中马戏团', '百叶窗', '马尼拉房间', '枢纽', '你作弊了', '恐怖旅馆', '泳池层', '终章', 'Motion', '街机厅', '零食间', '重塑混乱',
+  ]);
+  assert.deepEqual(LEVELS.slice(15).map((level) => level.theme), [
+    'cathedral', 'ossuary', 'partyhall', 'toyroom', 'circus', 'hotel188', 'manila', 'office', 'cheat363', 'hotel188', 'pool', 'manila', 'courtyard', 'mall', 'office', 'lobby',
+  ]);
   for (const level of LEVELS) {
     for (const type of [
       'facelings', 'partygoers', 'skinstealers', 'bacterias', 'clumps',
       'watchers', 'scratchers', 'deathmoths', 'wretches',
       'bone_thieves', 'party_hosts', 'killjoys', 'kitties', 'jesters',
+      'windows', 'spiders',
     ]) {
       assert.ok(Number.isFinite(level[type]), `${level.name} should declare ${type}`);
     }
   }
+});
+
+test('v1.26 Level 188 TV wall, CRT items and the glass-gallery spider are configured', () => {
+  const level188 = LEVELS[20];
+  assert.equal(level188.theme, 'hotel188');
+  assert.equal(level188.layout, 'hotel188');
+  assert.equal(level188.puzzle, 'mastermind');
+  assert.deepEqual(level188.tasks, [{ type: 'tvwall', count: 1 }]);
+  assert.equal(level188.crtTvs, 4);
+  assert.equal(level188.spiders, 1);
+  assert.equal(level188.windows ?? 0, 0, 'the old window-face mechanic is gone from Level 188');
+  assert.equal(TASK_INFO.tvwall.puzzle, 'mastermind');
+  assert.ok(TASK_INFO.tvwall.name && TASK_INFO.tvwall.action && TASK_INFO.tvwall.puzzleCopy?.intro);
+  assert.equal(ITEM_INFO.crt.objective, true);
+  assert.ok(MONSTER_INFO.spider.name && MONSTER_INFO.spider.tip);
+
+  const level363 = LEVELS[23];
+  assert.equal(level363.displayIndex, '363');
+  assert.equal(level363.name, '你作弊了');
+  assert.equal(level363.theme, 'cheat363');
+  assert.equal(level363.layout, 'cheat363');
+  assert.equal(level363.puzzle, null);
+  assert.equal(level363.special, true);
+  assert.equal(level363.noEscape, true);
+  assert.equal(level363.cheatRoom, true);
+  assert.equal(level363.excludeFromFalls, true);
 });
 
 test('v1.21 the five re-skinned chapter consoles keep the old puzzle mechanics but get their own copy', () => {

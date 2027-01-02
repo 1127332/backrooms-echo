@@ -116,8 +116,10 @@ test('HTTP health, room creation, joining, state sync, start and disconnect noti
   );
   assert.equal(guestSnap.phase, 'playing');
   assert.equal(guestSnap.objectives.needFuses, 0);
-  assert.equal(guestSnap.tasks.length, 1);
-  assert.equal(guestSnap.tasks[0].puzzle.type, 'lightsout');
+  assert.equal(guestSnap.tasks.length, 2);
+  assert.equal(guestSnap.tasks[0].type, 'ladder');
+  assert.equal(guestSnap.tasks[0].puzzle, null);
+  assert.equal(guestSnap.tasks[1].puzzle.type, 'balance');
   assert.ok(guestSnap.items.length >= 5);
 
   // A non-host leaving updates the room and its snapshots.
