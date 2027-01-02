@@ -9,6 +9,11 @@
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
 >
+> **v1.68.0（2027-01-02）：The Hub 前哨配电闸**
+> - 按参考/攻略补上 5 个 `hubpower` 配电闸任务（基地南墙 x21..25,z5）：3 台校准终端 → 5 闸全部扳上 → 才解锁 M.E.G. 电脑 → `itheardyou` → Gate.exe。Hub 总任务 10；配电闸为 5 个直接 E 任务，复用 breaker 墙面模型。
+> - 单测 **130/130**；e2e-single（3 次 matchcolumns、5 次 hubpower、枢纽 cleared）/multiplayer 通过。dist/index.html **1,387,535 B**；play/offline **12,084,566 B**；旧 pid 24360→新 pid **14180**；公网 200、**1,328,873** 字符，含 `v1.68.0`、`v1.68 The Hub 配电闸`。
+> - 记录 `docs/VERIFICATION_v1.68.0.md`。未做参考里的统一五滑块 POWER MANAGER 面板/供电灯光变化；其它层与全流程未完成。
+>
 > **v1.67.0（2027-01-02）：The Hub 终端找相同谜题**
 > - 三台 `hubterminal` 从 4 位数字键盘改为参考里的四列图案匹配：上方 4 个目标符号，下方 4 列只有一列逐行相同；点选正确列即通过。新增 `matchcolumns` 谜题、对应弹窗 UI/CSS 与 e2e 驱动；M.E.G. 电脑口令、Gate.exe、灯光走廊不变。
 > - 单测 **130/130**；e2e-single（3 次 `solved puzzle matchcolumns`、`枢纽 cleared`、`puzzle-hub-matchcolumns` 截图）/multiplayer 通过。dist/index.html **1,386,500 B**；play/offline **12,083,531 B**；旧 pid 24036→新 pid **24360**；公网 200、**1,328,168** 字符，含 `v1.67.0`、`v1.67 The Hub 终端找相同谜题`。

@@ -3906,6 +3906,7 @@ function buildTaskModel(type, done = false) {
   // arcade, lockbox and terminal get new dedicated models below.
   const alias = {
     panel: 'breaker',
+    hubpower: 'breaker',
     pump: 'valve',
     lantern: 'lamp',
     cake: 'arcade',

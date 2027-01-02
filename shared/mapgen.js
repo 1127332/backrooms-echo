@@ -2587,6 +2587,7 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
         cell = { ...theEndMeta.taskCell };
       } else if (config.layout === 'hub') {
         if (definition.type === 'hubterminal') cell = { x: 7 + i * 6, z: 1 };
+        else if (definition.type === 'hubpower') cell = { x: 21 + i, z: 5 };
         else if (definition.type === 'hubcomputer') cell = { x: Math.floor(size / 2), z: 1 };
         else if (definition.type === 'hubgate') cell = { x: size - 8, z: 1 };
         if (!cell) {

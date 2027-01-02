@@ -768,9 +768,18 @@ export class Room {
       const have = this.objectives?.elevatorKeys ?? 0;
       if (have < need) return `电梯还缺 ${need - have} 把钥匙`;
     }
+    if (task.type === 'hubpower') {
+      const done = (this.tasks ?? []).filter((entry) => entry.type === 'hubterminal' && entry.done).length;
+      if (done < 3) return `先完成三台校准终端（${done}/3）打开前哨基地`;
+    }
     if (task.type === 'hubcomputer') {
       const done = (this.tasks ?? []).filter((entry) => entry.type === 'hubterminal' && entry.done).length;
       if (done < 3) return `枢纽校准终端还差 ${3 - done} 台`;
+      const powerTasks = (this.tasks ?? []).filter((entry) => entry.type === 'hubpower');
+      const powerDone = powerTasks.filter((entry) => entry.done).length;
+      if (powerTasks.length && powerDone < powerTasks.length) {
+        return `先合上前哨基地配电闸（${powerDone}/${powerTasks.length}）`;
+      }
     }
     if (task.type === 'hubgate') {
       const computer = (this.tasks ?? []).find((entry) => entry.type === 'hubcomputer');

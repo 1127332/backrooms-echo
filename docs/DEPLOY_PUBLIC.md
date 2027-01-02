@@ -1,4 +1,4 @@
-# 公网联机部署指南（v1.67.0）
+# 公网联机部署指南（v1.68.0）
 
 游戏使用同源 WebSocket（`/ws`）和一个 HTTP 健康检查（`/api/health`）。服务器可以整站托管：把公网地址发给好友，他们打开页面即可，无需安装任何东西。也可以只把静态单文件 HTML 发给好友，让他们在 **主菜单 → 联机服务器** 填入同一个公网地址。
 
@@ -549,3 +549,9 @@ npm run public
 - 三台 hubterminal 改为四列图案匹配（matchcolumns）：目标 4 符号、4 列候选唯一正确列；错误列重看。电脑口令/Gate.exe/灯光走廊不变。
 - 单测 130/130；e2e-single（3 次 matchcolumns、枢纽 cleared）/multiplayer 通过；dist/index.html 1,386,500 B；play/offline 12,083,531 B；旧 pid 24036→新 pid 24360；公网 1,328,168 字符含 v1.67.0。
 - 未做：参考里的独立电闸滑块、终端精确图案/美术/音效；其它层与全流程未完成。
+
+## 2027-01-02 v1.68.0 内容更新（Hub 前哨配电闸）
+
+- 新增 5 个 hubpower 配电闸任务（基地南墙 x21..25,z5）：3 终端 → 5 闸全部扳上 → 解锁电脑 → itheardyou → Gate.exe；Hub 总任务 10；直接 E 任务，复用 breaker 模型。
+- 单测 130/130；e2e-single（3 次 matchcolumns、5 次 hubpower、枢纽 cleared）/multiplayer 通过；dist/index.html 1,387,535 B；play/offline 12,084,566 B；旧 pid 24360→新 pid 14180；公网 1,328,873 字符含 v1.68.0。
+- 未做：参考里的统一五滑块 POWER MANAGER 面板/供电百分比/灯光变化、精确终端美术；其它层与全流程未完成。
