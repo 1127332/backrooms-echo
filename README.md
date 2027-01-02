@@ -9,6 +9,12 @@
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
 >
+> **v1.76.0（2027-01-02）：新增 Floor 4 中转层与 Level 1 ↔ Hub 往返**
+> - 新增 `LEVELS[31]` 停车库四层（`1F4`）：31×31 混凝土层、真实 Hub 门 `floor4-hub-door`（门格 `(15,15)`，门后 `(16,15)` Portal 到 Hub）、固定 Level 2 闸门 `(29,29)`、绿色拨片任务 `(29,27)`。
+> - 主线改为 `Level 1 → Floor 4 → Hub → Floor 4 → Level 2`：Level 1 出口先到 Floor 4；Gate.exe 后 Hub 出口回 Floor 4；`hubGateCompleted` 跨层持久，顶部拨片解锁后 Level 2 闸门才通电。绿色拨片从 Hub 移回 Floor 4；Hub 任务回到 6。
+> - 单测 **133/133**；e2e-single 真实两次经过 Floor 4（`Floor 4 hub door entered The Hub`、两次 `entered 停车库四层 level`）/multiplayer 通过。`dist/index.html` **1,435,060 B**；play/offline **12,132,091 B**；旧 pid 20940→新 pid **16680**；公网 200、**1,373,251** 字符，含 `v1.76.0`、`v1.76 Floor 4 中转层`。
+> - 记录 `docs/VERIFICATION_v1.76.0.md`、截图 `180-floor4-arrival-v176.png`。Floor 4 是简化版混凝土层 + Portal Hub 门；不是官方完整逐格地图，Floor 4 不在 28 主线计数里。
+>
 > **v1.75.0（2027-01-02）：Level 0 下层地面箭头**
 > - 按 P1 下层片段的路线，在 8×9 下层房间从落点 `(14,27)` 到楼梯 `(19,20)` 铺 7 个黄色地面箭头（x14 向北 → z21 向东 → x19 向北），仅视觉指引，不改服务器判定。
 > - 单测 **130/130**；e2e-single 新增朝北镜头截图 `v175-l0-lower-arrows` 且继续通过；联机 e2e 通过。`dist/index.html` **1,432,742 B**；play/offline **12,129,773 B**；旧 pid 11068→新 pid **20940**；公网 200、**1,371,310** 字符，含 `v1.75.0`、`v1.75 Level 0 下层地面箭头`。

@@ -103,9 +103,9 @@ test('fourteen levels use thirteen mechanics, one escape run and five advanced w
   assert.deepEqual(LEVELS.map((level) => level.puzzle), [
     'balance', 'colorcopy', null, null, 'keypad', null, null, null, 'mastermind',
     'fuses', 'garden', 'cipher', 'frames', 'pouring', null,
-    'simon', 'keypad', 'sliding', 'pairs', 'frames', 'mastermind', null, null, null, null, null, null, null, null, null, null,
+    'simon', 'keypad', 'sliding', 'pairs', 'frames', 'mastermind', null, null, null, null, null, null, null, null, null, null, null,
   ]);
-  assert.equal(LEVELS.length, 31);
+  assert.equal(LEVELS.length, 32);
   assert.equal(LEVELS[7].escapeRun, true);
   assert.equal(Boolean(LEVELS[7].special), false);
   assert.equal(LEVELS.slice(9, 14).every((level) => Boolean(level.puzzle) && !level.escapeRun), true);
@@ -122,10 +122,10 @@ test('fourteen levels use thirteen mechanics, one escape run and five advanced w
   assert.equal(MAIN_LEVELS.some((level) => level.index === 14), false);
   // v1.21: five late chapters with new themes, entities and re-skinned puzzles.
   assert.deepEqual(LEVELS.slice(15).map((level) => level.name), [
-    '紫晶圣堂', '藏骨堂', '永夜派对厅', '凯蒂的玩具屋', '镜中马戏团', '百叶窗', '马尼拉房间', '枢纽', '你作弊了', '恐怖旅馆', '泳池层', '终章', 'Motion', '街机厅', '零食间', '重塑混乱',
+    '紫晶圣堂', '藏骨堂', '永夜派对厅', '凯蒂的玩具屋', '镜中马戏团', '百叶窗', '马尼拉房间', '枢纽', '你作弊了', '恐怖旅馆', '泳池层', '终章', 'Motion', '街机厅', '零食间', '重塑混乱', '停车库四层',
   ]);
   assert.deepEqual(LEVELS.slice(15).map((level) => level.theme), [
-    'cathedral', 'ossuary', 'partyhall', 'toyroom', 'circus', 'hotel188', 'manila', 'office', 'cheat363', 'hotel188', 'pool', 'manila', 'courtyard', 'mall', 'office', 'lobby',
+    'cathedral', 'ossuary', 'partyhall', 'toyroom', 'circus', 'hotel188', 'manila', 'office', 'cheat363', 'hotel188', 'pool', 'manila', 'courtyard', 'mall', 'office', 'lobby', 'power',
   ]);
   for (const level of LEVELS) {
     for (const type of [

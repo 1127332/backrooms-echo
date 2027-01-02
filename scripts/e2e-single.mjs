@@ -779,13 +779,13 @@ try {
   // v1.22 final chapter Level 188.
   // Level ! (7) and the Red Room (14) are special detours; the mainline now
   // has 19 chapters and skips indices 7 and 14 entirely.
-  const mainIndices = [0, 1, 22, 2, 3, 4, 24, 5, 25, 7, 26, 27, 6, 8, 9, 10, 28, 30, 29, 11, 12, 13, 15, 16, 17, 18, 19, 20];
+  const mainIndices = [0, 1, 31, 22, 31, 2, 3, 4, 24, 5, 25, 7, 26, 27, 6, 8, 9, 10, 28, 30, 29, 11, 12, 13, 15, 16, 17, 18, 19, 20];
   const levelNames = {
     0: '潮湿大厅', 1: '宜居带', 22: '枢纽', 2: '管道梦', 3: '电力站', 4: '废弃办公室', 24: '恐怖旅馆', 5: '享乐层', 25: '泳池层',
     7: '血红回廊', 26: '终章', 27: 'Motion', 6: '熄灯层', 8: '无尽商厦', 9: '余温停车场', 10: '晨雾温室',
     28: '街机厅', 30: '重塑混乱', 29: '零食间', 11: '空港候机厅', 12: '午夜影院', 13: '白夜医院',
     15: '紫晶圣堂', 16: '藏骨堂', 17: '永夜派对厅', 18: '凯蒂的玩具屋', 19: '镜中马戏团',
-    20: '百叶窗',
+    20: '百叶窗', 31: '停车库四层',
   };
   const puzzleShots = {
     0: 'puzzle-lightsout', 1: 'puzzle-colorcopy-elevator', 22: 'puzzle-hub-terminal', 4: 'puzzle-keypad-office',
@@ -802,6 +802,50 @@ try {
       const room = window.__backrooms.state.session.room;
       room.players.get('solo').spawnProtection = 9999;
     });
+    if (levelIndex === 31) {
+      const hubGateCompleted = await page.evaluate(
+        () => window.__backrooms.state.session.room.hubGateCompleted === true,
+      );
+      if (!hubGateCompleted) {
+        // v1.76 — first Floor 4 visit: the Level 2 gate paddle is locked.
+        // Open the real Hub door, let the hinge swing, then step into the door
+        // cell whose portal loads The Hub.
+        await page.evaluate(() => {
+          const app = window.__backrooms;
+          const room = app.state.session.room;
+          const player = room.players.get('solo');
+          const door = room.sideDoors.find((entry) => entry.id === 'floor4-hub-door');
+          player.x = door.panelX - door.wallX * 0.7;
+          player.z = door.panelZ - door.wallZ * 0.7;
+          app.game.local.x = player.x;
+          app.game.local.z = player.z;
+          app.game.forceState();
+          room.handle('solo', { t: 'interact', doorId: door.id });
+        });
+        await page.waitForFunction(() => {
+          const room = window.__backrooms.state.session.room;
+          return room.sideDoors.find((entry) => entry.id === 'floor4-hub-door')?.opened === true;
+        });
+        await page.waitForTimeout(750);
+        await page.evaluate(() => {
+          const app = window.__backrooms;
+          const room = app.state.session.room;
+          const player = room.players.get('solo');
+          const hubDoor = room.map.floor4.portalCell;
+          const size = room.map.size;
+          const x = (hubDoor.x + 0.5 - size / 2) * 4;
+          const z = (hubDoor.z + 0.5 - size / 2) * 4;
+          player.x = x;
+          player.z = z;
+          app.game.local.x = x;
+          app.game.local.z = z;
+          app.game.forceState();
+        });
+        await page.waitForFunction(() => window.__backrooms.game.level === 22, null, { timeout: 8000 });
+        console.log('Floor 4 hub door entered The Hub');
+        continue;
+      }
+    }
     if (levelIndex === 20) {
       // v1.26: the hotel TV wall is locked until all four CRT sets have been
       // carried from the guest rooms. Pickups go through real E-key presses.

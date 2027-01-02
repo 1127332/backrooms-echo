@@ -152,6 +152,8 @@ export class Room {
     this.pendingEntry = null;
     this.noEscape = false;
     this.returnMainLevel = null;
+    // v1.76 — persists across Hub ↔ Floor 4; reset only on a fresh run.
+    this.hubGateCompleted = false;
     this.fallCooldown = 0;
     // M.E.G. documents are one-shot per run; pantry food may replenish when
     // the party re-enters the safe room, but a read document never does.
@@ -312,6 +314,7 @@ export class Room {
     this.entryInfo = null;
     this.pendingEntry = null;
     this.returnMainLevel = null;
+    this.hubGateCompleted = false;
     this.fallCooldown = 0;
     this.floorFallLevelBangCount = 0;
     this._loadLevel(true);
@@ -789,8 +792,7 @@ export class Room {
       if (computer && !computer.done) return '先登录 M.E.G. 电脑，才能运行 Gate.exe';
     }
     if (task.type === 'huboverride') {
-      const gate = (this.tasks ?? []).find((entry) => entry.type === 'hubgate');
-      if (gate && !gate.done) return '先运行 Gate.exe，才能按下前哨门禁拨片';
+      if (!this.hubGateCompleted) return '先去 The Hub 运行 Gate.exe，才能按下 Floor 4 门禁拨片';
     }
     if (task.type === 'hoteltrade') {
       const need = this.objectives?.needMothJellies ?? 0;
@@ -1617,7 +1619,13 @@ export class Room {
       }
       this.returnMainLevel = null;
     } else {
-      target = nextMainLevelIndex(this.level);
+      // v1.76 — official Level 1 route: L1 -> Floor 4 -> Hub -> Floor 4 -> L2.
+      // `nextMainLevelIndex` stays the static main-chapter list; Floor 4 is a
+      // transit floor played twice.
+      if (this.level === 1) target = 31;
+      else if (this.level === 31) target = 2;
+      else if (this.level === 22 && this.hubGateCompleted) target = 31;
+      else target = nextMainLevelIndex(this.level);
     }
     if (target === null || target === undefined) {
       this.pendingEntry = null;
@@ -2002,6 +2010,7 @@ export class Room {
     if (!task || task.done) return;
     task.done = true;
     task.doneBy = player.id;
+    if (task.type === 'hubgate') this.hubGateCompleted = true;
     // v1.62 — any locked side door can name the task type that unlocks it
     // (hotelcode for Room 235, hoteltrade for the boiler-room entrance).
     let unlockedAny = false;

@@ -682,7 +682,20 @@ try {
     room._sendSnapshots();
   }
   await guestPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true);
-  await enterExit(guestPage, guestId, 22);
+  await enterExit(guestPage, guestId, 31);
+  await Promise.all([
+    hostPage.waitForFunction(() => window.__backrooms.game.level === 31),
+    guestPage.waitForFunction(() => window.__backrooms.game.level === 31),
+  ]);
+  // v1.76 — first Floor 4 visit: take the Hub door portal, then return here
+  // after Gate.exe. This regression focuses on revival, so the portal hop is
+  // driven server-side; e2e-single exercises the real Hub door.
+  const hubPortal = room.map.portals.find((entry) => entry.id === 'floor4-hub');
+  assert.ok(hubPortal);
+  guestPlayer.x = hubPortal.x;
+  guestPlayer.z = hubPortal.z;
+  guestPlayer.portalCooldown = 0;
+  room._usePortal(guestPlayer, hubPortal);
   await Promise.all([
     hostPage.waitForFunction(() => window.__backrooms.game.level === 22),
     guestPage.waitForFunction(() => window.__backrooms.game.level === 22),
@@ -691,7 +704,19 @@ try {
     task.done = true;
     task.doneBy = guestId;
   }
+  room.hubGateCompleted = true;
   room.objectives.tasks = room._taskSummary();
+  room._checkPower(true);
+  room._sendSnapshots();
+  await guestPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true);
+  await enterExit(guestPage, guestId, 31);
+  await Promise.all([
+    hostPage.waitForFunction(() => window.__backrooms.game.level === 31),
+    guestPage.waitForFunction(() => window.__backrooms.game.level === 31),
+  ]);
+  const overrideTask = room.tasks.find((entry) => entry.type === 'huboverride');
+  assert.ok(overrideTask, 'Floor 4 must have its green gate paddle');
+  room._completeTask(guestPlayer, overrideTask);
   room._checkPower(true);
   room._sendSnapshots();
   await guestPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true);

@@ -21,6 +21,7 @@ const ROOM_FIELDS = [
   'escapeRun',
   'noEscape',
   'returnMainLevel',
+  'hubGateCompleted',
   'fallCooldown',
   'floorFallLevelBangCount',
   'megFilesTaken',

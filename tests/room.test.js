@@ -164,8 +164,18 @@ test('co-op run completes all fourteen levels, shares objectives, and wins', () 
   assert.equal(levelMessage.spawns.guest.x, room.players.get('guest').x);
   assert.equal(room.players.get('guest').hp, 100);
 
-  for (const level of MAIN_LEVEL_INDICES.slice(1)) {
+  const coOpRoute = [1, 31, 22, 31, 2, 3, 4, 24, 5, 25, 7, 26, 27, 6, 8, 9, 10, 28, 30, 29, 11, 12, 13, 15, 16, 17, 18, 19, 20];
+  for (const level of coOpRoute) {
     const config = LEVELS[level];
+    if (config.layout === 'floor4' && !room.hubGateCompleted) {
+      const portal = room.map.portals.find((entry) => entry.id === 'floor4-hub');
+      host.x = portal.x;
+      host.z = portal.z;
+      host.portalCooldown = 0;
+      room._usePortal(host, portal);
+      assert.equal(room.level, 22, 'the first Floor 4 visit goes through the Hub door');
+      continue;
+    }
     if (config.escapeRun) {
       assert.equal(room.tasks.length, 0);
       assert.equal(config.puzzle, null);

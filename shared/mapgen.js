@@ -1587,6 +1587,28 @@ function carveGarage(size, rand) {
   return grid;
 }
 
+// v1.76 — Level 1's official Floor 4 transit room: a concrete floor with a
+// separate Hub door on a partition, plus the Level 2 gate room on the far side.
+function makeFloor4Meta(size) {
+  return {
+    partitionX: 15,
+    doorZ: 15,
+    hubDoor: { x: 15, z: 15, wallX: 1, wallZ: 0 },
+    portalCell: { x: 16, z: 15 },
+    taskCell: { x: size - 2, z: size - 4 },
+    gateCell: { x: size - 2, z: size - 2 },
+  };
+}
+
+function carveFloor4(size, meta) {
+  const grid = carveOpenHall(size);
+  for (let z = 5; z <= 25; z += 1) grid[z][meta.partitionX] = 1;
+  // Keep the door cell closed until E opens it; the portal lives in this cell
+  // and only becomes reachable once the real hinged door opens.
+  grid[meta.doorZ][meta.partitionX] = 1;
+  return grid;
+}
+
 // L10 · greenhouse: a wide central crossing aisle and four banks of raised
 // planter beds arranged like a working conservatory.
 function carveGreenhouse(size, rand) {
@@ -1696,6 +1718,7 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
   let escapeObstacles = [];
   const portals = [];
   let garageMeta = null;
+  let floor4Meta = null;
   let hubMeta = null;
   let pipeDreamsMeta = null;
   let electricalMeta = null;
@@ -1868,6 +1891,36 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
         },
       });
     }
+  } else if (config.layout === 'floor4') {
+    floor4Meta = makeFloor4Meta(size);
+    grid = carveFloor4(size, floor4Meta);
+    const hubDoor = floor4Meta.hubDoor;
+    const doorWorld = cellToWorld(hubDoor.x, hubDoor.z, size);
+    sideDoors.push({
+      id: 'floor4-hub-door',
+      kind: 'floor4Hub',
+      cellX: hubDoor.x,
+      cellZ: hubDoor.z,
+      x: doorWorld.x,
+      z: doorWorld.z,
+      panelX: doorWorld.x - hubDoor.wallX * 1.992,
+      panelZ: doorWorld.z - hubDoor.wallZ * 1.992,
+      wallX: hubDoor.wallX,
+      wallZ: hubDoor.wallZ,
+      marked: false,
+      opened: false,
+      target: null,
+      label: 'The Hub',
+      hint: '打开通往 The Hub 的门；M.E.G. 的电脑和 Gate.exe 都在那边',
+      room: { x: 1, z: 5, w: 14, h: 21 },
+    });
+    // Opening this real door lets the player step into the portal cell, which
+    // loads The Hub. The destination uses Hub's normal start (no target portal).
+    addPortal(portals, 'floor4-hub', 'door', floor4Meta.portalCell.x, floor4Meta.portalCell.z, size, { x: 1, z: 0 }, {
+      targetLevel: 22,
+      targetPortal: null,
+      label: 'The Hub',
+    });
   } else if (config.layout === 'pipedreams') {
     pipeDreamsMeta = makePipeDreamsMeta(size);
     grid = carvePipeDreams(size, pipeDreamsMeta);
@@ -2157,6 +2210,9 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     const forcedExit = floorCells.find((cell) => cell.x === size - 2 && cell.z === 17);
     if (forcedExit) exitCell = forcedExit;
   } else if (config.layout === 'hub') {
+    const forcedExit = floorCells.find((cell) => cell.x === size - 2 && cell.z === size - 2);
+    if (forcedExit) exitCell = forcedExit;
+  } else if (config.layout === 'floor4') {
     const forcedExit = floorCells.find((cell) => cell.x === size - 2 && cell.z === size - 2);
     if (forcedExit) exitCell = forcedExit;
   } else if (config.layout === 'pipedreams' && pipeDreamsMeta) {
@@ -2644,6 +2700,9 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
         if (!cell) {
           cell = pickCell(Math.max(4, Math.floor(size * 0.18)), 5, false);
         }
+      } else if (config.layout === 'floor4' && floor4Meta) {
+        if (definition.type === 'huboverride') cell = { ...floor4Meta.taskCell };
+        if (!cell) cell = pickCell(Math.max(4, Math.floor(size * 0.18)), 5, false);
       } else {
         cell = pickCell(Math.max(4, Math.floor(size * 0.18)), 5, false);
         if (!cell) cell = pickCell(4, 1, false);
@@ -2755,6 +2814,7 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     flashlightRoom: lobbyMeta?.flashlightRoom ?? null,
     garage: garageMeta,
     hub: hubMeta,
+    floor4: floor4Meta,
     pipeDreams: pipeDreamsMeta,
     electrical: electricalMeta,
     officeCount: officeCountMeta,

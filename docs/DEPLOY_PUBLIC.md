@@ -1,4 +1,4 @@
-# 公网联机部署指南（v1.75.0）
+# 公网联机部署指南（v1.76.0）
 
 游戏使用同源 WebSocket（`/ws`）和一个 HTTP 健康检查（`/api/health`）。服务器可以整站托管：把公网地址发给好友，他们打开页面即可，无需安装任何东西。也可以只把静态单文件 HTML 发给好友，让他们在 **主菜单 → 联机服务器** 填入同一个公网地址。
 
@@ -603,3 +603,10 @@ npm run public
 - 在 8×9 下层房间的落点 `(14,27)` → 楼梯 `(19,20)` 路线铺 7 个黄色地面箭头；只做水平箭头视觉指引，不改服务器落层/楼梯/放绳逻辑。
 - 单测 130/130；e2e-single 增加 `v175-l0-lower-arrows` 截图并继续通过；联机 e2e 通过；dist/index.html 1,432,742 B；play/offline 12,129,773 B；旧 pid 11068→新 pid 20940；公网 1,371,310 字符含 v1.75.0。
 - 未做：官方贴图/动画箭头、更大的真实下层空间、其它层与全流程。详见 `docs/VERIFICATION_v1.75.0.md`。
+
+## 2027-01-02 v1.76.0 内容更新（新增 Floor 4 中转层与 Level 1 ↔ Hub 往返）
+
+- 新增 `LEVELS[31]` 停车库四层（1F4）：31×31 混凝土层、真实 Hub 门 `floor4-hub-door`（门格 15,15；门后 16,15 的 Portal 目标 22）、固定 Level 2 闸门 29,29、绿色拨片任务 29,27。
+- 主线改为 `Level 1 → Floor 4 → Hub → Floor 4 → Level 2`；`hubGateCompleted` 跨层持久，Gate.exe 后 Hub 出口回 Floor 4，绿色拨片解锁后才打开 Level 2 闸门；Hub 任务回到 6，拨片从 Hub 移到 Floor 4。
+- 单测 133/133；e2e-single 真实经过两次 Floor 4（`Floor 4 hub door entered The Hub`）；联机 e2e 通过；dist/index.html 1,435,060 B；play/offline 12,132,091 B；旧 pid 20940→新 pid 16680；公网 1,373,251 字符含 v1.76.0。
+- 未做：官方 Floor 4 完整地图、正式 Hub 门到达点/动画、独立闸门模型/音效、其它层与全流程。详见 `docs/VERIFICATION_v1.76.0.md`。
