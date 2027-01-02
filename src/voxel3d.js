@@ -1727,14 +1727,13 @@ export class VoxelDreamRenderer {
     const cz = (top + bottom) / 2;
     const w = right - left;
     const d = bottom - top;
-    const beamX = (room.beamX + 0.5 - size / 2) * CELL;
     const pitMat = new THREE.MeshBasicMaterial({ color: 0x090909 });
     const beamMat = new THREE.MeshLambertMaterial({ color: 0x716751, emissive: 0x16130e });
-    const railMat = new THREE.MeshLambertMaterial({ color: 0x3a3429, emissive: 0x0b0a07 });
     addBox(world, w, 0.025, d, 0, cx, 0.04, cz, pitMat);
-    addBox(world, CELL * 0.82, 0.1, d - 0.7, 0, beamX, 0.075, cz, beamMat);
-    for (const side of [-1, 1]) {
-      addBox(world, 0.06, 0.55, d - 0.7, 0, beamX + side * CELL * 0.41, 0.3, cz, railMat);
+    for (const cell of room.beamCells ?? []) {
+      const bx = (cell.x + 0.5 - size / 2) * CELL;
+      const bz = (cell.z + 0.5 - size / 2) * CELL;
+      addBox(world, CELL * 0.94, 0.12, CELL * 0.94, 0, bx, 0.08, bz, beamMat);
     }
   }
 

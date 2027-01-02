@@ -307,10 +307,20 @@ function carveLobby0Extras(grid, size) {
   clearRect(grid, 7, 11, 1, 9);
   mark(2, 19, 11, 11);
   mark(7, 11, 1, 9);
+  const beamCells = [];
+  for (let z = 20; z <= 28; z += 1) {
+    for (let x = 3; x <= 11; x += 1) {
+      // v1.64 — the reference balance room is a lattice of beams with square
+      // holes, not a single strip. Beams occupy every other row/column; the
+      // cells where both offsets are odd are open pits.
+      if ((x - 3) % 2 === 0 || (z - 20) % 2 === 0) beamCells.push({ x, z });
+    }
+  }
   const balanceRoom = {
     x0: 3, z0: 20, x1: 11, z1: 28,
     beamX: 7, entryZ: 19, goalZ: 28,
     startCell: { x: 7, z: 19 },
+    beamCells,
   };
 
   // Main top corridor from the spawn cell to both new Level 0 discoveries.

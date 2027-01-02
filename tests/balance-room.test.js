@@ -24,15 +24,21 @@ function collectLadder(room, player) {
   assert.equal(ladder.done, true);
 }
 
-test('v1.64 Level 0 balance trap is a real room with one beam, not a modal puzzle', () => {
+test('v1.64 Level 0 balance trap is a real room with a beam lattice, not a modal puzzle', () => {
   const map = generateMap(424242, 0);
   const room = map.balanceRoom;
   assert.ok(room);
-  assert.deepEqual(room, {
-    x0: 3, z0: 20, x1: 11, z1: 28,
-    beamX: 7, entryZ: 19, goalZ: 28,
-    startCell: { x: 7, z: 19 },
-  });
+  assert.equal(room.x0, 3);
+  assert.equal(room.z0, 20);
+  assert.equal(room.x1, 11);
+  assert.equal(room.z1, 28);
+  assert.equal(room.beamX, 7);
+  assert.equal(room.entryZ, 19);
+  assert.equal(room.goalZ, 28);
+  assert.deepEqual(room.startCell, { x: 7, z: 19 });
+  assert.equal(room.beamCells.length, 65, 'beam lattice has 65 beam cells around 16 square holes');
+  assert.equal(room.beamCells.some((cell) => cell.x === 4 && cell.z === 21), false, 'square hole cell is not a beam');
+  assert.equal(room.beamCells.some((cell) => cell.x === 7 && cell.z === 21), true, 'central beam column is walkable');
   const pitfalls = map.tasks.find((task) => task.type === 'pitfalls');
   assert.ok(pitfalls);
   assert.equal(pitfalls.puzzle, null);
@@ -95,7 +101,7 @@ test('v1.64 balance room: stepping off the beam or losing balance resets to the 
   player.z = start.z;
   room.update(0.1);
   assert.equal(player.balanceActive, true);
-  const off = cellToWorld(balance.beamX + 1, balance.z0, room.map.size);
+  const off = cellToWorld(balance.x0 + 1, balance.z0 + 1, room.map.size);
   player.x = off.x;
   player.z = off.z;
   room.update(0.1);

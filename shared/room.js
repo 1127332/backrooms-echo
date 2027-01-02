@@ -1704,7 +1704,10 @@ export class Room {
         if (inRoom && enabled) continue;
         continue;
       }
-      if (cell.x !== room.beamX) {
+      const onBeam = Array.isArray(room.beamCells)
+        ? room.beamCells.some((beamCell) => beamCell.x === cell.x && beamCell.z === cell.z)
+        : cell.x === room.beamX;
+      if (!onBeam) {
         this._resetBalancePlayer(player, room, '从平衡梁上摔下去了 · 回到房间入口重新走');
         this._sendSnapshots();
         continue;
