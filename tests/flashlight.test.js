@@ -7,12 +7,18 @@ function makeRoom(seed = 0x16500) {
   return new Room({ seed, code: 'FLASH', transport: { send() {} } });
 }
 
-test('v1.65 Level 0 flashlight starts unavailable and is found in the start-hall cabinet', () => {
+test('v1.66 Level 0 flashlight starts unavailable and is found in the white flashlight room', () => {
   const map = generateMap(424242, 0);
+  assert.ok(map.flashlightRoom);
+  assert.deepEqual(
+    [map.flashlightRoom.x0, map.flashlightRoom.z0, map.flashlightRoom.x1, map.flashlightRoom.z1],
+    [18, 5, 22, 11],
+  );
+  assert.equal(map.flashlightRoom.openings.west.includes(7), true);
   const item = map.items.find((entry) => entry.type === 'flashlight');
   assert.ok(item, 'Level 0 should carry one flashlight pickup');
-  assert.equal(item.cellX, 1);
-  assert.equal(item.cellZ, 3);
+  assert.equal(item.cellX, 22);
+  assert.equal(item.cellZ, 7);
   assert.equal(item.container?.style, 'cabinet');
 
   const room = makeRoom();

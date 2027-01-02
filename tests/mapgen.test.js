@@ -427,7 +427,8 @@ test('v1.28 Level 0 embeds a physical Manila room and the liminal showcase witho
   assert.equal(loopEnd.preserveHeading, true);
   assert.equal(liminalId('liminal-double-a').targetPortal, 'liminal-double-b');
   assert.equal(liminalId('liminal-double-b').targetPortal, 'liminal-double-a');
-  assert.deepEqual(levelZero.specialProps.map((prop) => prop.type), ['portalGrid', 'portalPlane', 'portalPlane']);
+  assert.deepEqual(levelZero.specialProps.slice(0, 3).map((prop) => prop.type), ['portalGrid', 'portalPlane', 'portalPlane']);
+  assert.ok(levelZero.specialProps.some((prop) => prop.type === 'shelf'), 'the white flashlight room has furniture');
   assert.ok(findPath(levelZero.grid, 1, 1, liminal.entry.x, liminal.entry.z).length > 20, 'the liminal entry hall is reached on foot');
   const liminalLoopCell = worldToCell(loopStart.x, loopStart.z, levelZero.size);
   assert.equal(findPath(levelZero.grid, 1, 1, liminalLoopCell.x, liminalLoopCell.z).length, 0, 'the fault corridor is portal-only');

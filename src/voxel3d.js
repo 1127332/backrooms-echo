@@ -1604,7 +1604,10 @@ export class VoxelDreamRenderer {
   // this only overlays pale walls/floor/ceiling and leaves the corridor and
   // hinged door cells open. Furniture comes from the map's normal props.
   _addWhiteRooms(game, world) {
-    const rooms = game.map?.garage?.whiteRooms;
+    const rooms = [
+      ...(game.map?.garage?.whiteRooms ?? []),
+      ...(game.map?.flashlightRoom ? [game.map.flashlightRoom] : []),
+    ];
     if (!rooms?.length) return;
     const size = game.map.size;
     const h = this.wallHeight || 3;

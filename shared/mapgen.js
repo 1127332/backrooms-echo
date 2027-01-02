@@ -323,6 +323,31 @@ function carveLobby0Extras(grid, size) {
     beamCells,
   };
 
+  // v1.66 — white flashlight room east of the pillar hall. Reached by a short
+  // corridor from the hall; has its own white shell and a wall cabinet holding
+  // the Level 0 flashlight. Kept away from the Manila (x=16) and liminal
+  // (x=24) corridors.
+  for (let z = 4; z <= 12; z += 1) {
+    for (let x = 17; x <= 23; x += 1) grid[z][x] = 1;
+  }
+  clearRect(grid, 18, 5, 5, 7);
+  clearRect(grid, 13, 7, 5, 1);
+  mark(17, 4, 7, 9);
+  mark(13, 7, 5, 1);
+  const flashlightRoom = {
+    id: 'flashlightRoom', x0: 18, z0: 5, x1: 22, z1: 11,
+    entryCell: { x: 17, z: 7 }, openings: { west: [7] },
+  };
+  const flashlightProps = [
+    ['shelf', 18, 5, 0, 2.0],
+    ['shelf', 22, 10, 0, 2.0],
+    ['desk', 21, 9, Math.PI / 2, 0.9],
+    ['bookStack', 20, 7, 0, 0.5],
+  ].map(([type, x, z, yaw, worldH]) => {
+    const pos = cellToWorld(x, z, size);
+    return { type, x: pos.x, z: pos.z, yaw, worldH, widthScale: 1 };
+  });
+
   // Main top corridor from the spawn cell to both new Level 0 discoveries.
   clearRect(grid, 1, 1, 24, 1);
   // Manila is a small 3×3-cell room with a wall ring and one north doorway.
@@ -439,11 +464,13 @@ function carveLobby0Extras(grid, size) {
     portals,
     reserved,
     balanceRoom,
+    flashlightRoom,
     manilaRoom: { x0: 15, z0: 15, x1: 17, z1: 17, doorX: 16, doorZ: 14 },
     specialProps: [
       { type: 'portalGrid', x: lattice.x + CELL / 2, z: lattice.z, yaw: -Math.PI / 2, worldH: 2.9, widthScale: 1 },
       { type: 'portalPlane', x: plane.x, z: plane.z - 1.35, yaw: 0, worldH: 2.35, widthScale: 1 },
       { type: 'portalPlane', x: planeBack.x, z: planeBack.z, yaw: Math.PI / 2, worldH: 2.35, widthScale: 1 },
+      ...flashlightProps,
     ],
     liminal: {
       entry: { x: 24, z: 22 },
@@ -2402,7 +2429,7 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     addSafeRoomItem('megfile', 16, 17, [0, 1], 0);
   }
   if (lobbyMeta) {
-    addSafeRoomItem('flashlight', 1, 3, [-1, 0]);
+    addSafeRoomItem('flashlight', 22, 7, [1, 0]);
   }
   if (garageMeta) {
     for (const room of garageMeta.rooms) addGarageKey(room.key.x, room.key.z, room.key.wallX, room.key.wallZ);
@@ -2673,6 +2700,7 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     liminal: lobbyMeta?.liminal ?? null,
     redFall: lobbyMeta?.redFall ?? null,
     balanceRoom: lobbyMeta?.balanceRoom ?? null,
+    flashlightRoom: lobbyMeta?.flashlightRoom ?? null,
     garage: garageMeta,
     hub: hubMeta,
     pipeDreams: pipeDreamsMeta,

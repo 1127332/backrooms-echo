@@ -577,6 +577,8 @@ try {
   // room cabinet before testing the F key.
   await pickupCrt(0, 'flashlight');
   console.log('found flashlight; F enabled');
+  await page.waitForTimeout(500);
+  await shot('v166-l0-flashlight-room');
   // Flashlight through keyboard input.
   await page.keyboard.press('f');
   await page.waitForFunction(() => window.__backrooms.game.self.wantFlash === true);

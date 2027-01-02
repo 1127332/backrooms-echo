@@ -1620,7 +1620,7 @@ test('v1.28 physical Level 0 Manila room, liminal mirror, loop and double-sided 
   assert.equal(room._usePortal(player, doubleB, true), 'same');
   assert.ok(Math.abs(player.x - doubleA.arriveX) < 0.001);
   assert.ok(Math.abs(player.z - doubleA.arriveZ) < 0.001);
-  assert.deepEqual(room.map.specialProps.map((entry) => entry.type), ['portalGrid', 'portalPlane', 'portalPlane']);
+  assert.deepEqual(room.map.specialProps.slice(0, 3).map((entry) => entry.type), ['portalGrid', 'portalPlane', 'portalPlane']);
 });
 
 test('v1.64 the Red Room is entered by a collapsing floor, strips supplies, drains vitals and returns on death', () => {
