@@ -252,6 +252,8 @@ async function solveTask(index = 0, captureWorld = null, capturePuzzle = null) {
     for (let i = 0; i < puzzle.levers.length; i += 1) {
       await page.locator(`#puzzle-body .power-lever[data-lever="${i}"]`).click();
     }
+  } else if (puzzle.type === 'gateexe') {
+    await page.locator('#puzzle-body .gateexe-run').click();
   } else if (puzzle.type === 'keypad') {
     for (const digit of puzzle.answer) await page.locator(`#puzzle-body .keypad-key[data-key="${digit}"]`).click();
     await page.locator('#puzzle-submit').click();
@@ -1139,6 +1141,8 @@ try {
           ? 'puzzle-hub-matchcolumns'
           : levelIndex === 22 && pendingPuzzleType === 'powergate'
             ? 'puzzle-hub-powergate'
+            : levelIndex === 22 && pendingPuzzleType === 'gateexe'
+              ? 'puzzle-hub-gateexe'
           : puzzleShots[levelIndex],
       );
     }

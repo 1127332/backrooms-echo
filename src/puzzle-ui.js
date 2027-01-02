@@ -82,6 +82,11 @@ const META = {
     title: '恢复前哨基地供电',
     intro: '把 POWER MANAGER 的 5 根电闸逐根扳上，全部合上后前哨基地恢复供电，M.E.G. 电脑才会解锁。',
   },
+  gateexe: {
+    kicker: 'THE HUB / GATE.EXE',
+    title: '运行 Gate.exe',
+    intro: 'M.E.G. 终端登录已通过。打开 Gate.exe，按下运行按钮覆盖前哨闸门控制；进度走完后通往下一层的闸门才会解锁。',
+  },
 };
 
 const SIMON_BY_ID = Object.fromEntries(SIMON_COLORS.map((color) => [color.id, color]));
@@ -179,7 +184,9 @@ export class PuzzleUI {
     this.locked = true;
     this.modal.dataset.solved = 'true';
     this.body.classList.add('is-locked');
-    this.status.textContent = '✓ 谜题已解开 · 出口正在通电';
+    this.status.textContent = this.puzzle?.type === 'gateexe'
+      ? 'Gate.exe 执行完成 · 闸门控制已覆盖'
+      : '✓ 谜题已解开 · 出口正在通电';
     this.submit.hidden = false;
     this.submit.disabled = false;
     this.submit.textContent = '返回走廊';
@@ -561,6 +568,54 @@ export class PuzzleUI {
       button.setAttribute('aria-pressed', this.powerLevers[index] ? 'true' : 'false');
     });
     this.status.textContent = `POWER MANAGER · 已合上 ${up} / ${this.powerLevers.length} 个电闸`;
+  }
+
+  // v1.73 — the Hub's Gate.exe screen from the Level 1 reference.
+  _render_gateexe() {
+    const screen = make('div', 'gateexe-screen');
+    const titlebar = make('div', 'gateexe-titlebar');
+    titlebar.append(
+      make('span', 'gateexe-title-text', 'Gate.exe - M.E.G. Gate Override'),
+      make('span', 'gateexe-title-controls', '—  □  ×'),
+    );
+    const window = make('div', 'gateexe-window');
+    const icon = make('div', 'gateexe-icon', 'G');
+    const fileTitle = make('div', 'gateexe-file-title', 'Gate.exe');
+    const fileMeta = make('div', 'gateexe-file-meta', 'M.E.G. Security Override · 2 KB');
+    const desc = make('p', 'gateexe-desc', '覆盖前哨基地通往下一层的闸门控制。运行后请等待进度完成。');
+    const progress = make('div', 'gateexe-progress');
+    const bar = make('i');
+    progress.append(bar);
+    const button = make('button', 'gateexe-run', '运行 Gate.exe');
+    button.type = 'button';
+    const label = make('div', 'gateexe-progress-label', 'READY / 尚未运行');
+    button.addEventListener('click', () => this._runGateExe(button, bar, label));
+    window.append(icon, fileTitle, fileMeta, desc, progress, button, label);
+    screen.append(titlebar, window);
+    this.body.append(screen);
+    this.submit.hidden = true;
+    this.status.textContent = 'Gate.exe 尚未运行 · 按下运行按钮';
+  }
+
+  _runGateExe(button, bar, label) {
+    if (this.locked || this.solved) return;
+    button.disabled = true;
+    let progress = 0;
+    bar.style.width = '0%';
+    label.textContent = 'RUNNING / 正在运行 Gate.exe…';
+    this.status.textContent = 'Gate.exe 正在运行 · 覆盖前哨闸门控制…';
+    const tick = () => {
+      if (!this.openFlag || this.solved) return;
+      progress += 12.5;
+      const shown = Math.min(100, progress);
+      bar.style.width = `${shown}%`;
+      label.textContent = shown >= 100
+        ? 'OVERRIDE COMPLETE / 门禁覆盖完成'
+        : `覆盖门禁 · ${Math.round(shown)}%`;
+      if (shown >= 100) this._complete(true);
+      else this._after(160, tick);
+    };
+    this._after(140, tick);
   }
 
   // ------------------------------------------------------------------- keypad

@@ -1261,7 +1261,7 @@ export const TASK_INFO = {
     color: '#f0b35b',
     mount: 'wall',
     mountY: 0.62,
-    puzzle: null,
+    puzzle: 'gateexe',
   },
   breaker: {
     name: '断路器',

@@ -1,6 +1,6 @@
 {
   "name": "backrooms-echo",
-  "version": "1.72.0",
+  "version": "1.73.0",
   "private": true,
   "type": "module",
   "description": "后室：回声 — 支持单人 / 联机的第一人称后室生存网页游戏原型",

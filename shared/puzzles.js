@@ -690,6 +690,16 @@ function createPowerGate() {
   };
 }
 
+// v1.73 — The Hub's Gate.exe CRT screen: after the M.E.G. password login the
+// player runs the program from a Windows-style file window, as in P1.
+function createGateExe() {
+  return {
+    type: 'gateexe',
+    file: 'Gate.exe',
+    target: true,
+  };
+}
+
 function createPassword() {
   return { type: 'password', answer: 'itheardyou' };
 }
@@ -712,6 +722,7 @@ const CREATORS = {
   colorcopy: createColorCopy,
   matchcolumns: createMatchColumns,
   powergate: createPowerGate,
+  gateexe: createGateExe,
   password: createPassword,
 };
 
@@ -762,6 +773,8 @@ export function expectedAnswer(puzzle) {
       return puzzle.answer;
     case 'powergate':
       return [...puzzle.target];
+    case 'gateexe':
+      return true;
     case 'password':
       return puzzle.answer;
     default:
@@ -826,6 +839,8 @@ export function checkPuzzle(puzzle, answer) {
         return Array.isArray(answer)
           && answer.length === puzzle.levers.length
           && answer.every((value, index) => Number(value) === puzzle.target[index]);
+      case 'gateexe':
+        return answer === true;
       case 'password':
         return String(answer ?? '').trim().toLowerCase() === puzzle.answer;
       default:

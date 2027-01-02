@@ -52,7 +52,7 @@ test('v1.31 Stage A3 The Hub sits between Level 1 and Level 2 with five chained 
   assert.equal(terminals.every((task) => task.puzzle?.type === 'matchcolumns'), true);
   assert.equal(computer.puzzle?.type, 'password');
   assert.equal(computer.puzzle?.answer, 'itheardyou');
-  assert.equal(gate.puzzle, null);
+  assert.equal(gate.puzzle?.type, 'gateexe');
 
   const corridor = map.hub.corridor;
   assert.deepEqual(corridor, { x0: 32, x1: 33, z0: 6, z1: 33, entranceZ: 5, wallX: 31 });
@@ -129,7 +129,12 @@ test('v1.31 The Hub locks the M.E.G. computer behind three terminals and Gate.ex
 
   player.x = gate.x;
   player.z = gate.z;
+  assert.equal(gate.puzzle?.type, 'gateexe');
   room.handle('p1', { t: 'interact', taskId: gate.id });
+  assert.equal(gate.done, false, 'Gate.exe is a CRT screen action, not a direct E completion');
+  room.handle('p1', { t: 'solvePuzzle', taskId: gate.id, answer: false });
+  assert.equal(gate.done, false, 'Gate.exe rejects a non-run answer');
+  room.handle('p1', { t: 'solvePuzzle', taskId: gate.id, answer: expectedAnswer(gate.puzzle) });
   assert.equal(gate.done, true);
   assert.equal(room.objectives.tasks.done, 6);
   assert.equal(room.objectives.powered, true, 'Gate.exe opens the Hub exit only after the full chain');

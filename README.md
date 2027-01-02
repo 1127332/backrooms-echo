@@ -9,6 +9,12 @@
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
 >
+> **v1.73.0（2027-01-02）：The Hub Gate.exe 终端窗口**
+> - `hubgate` 从按 E 直接完成改为 `gateexe` 终端：登录 M.E.G. 电脑后打开老式窗口，点击“运行 Gate.exe”并等覆盖进度到 100% 才完成；直接 E 不再完成，错误答案被拒。
+> - 新增 Gate.exe 窗口/图标/标题栏/进度条与专用 UI 样式；三终端 → POWER MANAGER → 口令 `itheardyou` → Gate.exe 的任务链不变，Hub 总任务仍 6。
+> - 单测 **130/130**；e2e-single（`puzzle-hub-gateexe`、`solved puzzle gateexe`、`枢纽 cleared`）/multiplayer 通过。`dist/index.html` **1,418,204 B**；play/offline **12,115,235 B**；旧 pid 26048→新 pid **14984**；公网 200、**1,357,206** 字符，含 `v1.73.0`、`v1.73 The Hub Gate.exe 终端`。
+> - 记录 `docs/VERIFICATION_v1.73.0.md`、截图 `178-hub-gateexe-v173.png`。是重画的可点击终端，不是实际 Windows/可执行文件；Floor 4 往返与完整官方链路仍未做。
+>
 > **v1.72.0（2027-01-02）：Level 1 白色钥匙房真实钥匙门**
 > - 按桌面 L1 抽帧把 `keyturn` 任务移到白色钥匙房东墙：新增锁着的 `keyturn-door`（门格 `(22,27)`），白色走廊改为从 `x=23` 起，三格开口封闭；连续快速按 E 6 次后自动解锁并打开铰链门，之后才能进入白色走廊/办公室/书架间。
 > - `TASK_INFO.keyturn` 改挂墙，新增黄铜钥匙模型；服务器保留真实门的 `opening → open` 动画与碰撞格；直接按 E 不能绕过。
