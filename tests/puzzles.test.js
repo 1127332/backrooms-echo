@@ -30,6 +30,8 @@ test('every puzzle type is deterministic, solvable and rejects wrong answers', (
         assert.equal(checkPuzzle(puzzle, answer.map((value, i) => (i === 0 ? 0 : value))), false);
       } else if (type === 'keypad') {
         assert.equal(checkPuzzle(puzzle, `${answer}x`), false);
+      } else if (type === 'matchcolumns') {
+        assert.equal(checkPuzzle(puzzle, (answer + 1) % puzzle.options.length), false);
       } else if (type === 'pipes') {
         assert.equal(checkPuzzle(puzzle, answer.map((value, i) => (i === 0 ? (value + 1) % 4 : value))), false);
       } else if (type === 'simon') {
@@ -91,7 +93,7 @@ test('pipes connectivity and mastermind feedback behave like the overlay', () =>
 test('fourteen levels use thirteen mechanics, one escape run and five advanced wings', () => {
   assert.deepEqual(PUZZLE_TYPES, [
     'lightsout', 'keypad', 'pipes', 'simon', 'pairs', 'sliding', 'ordering', 'mastermind',
-    'fuses', 'garden', 'cipher', 'frames', 'pouring', 'balance', 'colorcopy', 'password',
+    'fuses', 'garden', 'cipher', 'frames', 'pouring', 'balance', 'colorcopy', 'matchcolumns', 'password',
   ]);
   assert.deepEqual(LEVELS.map((level) => level.puzzle), [
     'balance', 'colorcopy', null, null, 'keypad', null, null, null, 'mastermind',

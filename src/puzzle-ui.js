@@ -473,6 +473,43 @@ export class PuzzleUI {
     this._complete(value);
   }
 
+  // v1.67 — The Hub's "find the same column" terminal from the reference.
+  _render_matchcolumns() {
+    const wrap = make('div', 'match-columns');
+    const target = make('div', 'match-target');
+    target.setAttribute('aria-label', '目标图案');
+    for (const symbol of this.puzzle.target) target.append(make('span', 'match-symbol', symbol));
+    const options = make('div', 'match-options');
+    for (let i = 0; i < this.puzzle.options.length; i += 1) {
+      const button = make('button', 'match-option');
+      button.type = 'button';
+      button.dataset.column = String(i);
+      for (const symbol of this.puzzle.options[i]) button.append(make('span', 'match-symbol', symbol));
+      button.addEventListener('click', () => this._chooseMatchColumn(i, button));
+      options.append(button);
+    }
+    wrap.append(target, options);
+    this.body.append(
+      wrap,
+      make('p', 'puzzle-note', '上方是目标，下方四列只有一列逐行完全相同；点选那一列。'),
+    );
+    this.submit.hidden = true;
+    this.status.textContent = '找出与目标完全相同的列';
+  }
+
+  _chooseMatchColumn(index, button) {
+    if (this.locked || this.solved) return;
+    if (index === this.puzzle.answer) {
+      button.classList.add('is-match');
+      this.status.textContent = '四行完全一致 · 终端接受校准…';
+      this._complete(index);
+      return;
+    }
+    button.classList.add('is-wrong');
+    this.status.textContent = '这一列和目标不完全一样 · 再看一遍';
+    setTimeout(() => button.classList.remove('is-wrong'), 500);
+  }
+
   // ------------------------------------------------------------------- keypad
   _render_keypad() {
     const clue = make('div', 'keypad-riddle');

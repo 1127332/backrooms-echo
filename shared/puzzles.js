@@ -653,6 +653,32 @@ function createColorCopy(rand) {
   return { type: 'colorcopy', sequence, palette };
 }
 
+// v1.67 — The Hub terminals in the reference are "find the same column"
+// screens, not numeric keypads. Four columns are shown; only one matches the
+// four-symbol target above them.
+function createMatchColumns(rand) {
+  const glyphs = ['▲', '●', '■', '◆', '✚', '★'];
+  const target = Array.from({ length: 4 }, () => glyphs[Math.floor(rand() * glyphs.length)]);
+  const options = [target.slice()];
+  for (let k = 0; k < 3; k += 1) {
+    const option = target.slice();
+    const current = glyphs.indexOf(target[k]);
+    option[k] = glyphs[(current + 1 + (k % 2)) % glyphs.length];
+    options.push(option);
+  }
+  for (let i = options.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand() * (i + 1));
+    [options[i], options[j]] = [options[j], options[i]];
+  }
+  return {
+    type: 'matchcolumns',
+    target,
+    options,
+    answer: options.findIndex((option) => option.join('') === target.join('')),
+    rows: 4,
+  };
+}
+
 function createPassword() {
   return { type: 'password', answer: 'itheardyou' };
 }
@@ -673,6 +699,7 @@ const CREATORS = {
   pouring: createPouring,
   balance: createBalance,
   colorcopy: createColorCopy,
+  matchcolumns: createMatchColumns,
   password: createPassword,
 };
 
@@ -719,6 +746,8 @@ export function expectedAnswer(puzzle) {
       return [...puzzle.sequence];
     case 'colorcopy':
       return [...puzzle.sequence];
+    case 'matchcolumns':
+      return puzzle.answer;
     case 'password':
       return puzzle.answer;
     default:
@@ -777,6 +806,8 @@ export function checkPuzzle(puzzle, answer) {
         return Array.isArray(answer)
           && answer.length === puzzle.sequence.length
           && answer.every((value, index) => value === puzzle.sequence[index]);
+      case 'matchcolumns':
+        return Number(answer) === puzzle.answer;
       case 'password':
         return String(answer ?? '').trim().toLowerCase() === puzzle.answer;
       default:

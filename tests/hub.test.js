@@ -44,7 +44,7 @@ test('v1.31 Stage A3 The Hub sits between Level 1 and Level 2 with five chained 
   assert.deepEqual(terminals.map((task) => [task.cellX, task.cellZ]), [[7, 1], [13, 1], [19, 1]]);
   assert.deepEqual([computer.cellX, computer.cellZ], [17, 1]);
   assert.deepEqual([gate.cellX, gate.cellZ], [27, 1]);
-  assert.equal(terminals.every((task) => task.puzzle?.type === 'keypad'), true);
+  assert.equal(terminals.every((task) => task.puzzle?.type === 'matchcolumns'), true);
   assert.equal(computer.puzzle?.type, 'password');
   assert.equal(computer.puzzle?.answer, 'itheardyou');
   assert.equal(gate.puzzle, null);
@@ -101,7 +101,7 @@ test('v1.31 The Hub locks the M.E.G. computer behind three terminals and Gate.ex
     player.x = terminal.x;
     player.z = terminal.z;
     room.handle('p1', { t: 'solvePuzzle', taskId: terminal.id, answer: expectedAnswer(terminal.puzzle) });
-    assert.equal(terminal.done, true, 'each keypad terminal completes with its own answer');
+    assert.equal(terminal.done, true, 'each match-columns terminal completes with its own answer');
   }
   assert.equal(room._publicTask(computer).locked, false);
 

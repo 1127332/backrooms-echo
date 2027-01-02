@@ -9,6 +9,11 @@
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
 >
+> **v1.67.0（2027-01-02）：The Hub 终端找相同谜题**
+> - 三台 `hubterminal` 从 4 位数字键盘改为参考里的四列图案匹配：上方 4 个目标符号，下方 4 列只有一列逐行相同；点选正确列即通过。新增 `matchcolumns` 谜题、对应弹窗 UI/CSS 与 e2e 驱动；M.E.G. 电脑口令、Gate.exe、灯光走廊不变。
+> - 单测 **130/130**；e2e-single（3 次 `solved puzzle matchcolumns`、`枢纽 cleared`、`puzzle-hub-matchcolumns` 截图）/multiplayer 通过。dist/index.html **1,386,500 B**；play/offline **12,083,531 B**；旧 pid 24036→新 pid **24360**；公网 200、**1,328,168** 字符，含 `v1.67.0`、`v1.67 The Hub 终端找相同谜题`。
+> - 记录 `docs/VERIFICATION_v1.67.0.md`、截图 `docs/screenshots/172-hub-matchcolumns-v167.png`。仍未做参考里的独立电闸滑块/终端精确美术；其它层与全流程未完成。
+>
 > **v1.66.0（2027-01-02）：Level 0 白色手电筒房间**
 > - 手电筒从起点柜子搬进起点柱廊东侧 5×7 白色房间（x18..22,z5..11，入口走廊 x13..17,z7）；白色墙/地/顶覆层 + 书架/书桌/书堆，手电筒在东墙柜子 (22,7)。F 门控/非 L0 自动拥有不变。
 > - 单测 **130/130**；e2e-single（白房间截图）/multiplayer 通过。dist/index.html **1,383,527 B**；play/offline **12,080,558 B**；旧 pid 18752→新 pid **24036**；公网 200、**1,325,607** 字符，含 `v1.66.0`、`v1.66 Level 0 白色手电筒房间`。

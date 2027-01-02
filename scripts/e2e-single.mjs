@@ -244,6 +244,8 @@ async function solveTask(index = 0, captureWorld = null, capturePuzzle = null) {
   if (puzzle.type === 'lightsout') {
     const clicks = findLightsOutSolution(puzzle.board);
     for (const cell of clicks) await page.locator(`#puzzle-body [data-cell="${cell}"]`).click();
+  } else if (puzzle.type === 'matchcolumns') {
+    await page.locator(`#puzzle-body .match-option[data-column="${puzzle.answer}"]`).click();
   } else if (puzzle.type === 'keypad') {
     for (const digit of puzzle.answer) await page.locator(`#puzzle-body .keypad-key[data-key="${digit}"]`).click();
     await page.locator('#puzzle-submit').click();
@@ -1023,7 +1025,19 @@ try {
       console.log('collected all solo VHS tapes; The End front desk unlocked');
     }
     while ((await page.evaluate(() => window.__backrooms.state.session.room.tasks.filter((task) => !task.done).length)) > 0) {
-      await solveTask(0, null, puzzleShots[levelIndex]);
+      const pendingPuzzleType = levelIndex === 22
+        ? await page.evaluate(() => {
+          const task = window.__backrooms.state.session.room.tasks.find((entry) => !entry.done);
+          return task?.puzzle?.type ?? null;
+        })
+        : null;
+      await solveTask(
+        0,
+        null,
+        levelIndex === 22 && pendingPuzzleType === 'matchcolumns'
+          ? 'puzzle-hub-matchcolumns'
+          : puzzleShots[levelIndex],
+      );
     }
     if (levelIndex === 24) {
       // v1.62 — after the hotel trade unlocked the boiler door, press E and

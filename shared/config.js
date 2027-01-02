@@ -646,7 +646,7 @@ export const LEVELS = [
     name: '枢纽',
     subtitle: 'THE HUB',
     tagline: '门都通向下一次迷路。先让终端认出你。',
-    description: 'LEVEL 1 与 LEVEL 2 之间的 M.E.G. 枢纽。三台校准终端各要完成一次密码匹配；三次都通过后，M.E.G. 电脑才允许登录。输入口令 itheardyou，运行 Gate.exe，通往下一层的闸门与灯光走廊才会开启。走廊里有笑魇，别在灯下停步。',
+    description: 'LEVEL 1 与 LEVEL 2 之间的 M.E.G. 枢纽。三台校准终端各要完成一次“找相同列”图案匹配；三次都通过后，M.E.G. 电脑才允许登录。输入口令 itheardyou，运行 Gate.exe，通往下一层的闸门与灯光走廊才会开启。走廊里有笑魇，别在灯下停步。',
     theme: 'office',
     layout: 'hub',
     mapSize: 35,
@@ -1216,11 +1216,11 @@ export const TASK_INFO = {
     color: '#8fd3ff',
     mount: 'wall',
     mountY: 0.58,
-    puzzle: 'keypad',
+    puzzle: 'matchcolumns',
     puzzleCopy: {
       kicker: 'THE HUB / TERMINAL',
-      title: '让中枢认出这三组终端。',
-      intro: '按便签推算出四位数字并输入。三台校准终端全部匹配成功后，M.E.G. 电脑才会解除锁定。',
+      title: '找出与上方目标完全相同的那一列。',
+      intro: '按参考画面把四列图案与上方目标逐行比对，只有一列完全相同。三台校准终端全部匹配成功后，M.E.G. 电脑才会解除锁定。',
     },
   },
   hubcomputer: {

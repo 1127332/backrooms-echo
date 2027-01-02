@@ -5038,6 +5038,75 @@ body[data-screen='playing'] .global-audio:focus-visible {
   opacity: 0.58;
 }
 
+/* match-columns — The Hub "find the same" terminals */
+.match-columns {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+}
+
+.match-target,
+.match-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #4d6570;
+  border-radius: 10px;
+  background: rgba(11, 25, 31, 0.72);
+  color: #d7f4ff;
+}
+
+.match-target {
+  flex-direction: row;
+  padding: 12px 18px;
+  border-color: #7bd4e8;
+  background: rgba(44, 92, 105, 0.5);
+}
+
+.match-target .match-symbol {
+  min-width: 32px;
+  font-size: 28px;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.match-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(64px, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+}
+
+.match-option {
+  padding: 14px 8px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.match-option:hover {
+  border-color: #9de6ff;
+  background: rgba(40, 84, 98, 0.65);
+}
+
+.match-option .match-symbol {
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+.match-option.is-match {
+  border-color: #86f3a8;
+  background: rgba(36, 104, 70, 0.7);
+}
+
+.match-option.is-wrong {
+  border-color: #f07a70;
+  background: rgba(110, 34, 34, 0.7);
+}
+
 /* pairs */
 .pairs-grid {
   display: grid;
