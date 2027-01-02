@@ -654,7 +654,7 @@ export const LEVELS = [
     keycard: false,
     tasks: [
       { type: 'hubterminal', count: 3 },
-      { type: 'hubpower', count: 5 },
+      { type: 'hubpower', count: 1 },
       { type: 'hubcomputer', count: 1 },
       { type: 'hubgate', count: 1 },
     ],
@@ -1230,13 +1230,13 @@ export const TASK_INFO = {
   },
   hubpower: {
     name: '前哨配电箱',
-    action: '合上配电闸',
+    action: '在 POWER MANAGER 合上五个配电闸',
     verb: '扳上电闸',
-    detail: '5 个配电闸全部合上后恢复前哨基地供电',
+    detail: '在 POWER MANAGER 把 5 个电闸全部扳上，恢复前哨基地供电',
     color: '#9be38b',
     mount: 'wall',
     mountY: 0.62,
-    puzzle: null,
+    puzzle: 'powergate',
   },
   hubcomputer: {
     name: 'M.E.G. 电脑',

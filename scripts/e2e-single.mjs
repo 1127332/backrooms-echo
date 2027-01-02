@@ -246,6 +246,10 @@ async function solveTask(index = 0, captureWorld = null, capturePuzzle = null) {
     for (const cell of clicks) await page.locator(`#puzzle-body [data-cell="${cell}"]`).click();
   } else if (puzzle.type === 'matchcolumns') {
     await page.locator(`#puzzle-body .match-option[data-column="${puzzle.answer}"]`).click();
+  } else if (puzzle.type === 'powergate') {
+    for (let i = 0; i < puzzle.levers.length; i += 1) {
+      await page.locator(`#puzzle-body .power-lever[data-lever="${i}"]`).click();
+    }
   } else if (puzzle.type === 'keypad') {
     for (const digit of puzzle.answer) await page.locator(`#puzzle-body .keypad-key[data-key="${digit}"]`).click();
     await page.locator('#puzzle-submit').click();
@@ -1036,6 +1040,8 @@ try {
         null,
         levelIndex === 22 && pendingPuzzleType === 'matchcolumns'
           ? 'puzzle-hub-matchcolumns'
+          : levelIndex === 22 && pendingPuzzleType === 'powergate'
+            ? 'puzzle-hub-powergate'
           : puzzleShots[levelIndex],
       );
     }

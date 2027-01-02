@@ -77,6 +77,11 @@ const META = {
     title: '量出准确的药液',
     intro: '三只量杯只有刻度容量、没有中间刻度。你可以接满、倒空，或把一只杯子倒进另一只直到倒出杯空或接收杯满。让任意一只量杯里正好剩下目标毫升数。',
   },
+  powergate: {
+    kicker: 'THE HUB / POWER MANAGER',
+    title: '恢复前哨基地供电',
+    intro: '把 POWER MANAGER 的 5 根电闸逐根扳上，全部合上后前哨基地恢复供电，M.E.G. 电脑才会解锁。',
+  },
 };
 
 const SIMON_BY_ID = Object.fromEntries(SIMON_COLORS.map((color) => [color.id, color]));
@@ -508,6 +513,54 @@ export class PuzzleUI {
     button.classList.add('is-wrong');
     this.status.textContent = '这一列和目标不完全一样 · 再看一遍';
     setTimeout(() => button.classList.remove('is-wrong'), 500);
+  }
+
+  // v1.69 — The Hub's POWER MANAGER five-lever panel.
+  _render_powergate() {
+    this.powerLevers = [...this.puzzle.levers];
+    const wrap = make('div', 'powergate');
+    const head = make('div', 'powergate-head', 'POWER MANAGER');
+    const bar = make('div', 'powergate-bar');
+    this.powerBar = make('i');
+    bar.append(this.powerBar);
+    const levers = make('div', 'power-levers');
+    this.powerButtons = [];
+    for (let i = 0; i < this.powerLevers.length; i += 1) {
+      const button = make('button', 'power-lever');
+      button.type = 'button';
+      button.dataset.lever = String(i);
+      button.innerHTML = `<span class="power-handle"></span><span class="power-index">${i + 1}</span>`;
+      button.addEventListener('click', () => this._togglePowerLever(i));
+      this.powerButtons.push(button);
+      levers.append(button);
+    }
+    wrap.append(head, bar, levers);
+    this.body.append(
+      wrap,
+      make('p', 'puzzle-note', '点击 5 根电闸，把它们全部扳上；全部合上后恢复前哨基地供电。'),
+    );
+    this.submit.hidden = true;
+    this._updatePowerGate();
+  }
+
+  _togglePowerLever(index) {
+    if (this.locked || this.solved) return;
+    this.powerLevers[index] = this.powerLevers[index] ? 0 : 1;
+    this._updatePowerGate();
+    if (this.powerLevers.every((value) => value === 1)) {
+      this.status.textContent = '5 个电闸全部合上 · 前哨基地恢复供电…';
+      this._complete([...this.powerLevers]);
+    }
+  }
+
+  _updatePowerGate() {
+    const up = this.powerLevers.reduce((sum, value) => sum + (value ? 1 : 0), 0);
+    if (this.powerBar) this.powerBar.style.width = `${(up / this.powerLevers.length) * 100}%`;
+    this.powerButtons?.forEach((button, index) => {
+      button.classList.toggle('is-on', Boolean(this.powerLevers[index]));
+      button.setAttribute('aria-pressed', this.powerLevers[index] ? 'true' : 'false');
+    });
+    this.status.textContent = `POWER MANAGER · 已合上 ${up} / ${this.powerLevers.length} 个电闸`;
   }
 
   // ------------------------------------------------------------------- keypad

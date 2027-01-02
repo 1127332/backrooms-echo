@@ -679,6 +679,17 @@ function createMatchColumns(rand) {
   };
 }
 
+// v1.69 — The Hub's POWER MANAGER panel: five upright levers, flip them all
+// on to restore the outpost power. This is a switch panel, not a logic puzzle.
+function createPowerGate() {
+  return {
+    type: 'powergate',
+    levers: [0, 0, 0, 0, 0],
+    target: [1, 1, 1, 1, 1],
+    count: 5,
+  };
+}
+
 function createPassword() {
   return { type: 'password', answer: 'itheardyou' };
 }
@@ -700,6 +711,7 @@ const CREATORS = {
   balance: createBalance,
   colorcopy: createColorCopy,
   matchcolumns: createMatchColumns,
+  powergate: createPowerGate,
   password: createPassword,
 };
 
@@ -748,6 +760,8 @@ export function expectedAnswer(puzzle) {
       return [...puzzle.sequence];
     case 'matchcolumns':
       return puzzle.answer;
+    case 'powergate':
+      return [...puzzle.target];
     case 'password':
       return puzzle.answer;
     default:
@@ -808,6 +822,10 @@ export function checkPuzzle(puzzle, answer) {
           && answer.every((value, index) => value === puzzle.sequence[index]);
       case 'matchcolumns':
         return Number(answer) === puzzle.answer;
+      case 'powergate':
+        return Array.isArray(answer)
+          && answer.length === puzzle.levers.length
+          && answer.every((value, index) => Number(value) === puzzle.target[index]);
       case 'password':
         return String(answer ?? '').trim().toLowerCase() === puzzle.answer;
       default:

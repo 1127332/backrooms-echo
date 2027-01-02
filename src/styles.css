@@ -5107,6 +5107,86 @@ body[data-screen='playing'] .global-audio:focus-visible {
   background: rgba(110, 34, 34, 0.7);
 }
 
+/* powergate — The Hub POWER MANAGER five levers */
+.powergate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 520px;
+}
+
+.powergate-head {
+  color: #9be38b;
+  font: 700 13px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.24em;
+}
+
+.powergate-bar {
+  width: 100%;
+  height: 14px;
+  overflow: hidden;
+  border: 1px solid #4d6570;
+  border-radius: 6px;
+  background: #0b161a;
+}
+
+.powergate-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #4cbf72, #9be38b);
+  transition: width 0.2s ease;
+}
+
+.power-levers {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 24px;
+}
+
+.power-lever {
+  position: relative;
+  width: 44px;
+  height: 170px;
+  padding: 0;
+  border: 1px solid #4d6570;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #122127, #0a1317);
+  cursor: pointer;
+}
+
+.power-handle {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #a9b4b2;
+  border-radius: 50%;
+  background: #6d7a7e;
+  transform: translateX(-50%);
+  transition: bottom 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.power-lever.is-on .power-handle {
+  bottom: 126px;
+  border-color: #e2ffd5;
+  background: #9be38b;
+  box-shadow: 0 0 12px rgba(155, 227, 139, 0.75);
+}
+
+.power-index {
+  position: absolute;
+  top: 7px;
+  left: 0;
+  right: 0;
+  color: #7c989d;
+  font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 /* pairs */
 .pairs-grid {
   display: grid;
