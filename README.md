@@ -9,6 +9,11 @@
 >
 > **一键公网联机**：双击项目根目录的 **`一键启动公网联机.bat`**（或用桌面快捷方式 **`后室回声-公网联机.lnk`**）。脚本 `scripts/launch-public.ps1` 会自动：检查并启动本机 8787 服务 → 检查 Tailscale 登录 → 确认 `tailscale funnel --bg 8787` → 从公网验证 `/api/health` → 把固定地址复制到剪贴板并用 Edge/Chrome 打开。成功时窗口显示 `OK 公网健康检查通过`；退出码 0。若 Tailscale 未登录或 Funnel 被关闭，会给出明确的中文提示。
 >
+> **v1.65.0（2027-01-02）：Level 0 手电筒拾取**
+> - Level 0 开局不再自带手电；起点柱廊左侧墙边柜子 (1,3) 放有一只手电筒，拾取后按 F 才能开关并消耗电池；非 L0 层自动拥有。新增 3D/2D 道具模型、服务器 hasFlashlight 状态与客户端 F 门控。
+> - 单测 **130/130**；e2e-single（`carried objective item flashlight i5`、`found flashlight; F enabled`）/multiplayer 通过。dist/index.html **1,382,530 B**；play/offline **12,079,561 B**；旧 pid 24732→新 pid **18752**；公网 200、**1,324,853** 字符，含 `v1.65.0`、`v1.65 Level 0 手电筒拾取`。
+> - 记录 `docs/VERIFICATION_v1.65.0.md`。手电筒是起点柜子拾取，不是独立白色手电筒房；其它层与全流程未完成。
+>
 > **v1.64.0（2027-01-02）：Level 0 平衡区改为参考梁格**
 > - 按桌面 L0 第二张抽帧，把平衡房间从单条独梁改成 9×9 横梁网格（x3..11,z20..28；65 个梁格/16 个方孔坑格）；Q/E 校正、踩空/失衡回入口、到对岸自动完成逻辑不变。仍非官方逐格复刻/精确六段序列。
 > - 单测 **128/128**；e2e-single（梁格截图）/multiplayer 通过。dist/index.html **1,380,807 B**；play/offline **12,077,838 B**；旧 pid 26472→新 pid **24732**；公网 200、**1,323,469** 字符，含 `v1.64.0`、`v1.64 Level 0 平衡区梁格`。

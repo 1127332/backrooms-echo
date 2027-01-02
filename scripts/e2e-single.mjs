@@ -573,6 +573,10 @@ try {
   });
   console.log('chase adrenaline verified: exhausted=false, stamina', chaseState.stamina.toFixed(1), '∞');
 
+  // v1.65 — Level 0 starts without a flashlight. Find the one in the Manila
+  // room cabinet before testing the F key.
+  await pickupCrt(0, 'flashlight');
+  console.log('found flashlight; F enabled');
   // Flashlight through keyboard input.
   await page.keyboard.press('f');
   await page.waitForFunction(() => window.__backrooms.game.self.wantFlash === true);

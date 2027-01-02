@@ -4352,6 +4352,12 @@ function buildItemModel(type) {
     mkBox(0.52, 0.08, 0.06, 0xfff2bf, 0, 0.14, 0.01, true);
     mkBox(0.2, 0.14, 0.06, 0x1e3945, -0.12, -0.04, 0.01);
     g.userData.glow = addSprite(g, 0x7be5ff, 1.4, 0.42);
+  } else if (type === 'flashlight') {
+    mkBox(0.2, 0.18, 0.5, 0x2c3032);
+    mkBox(0.28, 0.25, 0.18, 0x4f5557, 0, 0.02, 0.3);
+    mkBox(0.2, 0.15, 0.04, 0xffe08a, 0, 0.02, 0.4, true);
+    mkBox(0.16, 0.05, 0.2, 0xe2c15b, 0, 0.11, -0.02);
+    g.userData.glow = addSprite(g, 0xffd36b, 1.3, 0.45);
   } else if (type === 'almond') {
     mkBox(0.21, 0.5, 0.21, 0xece4cc);
     mkBox(0.23, 0.22, 0.23, 0x68a8c2, 0, -0.02, 0);

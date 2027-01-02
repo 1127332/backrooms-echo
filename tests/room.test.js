@@ -322,6 +322,7 @@ test('state validation blocks teleporting and out-of-level messages; flashlight 
   room.addPlayer('p1', '测试员');
   room.start('p1');
   const player = room.players.get('p1');
+  player.hasFlashlight = true;
   const spawn = { x: player.x, z: player.z };
   room.handle('p1', { t: 'state', level: 0, x: spawn.x + 50, z: spawn.z, yaw: 0 });
   assert.equal(player.x, spawn.x);

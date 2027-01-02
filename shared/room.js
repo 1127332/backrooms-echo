@@ -229,6 +229,7 @@ export class Room {
       hp: 100,
       sanity: 100,
       battery: 100,
+      hasFlashlight: true,
       alive: true,
       inv: emptyInventory(),
       spawnProtection: 2,
@@ -468,7 +469,11 @@ export class Room {
       player.portalCooldown = spawnPortal ? this.elapsed + 1.35 : 0;
       player.gravityFlipped = spawnPortal ? Boolean(options.gravity) : false;
       player._threat = false;
-      if (resetInventory) player.inv = emptyInventory();
+      if (resetInventory) {
+        player.inv = emptyInventory();
+        player.hasFlashlight = this.level !== 0;
+      }
+      if (this.level !== 0) player.hasFlashlight = true;
     });
 
     if (preserved) {
@@ -969,6 +974,7 @@ export class Room {
         windowBack: Math.max(0, ...Object.values(player.windowWatch ?? {}).map((entry) => entry?.back ?? 0)),
         gravityFlipped: Boolean(player.gravityFlipped),
         redTrap: Boolean(LEVELS[this.level]?.redTrap),
+        hasFlashlight: Boolean(player.hasFlashlight),
         balanceActive: Boolean(player.balanceActive),
         balanceTilt: Number.isFinite(player.balanceTilt) ? player.balanceTilt : 0,
       });
@@ -1038,7 +1044,7 @@ export class Room {
       player.moving = Boolean(message.moving);
       player.crouching = Boolean(message.crouching);
       player.sprinting = Boolean(message.sprinting) && !player.crouching;
-      player.wantFlash = Boolean(message.flash);
+      player.wantFlash = Boolean(message.flash) && Boolean(player.hasFlashlight);
       return;
     }
     // Same-level loop portals are predicted by the client so entering a corner
@@ -1143,6 +1149,8 @@ export class Room {
       this.objectives.fuses += 1;
     } else if (item.type === 'keycard') {
       this.objectives.hasKeycard = true;
+    } else if (item.type === 'flashlight') {
+      player.hasFlashlight = true;
     } else {
       player.inv[item.type] += 1;
     }
@@ -1164,6 +1172,7 @@ export class Room {
     if (item.type === 'elevator_key') suffix = `（电梯钥匙 ${this.objectives.elevatorKeys}/${this.objectives.needElevatorKeys}）`;
     if (item.type === 'moth_jelly') suffix = `（飞蛾果冻 ${this.objectives.mothJellies}/${this.objectives.needMothJellies}）`;
     if (item.type === 'vhs') suffix = `（录像带 ${this.objectives.vhsTapes}/${this.objectives.needVhsTapes}）`;
+    if (item.type === 'flashlight') suffix = '（按 F 开关手电）';
     const pickupText = info.megfile
       ? `拿走了 ${info.name} · 内容已经记下`
       : info.instant
@@ -1974,6 +1983,10 @@ export class Room {
       player._threat = false;
       if (!player.alive) continue;
       player.spawnProtection = Math.max(0, player.spawnProtection - dt);
+      if (!player.hasFlashlight) {
+        player.wantFlash = false;
+        player.flash = false;
+      }
       if (player.wantFlash && player.battery > 0) {
         player.flash = true;
         player.battery = Math.max(0, player.battery - 0.36 * dt);

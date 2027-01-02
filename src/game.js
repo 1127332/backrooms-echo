@@ -215,6 +215,7 @@ export class Game {
       alive: true,
       flash: false,
       wantFlash: false,
+      hasFlashlight: true,
       inv: { almond: 0, battery: 0 },
       windowBack: 0,
       gravityFlipped: false,
@@ -1294,6 +1295,11 @@ export class Game {
     this.self.windowBack = Number(message.windowBack) || 0;
     if (message.gravityFlipped !== undefined) this.self.gravityFlipped = Boolean(message.gravityFlipped);
     if (message.redTrap !== undefined) this.self.redTrap = Boolean(message.redTrap);
+    if (message.hasFlashlight !== undefined) this.self.hasFlashlight = Boolean(message.hasFlashlight);
+    if (!this.self.hasFlashlight) {
+      this.self.wantFlash = false;
+      this.self.flash = false;
+    }
     this.balanceActive = Boolean(message.balanceActive);
     this.balanceTilt = Number.isFinite(Number(message.balanceTilt)) ? Number(message.balanceTilt) : 0;
     // Same-level portals are server-authoritative jumps of several metres.
@@ -1355,6 +1361,10 @@ export class Game {
 
   toggleFlash() {
     if (this.mode !== 'playing' || this.dead || !this.self.alive) return;
+    if (this.self.hasFlashlight === false) {
+      this.callbacks.onToast?.('还没找到手电筒 · 先在 Level 0 的房间里找一找', 'warn');
+      return;
+    }
     if (this.self.battery <= 0) {
       this.callbacks.onToast?.('手电筒电量耗尽，按 R 更换电池', 'warn');
       return;

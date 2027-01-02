@@ -2579,6 +2579,16 @@ function buildBattery() {
   return p.finish();
 }
 
+function buildFlashlight() {
+  const p = new Pix(16, 16);
+  p.define('k', '#15191a').define('d', '#303638').define('g', '#51595b').define('y', '#e2c15b').define('Y', '#fff2a6');
+  p.rect(6, 2, 4, 11, 'k').rect(7, 3, 2, 9, 'd').rect(7, 3, 1, 9, 'g');
+  p.rect(4, 1, 8, 4, 'k').rect(5, 2, 6, 2, 'd');
+  p.rect(5, 1, 6, 1, 'Y');
+  p.rect(6, 12, 4, 2, 'y');
+  return p.finish();
+}
+
 function buildBandage() {
   const p = new Pix(16, 16);
   p.define('k', '#4c392e').define('w', '#f4e9d8').define('W', '#fffaf0').define('s', '#d5c3ab').define('r', '#dd6c70').define('R', '#ff9b9e');
@@ -4310,6 +4320,9 @@ export function getSpriteTexture(kind, options = {}) {
       break;
     case 'item:battery':
       texture = buildBattery();
+      break;
+    case 'item:flashlight':
+      texture = buildFlashlight();
       break;
     case 'item:bandage':
       texture = buildBandage();

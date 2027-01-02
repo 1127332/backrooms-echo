@@ -2401,6 +2401,9 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     addSafeRoomItem('almond', 17, 17, [1, 0]);
     addSafeRoomItem('megfile', 16, 17, [0, 1], 0);
   }
+  if (lobbyMeta) {
+    addSafeRoomItem('flashlight', 1, 3, [-1, 0]);
+  }
   if (garageMeta) {
     for (const room of garageMeta.rooms) addGarageKey(room.key.x, room.key.z, room.key.wallX, room.key.wallZ);
   }
