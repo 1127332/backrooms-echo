@@ -111,7 +111,7 @@ test('co-op run completes all fourteen levels, shares objectives, and wins', () 
   assert.equal(levelMessage.tasks[0].puzzle, null);
   assert.equal(levelMessage.tasks[0].locked, true, 'ladder is locked until four pieces are carried');
   assert.equal(levelMessage.tasks[1].type, 'pitfalls');
-  assert.equal(levelMessage.tasks[1].puzzle.type, 'balance');
+  assert.equal(levelMessage.tasks[1].puzzle, null, 'the balance trap is now a physical room crossing');
   assert.equal(levelMessage.tasks[1].locked, true, 'pitfalls stays locked until the ladder yields the key');
   assert.deepEqual(Object.keys(room.objectives.tasks.byType), ['ladder', 'pitfalls']);
   assert.equal(room.objectives.tasks.total, 2);
@@ -131,20 +131,11 @@ test('co-op run completes all fourteen levels, shares objectives, and wins', () 
   assert.equal(room.objectives.hasKeycard, true, 'building the ladder yields the exit key');
   assert.equal(room.objectives.tasks.done, 1);
 
-  // Pressing E alone on the balance beam only opens the UI; the room accepts
-  // the Q/E sequence through solvePuzzle. Wrong or distant answers fail.
+  // v1.64 — the balance trap is a room crossing: reaching the far end of the
+  // beam completes it, and no puzzle modal / solvePuzzle packet is involved.
+  assert.equal(room._taskLockReason(pitfallTask), null);
   teleportToItem(room, 'guest', pitfallTask);
-  room.handle('guest', { t: 'interact', taskId: pitfallTask.id });
-  assert.equal(room.objectives.tasks.done, 1);
-  room.handle('guest', { t: 'solvePuzzle', taskId: pitfallTask.id, answer: ['Q'] });
-  assert.equal(room.objectives.tasks.done, 1, 'a wrong balance sequence must not power the exit');
-  assert.ok(sent.some((entry) => entry.target === 'guest' && entry.message.t === 'puzzleReject'));
-  guest.x = pitfallTask.x + 14;
-  guest.z = pitfallTask.z;
-  room.handle('guest', { t: 'solvePuzzle', taskId: pitfallTask.id, answer: expectedAnswer(pitfallTask.puzzle) });
-  assert.equal(room.objectives.tasks.done, 1, 'a distant player cannot submit the balance answer');
-  teleportToItem(room, 'guest', pitfallTask);
-  room.handle('guest', { t: 'solvePuzzle', taskId: pitfallTask.id, answer: expectedAnswer(pitfallTask.puzzle) });
+  room.update(0.1);
   assert.equal(room.objectives.tasks.done, 2);
   assert.equal(room.objectives.tasks.byType.pitfalls.done, 1);
   assert.equal(room.players.get('guest').inv.fuse, undefined);
@@ -1631,13 +1622,17 @@ test('v1.28 physical Level 0 Manila room, liminal mirror, loop and double-sided 
   assert.deepEqual(room.map.specialProps.map((entry) => entry.type), ['portalGrid', 'portalPlane', 'portalPlane']);
 });
 
-test('v1.23 the red door is one-way, strips supplies, drains vitals and sends the party back on death', () => {
+test('v1.64 the Red Room is entered by a collapsing floor, strips supplies, drains vitals and returns on death', () => {
   const { room, sent } = makeRoom(0x654321);
   room.addPlayer('p1', '测试员');
   room.start('p1', 0);
   const player = room.players.get('p1');
-  const redDoor = room.map.portals.find((portal) => portal.kind === 'red');
-  assert.equal(room._usePortal(player, redDoor, true), 'level');
+  assert.ok(room.map.redFall, 'Level 0 has a collapsing floor pocket');
+  assert.equal(room.map.portals.some((portal) => portal.kind === 'red'), false, 'the red door portal is removed');
+  const fall = cellToWorld(room.map.redFall.x, room.map.redFall.z, room.map.size);
+  player.x = fall.x;
+  player.z = fall.z;
+  room.update(0.1);
   assert.equal(room.level, 14);
   assert.equal(room.returnMainLevel, 0);
   assert.equal(room.items.length, 0, 'the red trap has no supplies');

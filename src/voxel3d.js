@@ -1338,6 +1338,8 @@ export class VoxelDreamRenderer {
     this._addDecor(game, world);
     this._addWhiteRooms(game, world);
     this._addBoilerRoom(game, world);
+    this._addBalanceRoom(game, world);
+    this._addLobbyRedFall(game, world);
     if (game.levelInfo?.theme === 'cathedral') this._addCathedralExtras(game, world);
     this._buildSideDoors(game, world);
     this._buildSlides(game.slides || []);
@@ -1687,6 +1689,53 @@ export class VoxelDreamRenderer {
     const lamp = new THREE.PointLight(0x87b39a, 6, 15, 2);
     lamp.position.set(cx, h - 0.35, cz);
     world.add(lamp);
+  }
+
+  // v1.64 — a dark red collapsing-floor pocket in Level 0. It is the only
+  // entrance to the Red Room; there is no longer a red door portal.
+  _addLobbyRedFall(game, world) {
+    const fall = game.map?.redFall;
+    if (!fall) return;
+    const size = game.map.size;
+    const x = (fall.x + 0.5 - size / 2) * CELL;
+    const z = (fall.z + 0.5 - size / 2) * CELL;
+    const holeMat = new THREE.MeshBasicMaterial({ color: 0x1a0707 });
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0x8a1f17 });
+    addBox(world, CELL * 0.72, 0.03, CELL * 0.72, 0, x, 0.04, z, holeMat);
+    for (const [ox, oz, w, d] of [
+      [0, -CELL * 0.38, CELL * 0.8, 0.1],
+      [0, CELL * 0.38, CELL * 0.8, 0.1],
+      [-CELL * 0.38, 0, 0.1, CELL * 0.8],
+      [CELL * 0.38, 0, 0.1, CELL * 0.8],
+    ]) {
+      addBox(world, w, 0.025, d, 0, x + ox, 0.05, z + oz, rimMat);
+    }
+  }
+
+  // v1.64 — Level 0's balance room is a real room with a dark pit and one
+  // narrow beam. Server-side tilt/reset logic is authoritative; this overlay
+  // only makes the room readable as a balancing space instead of a terminal.
+  _addBalanceRoom(game, world) {
+    const room = game.map?.balanceRoom;
+    if (!room) return;
+    const size = game.map.size;
+    const left = (room.x0 - size / 2) * CELL;
+    const right = (room.x1 + 1 - size / 2) * CELL;
+    const top = (room.z0 - size / 2) * CELL;
+    const bottom = (room.z1 + 1 - size / 2) * CELL;
+    const cx = (left + right) / 2;
+    const cz = (top + bottom) / 2;
+    const w = right - left;
+    const d = bottom - top;
+    const beamX = (room.beamX + 0.5 - size / 2) * CELL;
+    const pitMat = new THREE.MeshBasicMaterial({ color: 0x090909 });
+    const beamMat = new THREE.MeshLambertMaterial({ color: 0x716751, emissive: 0x16130e });
+    const railMat = new THREE.MeshLambertMaterial({ color: 0x3a3429, emissive: 0x0b0a07 });
+    addBox(world, w, 0.025, d, 0, cx, 0.04, cz, pitMat);
+    addBox(world, CELL * 0.82, 0.1, d - 0.7, 0, beamX, 0.075, cz, beamMat);
+    for (const side of [-1, 1]) {
+      addBox(world, 0.06, 0.55, d - 0.7, 0, beamX + side * CELL * 0.41, 0.3, cz, railMat);
+    }
   }
 
   // v1.28: the dark chamber behind Level 0's double-sided portal. The room is
@@ -2281,11 +2330,22 @@ export class VoxelDreamRenderer {
     if (!this.world) return;
     const seen = new Set();
     for (const task of game.tasks ?? []) {
-      if (task.done) continue;
+      // The ladder is a permanent result: before assembly it is a pile of
+      // parts, after assembly the finished ladder stays in the lobby.
+      const keepDoneLadder = task.type === 'ladder' && task.done;
+      if (task.done && !keepDoneLadder) continue;
       seen.add(task.id);
+      const assembled = Boolean(task.done);
       let group = this.taskGroups.get(task.id);
-      if (!group) {
-        group = buildTaskModel(task.type);
+      const needsRebuild = group && task.type === 'ladder'
+        && Boolean(group.userData.assembled) !== assembled;
+      if (!group || needsRebuild) {
+        if (group) {
+          group.parent?.remove(group);
+          group.traverse((o) => o.geometry?.dispose());
+        }
+        group = buildTaskModel(task.type, assembled);
+        group.userData.assembled = assembled;
         this.world.add(group);
         this.taskGroups.set(task.id, group);
       }
@@ -2301,7 +2361,10 @@ export class VoxelDreamRenderer {
         group.rotation.y = Math.atan2(game.view.x - task.x, game.view.z - task.z);
       }
       const glow = group.userData.glow;
-      if (glow) glow.material.opacity = 0.46 + 0.12 * Math.sin(time * 2.4 + task.x);
+      if (glow) {
+        glow.visible = !assembled;
+        glow.material.opacity = 0.46 + 0.12 * Math.sin(time * 2.4 + task.x);
+      }
     }
     for (const [id, group] of [...this.taskGroups]) {
       if (seen.has(id)) continue;
@@ -3666,7 +3729,7 @@ function finishTaskDevice(g, glowColor, glowScale, glowY, height) {
   return finishModel(g, height);
 }
 
-function buildTaskModel(type) {
+function buildTaskModel(type, done = false) {
   const g = new THREE.Group();
   // v1.12: each late-wing puzzle has its own physical device rather than a
   // renamed breaker / lamp / terminal / arcade silhouette.
@@ -3681,6 +3744,17 @@ function buildTaskModel(type) {
     return finishTaskDevice(g, 0xf0b35b, 1.5, 2.05, 2.1);
   }
   if (type === 'ladder') {
+    if (!done) {
+      // v1.64 — before the four parts are assembled this is only a loose
+      // pile of rails/rungs, not a finished ladder.
+      addBox(g, 1.2, 0.08, 0.16, 0x9a6c39, 0.05, 0.08, -0.22);
+      addBox(g, 1.05, 0.08, 0.16, 0x9a6c39, -0.15, 0.18, -0.02);
+      for (let i = 0; i < 4; i += 1) {
+        addBox(g, 0.78, 0.07, 0.12, 0xc99755, -0.25 + i * 0.17, 0.26 + i * 0.025, 0.16 + i * 0.07);
+      }
+      addBox(g, 0.88, 0.1, 0.35, 0x5c3e20, 0.05, 0.08, 0.26);
+      return finishTaskDevice(g, 0xffcf7a, 1.0, 0.7, 0.9);
+    }
     for (const sx of [-0.34, 0.34]) {
       addBox(g, 0.09, 2.55, 0.09, 0x9a6c39, sx, 1.36, 0);
       addBox(g, 0.11, 0.1, 0.12, 0x5c3e20, sx, 2.62, 0);

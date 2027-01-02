@@ -814,7 +814,7 @@ export class Room {
 
   _objectiveLabel() {
     if (this.escapeRun) return '一路狂奔，别回头';
-    if (this.chaseRun) return '沿管道向东跑 · 左侧砖墙开口去 Level 3 · 别停步';
+    if (this.chaseRun) return '沿笔直管道一直向东跑 · 出口在走廊东端 · 别停步';
     const config = LEVELS[this.level] ?? LEVELS[0];
     if (config.layout === 'levelfun') return '蹲到蛋糕桌下躲派对客 · 找到白瓷砖房的彩色滑梯';
     if (config.wretchBlind) return '按 M 看 LiDAR 雷达 · 蹲行避开盲眼 Wretch · 找到亮灯走廊';
@@ -969,6 +969,8 @@ export class Room {
         windowBack: Math.max(0, ...Object.values(player.windowWatch ?? {}).map((entry) => entry?.back ?? 0)),
         gravityFlipped: Boolean(player.gravityFlipped),
         redTrap: Boolean(LEVELS[this.level]?.redTrap),
+        balanceActive: Boolean(player.balanceActive),
+        balanceTilt: Number.isFinite(player.balanceTilt) ? player.balanceTilt : 0,
       });
     }
     this._lastSnapAt = Date.now();
@@ -1068,6 +1070,10 @@ export class Room {
     }
     if (message.t === 'interact') {
       this._tryInteract(player, message.taskId ?? null, message.doorId ?? null);
+      return;
+    }
+    if (message.t === 'balance') {
+      this._balanceInput(player, message.key);
       return;
     }
     if (message.t === 'slide') {
@@ -1634,6 +1640,95 @@ export class Room {
     this._enterSpecialLevel(dangerIndex, 'fall', player.id);
   }
 
+  // v1.64 — Red Room is no longer reached through a door portal. Step onto the
+  // collapsing floor pocket in Level 0 and the whole party drops into L0.1.
+  _checkRedFall() {
+    const fall = this.map?.redFall;
+    if (!fall || this.phase !== 'playing') return;
+    if (this.elapsed < (this.redFallCooldown ?? -99)) return;
+    for (const player of this.players.values()) {
+      if (!player.alive) continue;
+      const cell = worldToCell(player.x, player.z, this.map.size);
+      if (cell.x !== fall.x || cell.z !== fall.z) continue;
+      this.redFallCooldown = this.elapsed + 3;
+      this._event({
+        kind: 'floorFall',
+        playerId: player.id,
+        playerName: player.name,
+        toLevel: RED_ROOM_INDEX,
+      });
+      this._toastAll(`${player.name} 脚下的地板塌落——掉进了红室……`, 'danger');
+      this._enterSpecialLevel(RED_ROOM_INDEX, 'redfloor', player.id);
+      return;
+    }
+  }
+
+  // v1.64 — the Level 0 balance trap is a room crossing. While the player is
+  // on the beam, tilt drifts left/right; Q and E correct it. Stepping off the
+  // beam or letting the tilt overflow sends the player back to the room entry.
+  _balanceInput(player, key) {
+    if (!player?.alive || !player.balanceActive) return;
+    if (key !== 'Q' && key !== 'E') return;
+    player.balanceTilt = clamp((player.balanceTilt ?? 0) + (key === 'Q' ? -0.55 : 0.55), -1.2, 1.2);
+    this._event({ kind: 'balanceInput', playerId: player.id, key, tilt: player.balanceTilt });
+  }
+
+  _resetBalancePlayer(player, room, message) {
+    const start = cellToWorld(room.startCell.x, room.startCell.z, this.map.size);
+    player.x = start.x;
+    player.z = start.z;
+    player.balanceActive = false;
+    player.balanceTilt = 0;
+    this._event({ kind: 'balanceFall', playerId: player.id, x: start.x, z: start.z });
+    this._toast(player.id, message, 'danger');
+  }
+
+  _updateBalanceRoom(dt) {
+    const room = this.map?.balanceRoom;
+    if (!room) return;
+    const task = (this.tasks ?? []).find((entry) => entry.type === 'pitfalls');
+    const ladder = (this.tasks ?? []).find((entry) => entry.type === 'ladder');
+    if (!task) return;
+    const enabled = Boolean(ladder?.done) && !task.done;
+    for (const player of this.players.values()) {
+      if (!player.alive) {
+        player.balanceActive = false;
+        continue;
+      }
+      const cell = worldToCell(player.x, player.z, this.map.size);
+      const inRoom = cell.x >= room.x0 && cell.x <= room.x1
+        && cell.z >= room.z0 && cell.z <= room.z1;
+      if (!inRoom || !enabled) {
+        player.balanceActive = false;
+        player.balanceTilt = 0;
+        if (inRoom && enabled) continue;
+        continue;
+      }
+      if (cell.x !== room.beamX) {
+        this._resetBalancePlayer(player, room, '从平衡梁上摔下去了 · 回到房间入口重新走');
+        this._sendSnapshots();
+        continue;
+      }
+      if (!player.balanceActive) {
+        player.balanceActive = true;
+        player.balanceTilt = 0;
+      }
+      const direction = (Math.floor(this.elapsed / 2.2) + (player.joinOrder ?? 0)) % 2 === 0 ? 1 : -1;
+      player.balanceTilt = clamp((player.balanceTilt ?? 0) + direction * 0.58 * dt, -1.2, 1.2);
+      if (Math.abs(player.balanceTilt) > 1.0) {
+        this._resetBalancePlayer(player, room, '失衡了 · 按 Q 向左 / E 向右校正，回到房间入口');
+        this._sendSnapshots();
+        continue;
+      }
+      if (cell.z >= room.goalZ) {
+        player.balanceActive = false;
+        player.balanceTilt = 0;
+        this._completeTask(player, task);
+        return;
+      }
+    }
+  }
+
   _spawnSlidesIfNeeded() {
     this.slides = [];
     this.slideVotes = {};
@@ -1854,6 +1949,8 @@ export class Room {
   this.snapAccum += dt;
   this._updateSideDoors(dt);
   this._updateSteamVents();
+  this._checkRedFall();
+  this._updateBalanceRoom(dt);
   if (this.objectives?.kingStarted && !this.objectives.powered && (this.objectives.kingRemaining ?? 0) > 0) {
     this.objectives.kingRemaining = Math.max(0, this.objectives.kingRemaining - dt);
     if (this.objectives.kingRemaining <= 0) {

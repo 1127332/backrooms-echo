@@ -482,10 +482,14 @@ try {
     return game.objectives.tasks.done === 1 && game.tasks.find((task) => task.type === 'pitfalls')?.locked === false;
   });
   await guestPage.waitForFunction(() => window.__backrooms.game.objectives.tasks.done === 1);
-  await interactTask(hostPage, hostId);
+  // v1.64 — the balance trap is a physical room now. Stand the host on the
+  // far-side beam goal; the Room completes the pitfalls task without a modal.
+  const pitfallsTask = room.tasks.find((entry) => entry.type === 'pitfalls');
+  await teleportAndFace(hostPage, hostId, pitfallsTask.x, pitfallsTask.z, Math.PI, -0.05);
+  await sleep(300);
   await hostPage.waitForFunction(() => window.__backrooms.game.objectives.tasks.done === 2);
   await guestPage.waitForFunction(() => window.__backrooms.game.objectives.tasks.done === 2);
-  console.log('host balance puzzle solved and synced to guest');
+  console.log('host balance room crossing synced to guest');
   await Promise.all([
     hostPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true && window.__backrooms.game.door.open === true),
     guestPage.waitForFunction(() => window.__backrooms.game.objectives.powered === true && window.__backrooms.game.door.open === true),

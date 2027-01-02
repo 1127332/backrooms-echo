@@ -37,17 +37,22 @@ test('every level has a sealed border and reachable point of interest', () => {
         assert.equal(map.grid[i][0], 1);
         assert.equal(map.grid[i][map.size - 1], 1);
       }
-      assert.equal(map.grid[1][1], 0);
       assert.ok(isWalkableWorld(map.grid, map.start.x, map.start.z));
       assert.ok(isWalkableWorld(map.grid, map.exit.x, map.exit.z));
       const startCell = worldToCell(map.start.x, map.start.z, map.size);
       const exitCell = worldToCell(map.exit.x, map.exit.z, map.size);
-      assert.equal(startCell.x, 1);
-      assert.equal(startCell.z, 1);
+      if (config.layout !== 'pipedreams') {
+        assert.equal(map.grid[1][1], 0);
+        assert.equal(startCell.x, 1);
+        assert.equal(startCell.z, 1);
+      }
       const openedForExit = map.grid.map((row) => row.slice());
       for (const door of map.sideDoors ?? []) openedForExit[door.cellZ][door.cellX] = 0;
-      const exitPath = findPath(openedForExit, 1, 1, exitCell.x, exitCell.z);
-      assert.ok(exitPath.length > map.size, 'exit should be far from spawn after opening doors');
+      const exitPath = findPath(openedForExit, startCell.x, startCell.z, exitCell.x, exitCell.z);
+      assert.ok(
+        exitPath.length > (config.layout === 'pipedreams' ? Math.floor(map.size * 0.75) : map.size),
+        'exit should be far from spawn after opening doors',
+      );
 
       const count = (type) => map.items.filter((item) => item.type === type).length;
       assert.equal(count('fuse'), config.fuses);
@@ -67,7 +72,7 @@ test('every level has a sealed border and reachable point of interest', () => {
       } else {
         assert.equal(map.tasks.length, (config.tasks ?? []).reduce((sum, definition) => sum + definition.count, 0));
         const puzzleTask = map.tasks.find((task) => task.puzzle);
-        if (config.puzzle) assert.equal(puzzleTask?.puzzle?.type, config.puzzle);
+        if (config.puzzle && levelIndex !== 0) assert.equal(puzzleTask?.puzzle?.type, config.puzzle);
       }
       assert.equal(map.monsters.filter((m) => m.type === 'hound').length, config.hounds);
       assert.equal(map.monsters.filter((m) => m.type === 'smiler').length, config.smilers);
@@ -88,17 +93,17 @@ test('every level has a sealed border and reachable point of interest', () => {
       for (const door of map.sideDoors ?? []) reachableGrid[door.cellZ][door.cellX] = 0;
       for (const item of map.items) {
         assert.ok(isWalkableWorld(map.grid, item.x, item.z), 'item should sit on walkable floor');
-        assert.ok(findPath(reachableGrid, 1, 1, item.cellX, item.cellZ).length > 0, 'item should be reachable after opening doors');
+        assert.ok(findPath(reachableGrid, startCell.x, startCell.z, item.cellX, item.cellZ).length > 0, 'item should be reachable after opening doors');
       }
       assert.equal(new Set(map.tasks.map((task) => task.id)).size, map.tasks.length);
       for (const task of map.tasks) {
         assert.ok(isWalkableWorld(map.grid, task.x, task.z), 'task should sit on walkable floor');
-        assert.ok(findPath(reachableGrid, 1, 1, task.cellX, task.cellZ).length > 0, 'task should be reachable after opening doors');
+        assert.ok(findPath(reachableGrid, startCell.x, startCell.z, task.cellX, task.cellZ).length > 0, 'task should be reachable after opening doors');
       }
       for (const monster of map.monsters) {
         assert.ok(isWalkableWorld(map.grid, monster.x, monster.z), 'monster should spawn on walkable floor');
         const cell = worldToCell(monster.x, monster.z, map.size);
-        assert.ok(findPath(reachableGrid, 1, 1, cell.x, cell.z).length > 0, 'monster should be reachable after opening doors');
+        assert.ok(findPath(reachableGrid, startCell.x, startCell.z, cell.x, cell.z).length > 0, 'monster should be reachable after opening doors');
       }
       assert.ok(hasLineOfSight(map.grid, map.start.x, map.start.z, map.start.x, map.start.z));
     }
@@ -229,6 +234,10 @@ test('v1.23 every portal target exists and every arrival point is walkable', () 
   const baseSeed = 0x51a7e + 20270101;
   for (let levelIndex = 0; levelIndex < LEVELS.length; levelIndex += 1) {
     const map = generateMap(baseSeed, levelIndex);
+    if (LEVELS[levelIndex].layout === 'pipedreams') {
+      assert.equal(map.portals.length, 0, 'straight Pipe Dreams has no seam portals');
+      continue;
+    }
     assert.ok(map.portals.length >= 2, `L${levelIndex} should expose its portal graph`);
     for (const portal of map.portals) {
       assert.equal(portal.hidden, true, `${portal.id} must remain invisible`);
@@ -324,6 +333,10 @@ test('v1.24 every level has an invisible same-level loop pair for infinite corri
   for (let levelIndex = 0; levelIndex < LEVELS.length; levelIndex += 1) {
     for (let seed = 1; seed <= 24; seed += 1) {
       const map = generateMap(seed * 7919, levelIndex);
+      if (LEVELS[levelIndex].layout === 'pipedreams') {
+        assert.equal(map.portals.length, 0, 'straight Pipe Dreams has no invented seam corridors');
+        continue;
+      }
       const loops = map.portals.filter((portal) => portal.kind === 'loop' && !Number.isInteger(portal.targetLevel));
       const mutual = loops.filter((portal) => loops.some((other) => other.id === portal.targetPortal));
       assert.ok(mutual.length >= 2, `L${levelIndex} seed ${seed} needs a mutual loop pair`);
@@ -360,11 +373,8 @@ test('v1.24 every level has an invisible same-level loop pair for infinite corri
 test('v1.28 Level 0 embeds a physical Manila room and the liminal showcase without a Manila portal', () => {
   const levelZero = generateMap(424242, 0);
   assert.equal(levelZero.portals.filter((portal) => portal.kind === 'manila').length, 0);
-  assert.equal(levelZero.portals.filter((portal) => portal.kind === 'red').length, 1);
-  const red = levelZero.portals.find((portal) => portal.kind === 'red');
-  assert.equal(red.targetLevel, 14);
-  assert.equal(red.oneWay, true);
-  assert.equal(red.targetPortal, 'red-arrival');
+  assert.equal(levelZero.portals.filter((portal) => portal.kind === 'red').length, 0);
+  assert.ok(levelZero.redFall, 'the Red Room entry is a collapsing floor, not a door portal');
   const redMap = generateMap(424242, 14);
   const redArrival = redMap.portals.find((portal) => portal.id === 'red-arrival');
   assert.ok(redArrival, 'the red room must expose its target-only arrival seam');

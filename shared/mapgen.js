@@ -296,6 +296,23 @@ function carveLobby0Extras(grid, size) {
   clearRect(grid, 1, 1, 12, 10);
   for (const [px, pz] of [[4, 4], [8, 4], [4, 8], [8, 8]]) grid[pz][px] = 1;
 
+  // v1.64 — the real balance-beam room from the Level 0 reference. A corridor
+  // south of the pillar hall leads into a 9×9 room; most of the room is a
+  // visual pit, and the only beam is x=7 from z=20 to z=28. Room updates treat
+  // stepping off the beam as a fall, so this is a room crossing, not a modal.
+  for (let z = 19; z <= 29; z += 1) {
+    for (let x = 2; x <= 12; x += 1) grid[z][x] = 1;
+  }
+  clearRect(grid, 3, 20, 9, 9);
+  clearRect(grid, 7, 11, 1, 9);
+  mark(2, 19, 11, 11);
+  mark(7, 11, 1, 9);
+  const balanceRoom = {
+    x0: 3, z0: 20, x1: 11, z1: 28,
+    beamX: 7, entryZ: 19, goalZ: 28,
+    startCell: { x: 7, z: 19 },
+  };
+
   // Main top corridor from the spawn cell to both new Level 0 discoveries.
   clearRect(grid, 1, 1, 24, 1);
   // Manila is a small 3×3-cell room with a wall ring and one north doorway.
@@ -411,6 +428,7 @@ function carveLobby0Extras(grid, size) {
   return {
     portals,
     reserved,
+    balanceRoom,
     manilaRoom: { x0: 15, z0: 15, x1: 17, z1: 17, doorX: 16, doorZ: 14 },
     specialProps: [
       { type: 'portalGrid', x: lattice.x + CELL / 2, z: lattice.z, yaw: -Math.PI / 2, worldH: 2.9, widthScale: 1 },
@@ -886,40 +904,26 @@ function carveHub(size, meta) {
   return grid;
 }
 
-// v1.32 Stage A4: Level 2 Pipe Dreams is a transition/chase corridor, not a
-// puzzle room. A one-cell service shaft drops from the canonical (1,1) spawn
-// into a long two-cell main corridor. Near its east end a north-side branch
-// (the runner's left when facing east) leads to the Level 3 door; continuing
-// east reaches a deliberate dead end.
+// v1.64 — Level 2 is the straight pipe corridor from the reference: spawn at
+// the west end and run east to the exit. No entry shaft, side branch, dead end
+// or custom steam-vent hazard.
 function makePipeDreamsMeta(size) {
   const mid = Math.floor(size / 2);
-  const spawnCell = { x: 1, z: mid - 10 };
+  const spawnCell = { x: 4, z: mid };
   const spawnWorld = cellToWorld(spawnCell.x, spawnCell.z, size);
-  const steamVents = [12, 20, 28, 36, 44].map((x, index) => ({ x, z: mid + (index % 2) }));
-  const specialProps = steamVents.map((vent) => {
-    const pos = cellToWorld(vent.x, vent.z, size);
-    return { type: 'steamVent', x: pos.x, z: pos.z, yaw: 0, worldH: 0.55, widthScale: 1.0 };
-  });
   return {
     mid,
-    entry: { x: 1, z0: 1, z1: mid },
     corridor: { x0: 1, x1: size - 2, z0: mid, z1: mid + 1 },
-    side: { x0: size - 15, x1: size - 14, z0: mid - 5, z1: mid },
-    deadEnd: { x: size - 2, z: mid + 1 },
-    exitCell: { x: size - 15, z: mid - 5 },
-    spawn: { x: spawnWorld.x, z: spawnWorld.z, yaw: 0 },
+    exitCell: { x: size - 2, z: mid },
+    spawn: { x: spawnWorld.x, z: spawnWorld.z, yaw: Math.PI / 2 },
     spawnCell,
-    smilerCell: { x: 1, z: mid - 16 },
-    steamVents,
-    specialProps,
+    smilerCell: { x: 1, z: mid },
   };
 }
 
 function carvePipeDreams(size, meta) {
   const grid = walledGrid(size);
-  clearRect(grid, meta.entry.x, meta.entry.z0, 1, meta.entry.z1 - meta.entry.z0 + 1);
   clearRect(grid, meta.corridor.x0, meta.corridor.z0, meta.corridor.x1 - meta.corridor.x0 + 1, 2);
-  clearRect(grid, meta.side.x0, meta.side.z0, 2, meta.side.z1 - meta.side.z0 + 1);
   return grid;
 }
 
@@ -1903,19 +1907,15 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     // The liminal 2:01–3:00 showcase is a built-in Level 0 annex as well.
     lobbyMeta = carveLobby0Extras(grid, size);
     portals.push(...lobbyMeta.portals);
-    // Keep the existing one-way Red Room as an optional hidden door elsewhere.
+    // v1.64 — no Red Room door: its entry is a collapsing floor pocket. Reuse
+    // the old hidden corner as that trap; Room checks this cell on every tick.
     const redX = size - 5;
     const redZ = 4;
     clearRect(grid, redX - 1, redZ - 1, 3, 3);
     for (let z = redZ - 1; z <= redZ + 1; z += 1) {
       for (let x = redX - 1; x <= redX + 1; x += 1) lobbyMeta.reserved.add(`${x},${z}`);
     }
-    addPortal(portals, 'red-door', 'red', redX, redZ, size, { x: 0, z: 1 }, {
-      targetLevel: 14,
-      targetPortal: 'red-arrival',
-      oneWay: true,
-      label: '不该存在的红门',
-    });
+    lobbyMeta.redFall = { x: redX, z: redZ };
   } else if (config.layout === 'manila') {
     const center = cellToWorld(13, 12, size);
     const returnCells = [[7, 6], [19, 6], [7, 18], [19, 18]];
@@ -2021,7 +2021,10 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     });
   }
 
-  const dist = bfsDistances(grid, 1, 1);
+  const bfsStart = config.layout === 'pipedreams' && pipeDreamsMeta
+    ? pipeDreamsMeta.spawnCell
+    : { x: 1, z: 1 };
+  const dist = bfsDistances(grid, bfsStart.x, bfsStart.z);
 
   let floorCells = [];
   for (let z = 1; z < size - 1; z += 1) {
@@ -2104,7 +2107,7 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
   const hasSameLevelLoop = portals.some((portal) =>
     portal.kind === 'loop' && !Number.isInteger(portal.targetLevel) && Boolean(portal.targetPortal));
   let seamReserved = new Set();
-  if (!hasSameLevelLoop) {
+  if (!hasSameLevelLoop && config.layout !== 'pipedreams') {
     const exitWorld = cellToWorld(exitCell.x, exitCell.z, size);
     const existingForSeam = [...portals, { x: exitWorld.x, z: exitWorld.z }];
     if (!findGenericSeamPair(grid, size, existingForSeam, config, exitCell)) {
@@ -2137,7 +2140,6 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
         forbidSeamCell(pipeDreamsMeta.exitCell.x, pipeDreamsMeta.exitCell.z, 2);
         forbidSeamCell(pipeDreamsMeta.spawnCell.x, pipeDreamsMeta.spawnCell.z, 2);
         forbidSeamCell(pipeDreamsMeta.smilerCell.x, pipeDreamsMeta.smilerCell.z, 2);
-        forbidSeamRect(pipeDreamsMeta.side.x0 - 2, pipeDreamsMeta.side.z0 - 2, pipeDreamsMeta.side.x1 + 2, pipeDreamsMeta.side.z1 + 1, 1);
       }
       if (electricalMeta) {
         for (const cell of electricalMeta.breakerCells) forbidSeamCell(cell.x, cell.z, 1);
@@ -2231,6 +2233,7 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
   if (!startOpen) startOpen = { dx: 1, dz: 0 };
 
   const used = new Set([`1,1`, `${exitCell.x},${exitCell.z}`]);
+  if (pipeDreamsMeta) used.add(`${pipeDreamsMeta.spawnCell.x},${pipeDreamsMeta.spawnCell.z}`);
   for (const portal of portalCells) used.add(`${portal.x},${portal.z}`);
   for (const key of seamReserved) used.add(key);
   if (lobbyMeta) {
@@ -2477,9 +2480,13 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     const spacing = config.escapeRun ? 1 : 3;
     const requireWall = type === 'window';
     const hubSmilerCell = hubMeta ? { x: hubMeta.corridor.x1, z: hubMeta.corridor.z1 - 1 } : null;
+    const pipeSmilerCell = pipeDreamsMeta ? { ...pipeDreamsMeta.smilerCell } : null;
     let cell = hubMeta && type === 'smiler' && hubSmilerCell
       && !used.has(`${hubSmilerCell.x},${hubSmilerCell.z}`)
       ? hubSmilerCell
+      : pipeDreamsMeta && type === 'smiler' && pipeSmilerCell
+        && !used.has(`${pipeSmilerCell.x},${pipeSmilerCell.z}`)
+        ? pipeSmilerCell
       : type === 'spider' && config.layout === 'hotel188'
         ? { x: 37, z: 7 }
         : type === 'deathmoth' && config.layout === 'towerhotel' && hotelMeta
@@ -2515,7 +2522,9 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
       } else if (lobbyMeta && definition.type === 'ladder') {
         cell = { x: 20, z: 1 };
       } else if (lobbyMeta && definition.type === 'pitfalls') {
-        cell = { x: 22, z: 1 };
+        cell = lobbyMeta.balanceRoom
+          ? { x: lobbyMeta.balanceRoom.beamX, z: lobbyMeta.balanceRoom.goalZ }
+          : { x: 22, z: 1 };
       } else if (garageMeta && definition.type === 'elevator') {
         cell = { ...garageMeta.elevatorCell };
       } else if (garageMeta && definition.type === 'keyturn') {
@@ -2619,7 +2628,12 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     }
   }
 
-  const spawn = cellToWorld(1, 1, size);
+  const spawn = config.layout === 'pipedreams' && pipeDreamsMeta
+    ? { x: pipeDreamsMeta.spawn.x, z: pipeDreamsMeta.spawn.z }
+    : cellToWorld(1, 1, size);
+  const startYaw = config.layout === 'pipedreams' && pipeDreamsMeta
+    ? pipeDreamsMeta.spawn.yaw
+    : Math.atan2(startOpen.dx, startOpen.dz);
 
   return {
     seed,
@@ -2629,7 +2643,7 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     start: {
       x: spawn.x,
       z: spawn.z,
-      yaw: Math.atan2(startOpen.dx, startOpen.dz),
+      yaw: startYaw,
     },
     exit: {
       x: cellToWorld(exitCell.x, exitCell.z, size).x,
@@ -2644,6 +2658,8 @@ export function generateMap(baseSeed, levelIndex, overrideSeed = null) {
     portals,
     manilaRoom: lobbyMeta?.manilaRoom ?? null,
     liminal: lobbyMeta?.liminal ?? null,
+    redFall: lobbyMeta?.redFall ?? null,
+    balanceRoom: lobbyMeta?.balanceRoom ?? null,
     garage: garageMeta,
     hub: hubMeta,
     pipeDreams: pipeDreamsMeta,

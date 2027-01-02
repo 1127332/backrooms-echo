@@ -178,16 +178,22 @@ async function solveTask(index = 0, captureWorld = null, capturePuzzle = null) {
         return true;
       };
       let cam = null;
-      for (const distance of [1.95, 1.6, 1.25, 1.0]) {
-        for (const [ox, oz] of [[0, 1], [1, 0], [0, -1], [-1, 0], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) {
-          const cx = task.x + ox * distance;
-          const cz = task.z + oz * distance;
-          if (walkable(cx, cz)) {
-            cam = { x: cx, z: cz };
-            break;
+      if (task.type === 'pitfalls') {
+        // v1.64 balance room: the far-side task is on the narrow beam; stand
+        // on the beam at the goal cell so the server completes the crossing.
+        cam = { x: task.x, z: task.z };
+      } else {
+        for (const distance of [1.95, 1.6, 1.25, 1.0]) {
+          for (const [ox, oz] of [[0, 1], [1, 0], [0, -1], [-1, 0], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) {
+            const cx = task.x + ox * distance;
+            const cz = task.z + oz * distance;
+            if (walkable(cx, cz)) {
+              cam = { x: cx, z: cz };
+              break;
+            }
           }
+          if (cam) break;
         }
-        if (cam) break;
       }
       if (!cam) cam = { x: task.x, z: task.z };
       player.spawnProtection = 9999;
@@ -616,7 +622,29 @@ try {
     return room.tasks.find((task) => task.type === 'ladder')?.done === true && room.objectives.hasKeycard === true;
   });
   console.log('ladder built; exit key taken');
-  await solveTask(0, 'game-task-prompt', 'puzzle-balance');
+  await page.waitForTimeout(500);
+  await shot('v164-l0-ladder-built');
+  // v1.64 — photograph the actual balance room (dark pit + one beam) before
+  // completing its far-side task.
+  await page.evaluate(() => {
+    const app = window.__backrooms;
+    const room = app.state.session.room;
+    const player = room.players.get('solo');
+    const size = room.map.size;
+    const px = (7.5 - size / 2) * 4;
+    const pz = (19.5 - size / 2) * 4;
+    player.x = px;
+    player.z = pz;
+    app.game.local.x = px;
+    app.game.local.z = pz;
+    app.game.local.yaw = 0;
+    app.game.local.pitch = -0.08;
+    app.game.forceState();
+  });
+  await page.waitForTimeout(600);
+  await shot('v164-l0-balance-room');
+  console.log('captured physical Level 0 balance room');
+  await solveTask(0, 'game-task-prompt', null);
   await page.waitForTimeout(700);
   current = await state();
   assert.equal(current.objectives.tasks.done, 2);

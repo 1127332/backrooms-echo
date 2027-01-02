@@ -287,7 +287,7 @@ function fillDossier(info) {
   } else if (config.autoPowered) {
     ui.dossierObjective.textContent = `无需解谜 · 沿大厅前进，找到${config.exitName ?? '出口'}前往下一层。`;
   } else if (config.chaseRun) {
-    ui.dossierObjective.textContent = '管道梦 · 沿管道向东跑，左侧砖墙开口就是 Level 3；不要回头。';
+    ui.dossierObjective.textContent = '管道梦 · 沿笔直管道向东跑，出口在走廊东端；不要回头。';
   } else if (config.escapeRun) {
     ui.dossierObjective.textContent = '警报已拉响 · 一路狂奔到回廊尽头，别回头。';
   } else {
@@ -2397,6 +2397,9 @@ function updateHud(force = false) {
     ui.objectiveMain.textContent = 'LEVEL 363 · 无限重复的白色空房间 · 没有谜题、没有物资、没有出口。';
   } else if (info.redTrap) {
     ui.objectiveMain.textContent = '红室 · 无路可逃 · 饥饿与衰竭正在持续扣生命和理智，死亡是唯一出口。';
+  } else if (game.balanceActive) {
+    const tilt = Math.round((game.balanceTilt ?? 0) * 100);
+    ui.objectiveMain.textContent = `平衡梁 · 按 Q 向左 / E 向右校正 · 当前倾斜 ${tilt}%`;
   } else if (info.noEscape) {
     ui.objectiveMain.textContent = '无路可逃 · 死区 · 在红墙和霉斑之间等一次穿墙或地板裂开。';
   } else if (info.layout === 'levelfun') {
@@ -2410,7 +2413,7 @@ function updateHud(force = false) {
         const left = Math.max(0, Math.ceil(objectives.endBlackoutRemaining ?? 0));
         ui.objectiveMain.textContent = `灯光熄灭 · 撑过剩余 ${left} 秒，图书馆正门才会解锁`;
       } else if (info.chaseRun) {
-    ui.objectiveMain.textContent = '管道梦 · 沿管道向东跑；左侧砖墙开口去 LEVEL 3 · 别停步，Smiler 在后面';
+    ui.objectiveMain.textContent = '管道梦 · 沿笔直管道向东跑，出口在走廊东端 · 别停步，Smiler 在后面';
   } else if (objectives.powered) {
     ui.objectiveMain.textContent =
       hud.level === FINAL_MAIN_INDEX

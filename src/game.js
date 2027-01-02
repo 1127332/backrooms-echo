@@ -450,6 +450,9 @@ export class Game {
     if (event.code === 'Space') {
       event.preventDefault();
       this.jump();
+    } else if (this.balanceActive && (event.code === 'KeyQ' || event.code === 'KeyE')) {
+      event.preventDefault();
+      this.callbacks.send?.({ t: 'balance', key: event.code === 'KeyQ' ? 'Q' : 'E' });
     } else if (event.code === this.keybinds.flash) {
       event.preventDefault();
       this.toggleFlash();
@@ -1291,6 +1294,8 @@ export class Game {
     this.self.windowBack = Number(message.windowBack) || 0;
     if (message.gravityFlipped !== undefined) this.self.gravityFlipped = Boolean(message.gravityFlipped);
     if (message.redTrap !== undefined) this.self.redTrap = Boolean(message.redTrap);
+    this.balanceActive = Boolean(message.balanceActive);
+    this.balanceTilt = Number.isFinite(Number(message.balanceTilt)) ? Number(message.balanceTilt) : 0;
     // Same-level portals are server-authoritative jumps of several metres.
     // Snap the local camera when the correction is larger than any normal
     // movement frame; sub-metre network corrections keep interpolating.
